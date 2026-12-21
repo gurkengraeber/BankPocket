@@ -204,6 +204,10 @@ def _challenge_text(resp) -> str:
     return _text(getattr(resp, "challenge", None))
 
 
+# Rückmeldungen, mit denen die Bank den Dialog selbst verwirft – oft wegen veralteter Sitzungsdaten
+DIALOG_ABGELEHNT = {"9010", "9120"}
+
+
 class FinTSSource:
     def __init__(self, *, blz: str, url: str, login: str, pin: str, product_id: str, interaktion: Interaktion,
                  client_data: bytes | None = None, tan_medium: str | None = None,
@@ -230,6 +234,22 @@ class FinTSSource:
 
     # ---------- Ablauf ----------
     def abrufen(self) -> FetchResult:
+        """Abrufen; scheitert schon der Dialog mit gespeicherten Sitzungsdaten (System-ID, BPD/UPD), die die Bank
+        nicht mehr annimmt (z. B. 9010 „Unerwartete Nachrichtennummer“, 9120 „Dialog bereits beendet“), ein
+        zweites Mal ohne sie – sonst schlägt jeder weitere Abruf mit denselben Daten fehl."""
+        try:
+            return self._abrufen_mit_sca()
+        except FetchError as e:
+            if type(e) is not FetchError or not self.client_data or not self._dialog_abgelehnt():
+                raise
+        log.info("Bank lehnt den Dialog mit gespeicherten Sitzungsdaten ab – neuer Versuch ohne sie")
+        self.client_data = None
+        return self._abrufen_mit_sca()
+
+    def _dialog_abgelehnt(self) -> bool:
+        return any(code in DIALOG_ABGELEHNT for code, _ in getattr(self, "bank_meldungen", []))
+
+    def _abrufen_mit_sca(self) -> FetchResult:
         """Abrufen; verlangt die Bank dabei eine starke Authentifizierung, die sie nicht angekündigt hat
         (Rückmeldung 9075, z. B. Consorsbank), ein zweites Mal mit TAN-Segment bei jedem Kontoabruf."""
         try:
