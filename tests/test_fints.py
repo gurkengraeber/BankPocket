@@ -312,6 +312,36 @@ def test_unangekuendigte_starke_authentifizierung_fuehrt_zum_zweiten_versuch():
     assert client._need_twostep_tan_for_segment(HKSAL6()) is False
 
 
+def test_abgelehnter_dialog_wird_ohne_gespeicherte_sitzung_wiederholt():
+    """Consorsbank: 9010 „Unerwartete Nachrichtennummer“ / 9120 mit alten Sitzungsdaten – zweiter Versuch ohne sie."""
+    from bankpocket.fetchers.base import FetchError, FetchResult
+
+    def quelle(meldungen_erster_versuch, client_data=b"alt"):
+        q = FinTSSource.__new__(FinTSSource)
+        q.tan_erzwingen, q.client_data, versuche = True, client_data, []
+
+        def _abrufen():
+            versuche.append(q.client_data)
+            if len(versuche) == 1:
+                q.bank_meldungen = meldungen_erster_versuch
+                raise FetchError("Fehler der Bank", b"kaputt")
+            q.bank_meldungen = []
+            return FetchResult(konten=[], client_data=b"neu")
+
+        q._abrufen = _abrufen
+        return q, versuche
+
+    q, versuche = quelle([("9800", "Der Dialog wurde abgebrochen."), ("9010", "Unerwartete Nachrichtennummer."),
+                          ("9120", "Dialog bereits beendet oder abgebrochen.")])
+    assert q.abrufen().client_data == b"neu" and versuche == [b"alt", None]
+
+    for meldungen, daten in (([("9010", "x")], None), ([("9931", "Zugang gesperrt")], b"alt")):
+        q, versuche = quelle(meldungen, daten)
+        with pytest.raises(FetchError):
+            q.abrufen()
+        assert len(versuche) == 1
+
+
 def test_speicherzeitraum_auch_aus_unzerlegtem_segment():
     """Consorsbank: python-fints zerlegt HIKAZS nicht – die 90 Tage stehen trotzdem drin."""
     roh = NS(_additional_data=["1", "1", "0", ["90", "J", "N"]])
