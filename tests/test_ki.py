@@ -67,7 +67,7 @@ def test_ki_ordnet_nur_haendler_ein_und_merkt_sich_das(tmp_path):
     assert "Bohnenglück" in gesendet and "Klettermax" in gesendet
     assert "Anna" not in gesendet and "REWE" not in gesendet  # Privatperson und Regeltreffer bleiben hier
     assert "DE12" not in gesendet and "4711" not in gesendet  # keine IBAN, keine Nummern
-    assert anfrage["modell"] == "mistral-small-latest" and "- Restaurants" in gesendet and "JSON" in anfrage["system"]
+    assert anfrage["modell"] == "mistral-5-nano" and "- Restaurants" in gesendet and "JSON" in anfrage["system"]
 
     buchungen = {b["gegenpartei"]: b for b in client.get("/api/buchungen").json()["buchungen"]}
     assert buchungen["Klettermax Leipzig"]["kategorie"] == "Fitness"
@@ -98,10 +98,15 @@ def test_api_fehler_wird_verstaendlich(tmp_path):
         return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
 
     c = MistralClient("geheim", httpx.Client(transport=httpx.MockTransport(ok)))
-    assert c.chat("mistral-small-latest", "System", "Frage") == "{}"
+    assert c.chat("mistral-5-nano", "System", "Frage") == "{}"
     assert gesehen["url"] == "https://api.mistral.ai/v1/chat/completions" and gesehen["auth"] == "Bearer geheim"
-    assert gesehen["model"] == "mistral-small-latest" and gesehen["response_format"] == {"type": "json_object"}
+    assert gesehen["model"] == "mistral-5-nano" and gesehen["response_format"] == {"type": "json_object"}
+    assert gesehen["reasoning_effort"] == "low"
     assert [m["role"] for m in gesehen["messages"]] == ["system", "user"]
+
+    bloecke = [{"type": "thinking", "thinking": [{"type": "text", "text": "Hm …"}]}, {"type": "text", "text": '{"a": 1}'}]
+    denkend = antwort(200, {"choices": [{"message": {"content": bloecke}}]})
+    assert MistralClient("geheim", denkend).chat("m", "s", "f") == '{"a": 1}'  # ohne die Denkblöcke
 
     for status, text in ((401, "abgelehnt"), (429, "Zu viele Anfragen"), (500, "Mistral-API-Fehler (500)")):
         try:
