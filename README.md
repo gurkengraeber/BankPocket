@@ -204,7 +204,7 @@ ordnet Mistral nach jedem Abruf die Händler ein, die keine Regel erkennt – je
 - Gesendet werden nur Händlername und ein gekürzter Verwendungszweck – ohne IBAN, Beträge, Kontostände oder
   längere Nummern. Überweisungen an Privatpersonen werden gar nicht gesendet.
 - Deine Regeln und eigenen Korrekturen haben immer Vorrang.
-- Modell: Mistral Small. Kosten: beim ersten Lauf wenige Cent, danach meist unter 10 Cent im Monat.
+- Modell: Mistral 5 Nano. Kosten: beim ersten Lauf wenige Cent, danach meist unter 10 Cent im Monat.
 
 ## 6. Datensicherung
 
