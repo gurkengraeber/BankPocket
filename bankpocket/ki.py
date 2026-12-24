@@ -25,7 +25,8 @@ from .service import _to_dataclass
 
 log = logging.getLogger(__name__)
 
-MODELL = "mistral-small-latest"  # Einordnen ist eine einfache Aufgabe – das kleine Modell reicht und ist günstig
+MODELL = "mistral-5-nano"  # Einordnen ist eine einfache Aufgabe – das kleine Modell reicht und ist günstig
+DENKAUFWAND = "low"  # Das Modell denkt immer erst nach (low, high, max) – wenig genügt hier und spart Kosten
 API_URL = "https://api.mistral.ai/v1/chat/completions"
 PRO_ANFRAGE = 50  # Händler je Anfrage
 MAX_JE_LAUF = 300  # Obergrenze je Lauf – hält Kosten und Laufzeit klein
@@ -152,6 +153,13 @@ class KiFehler(Exception):
     """Die Mistral-API hat abgelehnt oder ist nicht erreichbar – mit einer Meldung für die Oberfläche."""
 
 
+def _antworttext(inhalt: str | list[dict] | None) -> str:
+    """Nur die eigentliche Antwort: Denkende Modelle liefern eine Liste aus Denk- und Textblöcken statt Text."""
+    if isinstance(inhalt, list):
+        return "".join(b["text"] for b in inhalt if b.get("type") == "text")
+    return inhalt or ""
+
+
 class MistralClient:
     """Schmaler Zugang zur Chat-Schnittstelle von Mistral (La Plateforme, Server in der EU)."""
 
@@ -162,7 +170,7 @@ class MistralClient:
     def chat(self, modell: str, system: str, frage: str) -> str:
         try:
             r = self.http.post(API_URL, headers={"Authorization": f"Bearer {self.schluessel}"}, json={
-                "model": modell, "temperature": 0, "response_format": {"type": "json_object"},
+                "model": modell, "reasoning_effort": DENKAUFWAND, "response_format": {"type": "json_object"},
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": frage}]})
         except httpx.HTTPError as e:
             raise KiFehler("Mistral-API nicht erreichbar.") from e
@@ -175,7 +183,7 @@ class MistralClient:
         if r.status_code >= 400:
             raise KiFehler(f"Mistral-API-Fehler ({r.status_code}).")
         try:
-            return r.json()["choices"][0]["message"]["content"] or ""
+            return _antworttext(r.json()["choices"][0]["message"]["content"])
         except (KeyError, IndexError, TypeError, ValueError) as e:
             raise KiFehler("Unerwartete Antwort der Mistral-API.") from e
 

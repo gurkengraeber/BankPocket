@@ -208,7 +208,7 @@ then classifies the merchants that no rule recognises – each one only once.
 - Only the merchant name and a shortened payment reference are sent – no IBAN, amounts, balances or longer
   numbers. Transfers to private individuals are not sent at all.
 - Your rules and your own corrections always take precedence.
-- Model: Mistral Small. Cost: a few cents on the first run, usually under 10 cents a month afterwards.
+- Model: Mistral 5 Nano. Cost: a few cents on the first run, usually under 10 cents a month afterwards.
 
 ## 6. Backup
 
