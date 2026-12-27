@@ -24,7 +24,7 @@ GRUPPE_FUER_TYP = {
     "krypto": "Crypto", "virtuell": "Virtuell",
 }
 TURNUS_TEXT = {"woechentlich": "pro Woche", "zweiwoechentlich": "alle zwei Wochen", "vierwoechentlich": "alle vier Wochen",
-               "halbmonatlich": "zweimal im Monat", "monatlich": "monatlich", "quartalsweise": "pro Quartal",
+               "halbmonatlich": "zweimal im Monat", "monatlich": "monatlich", "zweimonatlich": "alle zwei Monate", "quartalsweise": "pro Quartal",
                "halbjaehrlich": "halbjährlich", "jaehrlich": "jährlich"}
 
 
@@ -344,9 +344,10 @@ def sync_contracts(session: Session, today: date | None = None) -> SyncErgebnis:
     manuelle = {c.id for c in eigene}
     eigene_muster = _eigene_vertraege_fuellen(session, eigene, by_obj, txs)
     ergebnis, found = SyncErgebnis(), set()
-    erkannt = [d for d in detect_contracts(txs, today)
-               # sonst gehören diese Zahlungen schon zu einem selbst angelegten Vertrag
-               if not any(_passt(d.schluessel, m) for m in eigene_muster)]
+    # was zu einem selbst angelegten Vertrag gehört, braucht keine Erkennung mehr
+    erkannt = detect_contracts([t for t in txs if muster(t) not in eigene_muster] if eigene_muster else txs, today,
+                               bestaetigt={k for k, c in existing.items() if c.gilt and not c.entfernt},
+                               entfernt={k for k, c in existing.items() if c.entfernt})
     schluessel_erkannt = {d.schluessel for d in erkannt}
     nach_id = {c.id: c for c in existing.values()}
     letzte_bisher = {c.id: c.letzte_zahlung for c in existing.values()}
@@ -356,6 +357,12 @@ def sync_contracts(session: Session, today: date | None = None) -> SyncErgebnis:
             # Die Kennung einer Gruppe kann wandern (neuer Betrag, andere Schreibweise). Gehören die Buchungen
             # schon überwiegend zu einem Vertrag, ist es derselbe – kein zweiter Vorschlag daneben.
             bisher = _bisheriger_vertrag(d, by_obj, nach_id)
+            if bisher is not None and d.abgespalten and any(
+                    o is not d and o.abgespalten and o.transaktionen[0].mandatsreferenz == d.transaktionen[0].mandatsreferenz
+                    and o.transaktionen[0].glaeubiger_id == d.transaktionen[0].glaeubiger_id
+                    and abs(o.erwarteter_betrag - bisher.erwarteter_betrag) < abs(d.erwarteter_betrag - bisher.erwarteter_betrag)
+                    for o in erkannt):
+                bisher = None  # zwei Verträge über ein Mandat: den bisherigen führt der mit dem näheren Betrag fort
             if bisher is not None and bisher.schluessel not in schluessel_erkannt:
                 existing.pop(bisher.schluessel, None)
                 bisher.schluessel = d.schluessel
@@ -614,9 +621,9 @@ def _zahlungen_nachfuehren(vertraege: list[ContractRow], rows: list[TransactionR
         for r in meine:
             zahlung_anrechnen(c, r)
         if c in gueltig:
-            # woran Zahlungen dieses Vertrags zu erkennen sind: seine Gruppe und die der von Hand zugeordneten
+            # woran Zahlungen dieses Vertrags zu erkennen sind: seine Gruppe, die der letzten Zahlung und die der von Hand zugeordneten
             erkennbar = {m for m in frei if _passt(c.schluessel, m)} | {
-                muster_von[id(r)] for r in meine if r.vertrag_fix and muster_von[id(r)] in frei}
+                muster_von[id(r)] for r in meine if (r.vertrag_fix or r is meine[-1]) and muster_von[id(r)] in frei}
             kandidaten[c.id] = [r for m in erkennbar for r in frei[m]]
     for c in gueltig:
         mitbewerber = [o for o in gueltig if o is not c]

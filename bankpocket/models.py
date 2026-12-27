@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
-MONATE = {"monatlich": 1, "quartalsweise": 3, "halbjaehrlich": 6, "jaehrlich": 12}
+MONATE = {"monatlich": 1, "zweimonatlich": 2, "quartalsweise": 3, "halbjaehrlich": 6, "jaehrlich": 12}
 WOCHEN_TAGE = {"woechentlich": 7, "zweiwoechentlich": 14, "halbmonatlich": 15, "vierwoechentlich": 28}  # Rhythmen in Tagen statt Monaten
 
 
@@ -39,7 +39,7 @@ class Transaction:
 class Contract:
     name: str
     kategorie: str
-    turnus: str  # monatlich | quartalsweise | halbjaehrlich | jaehrlich
+    turnus: str  # monatlich | zweimonatlich | quartalsweise | halbjaehrlich | jaehrlich
     erwarteter_betrag: Decimal  # zuletzt gezahlter Betrag
     naechste_faelligkeit: date
     typ: str  # ausgabe | einnahme
@@ -52,6 +52,7 @@ class Contract:
     sicherheit: int = 0  # 0–100: wie sicher die Erkennung ist (für die Nachfrage beim Nutzer)
     betrag_gestiegen: bool = False
     vorheriger_betrag: Decimal | None = None
+    abgespalten: bool = False  # einer von mehreren Verträgen über dasselbe Mandat
     transaktionen: list[Transaction] = field(default_factory=list, repr=False)
 
     @property
