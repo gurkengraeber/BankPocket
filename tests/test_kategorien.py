@@ -88,6 +88,10 @@ def test_unklare_buchungen_zuordnen(tmp_path):
     assert u["anzahl"] == 4  # REWE erkennt die Händlerliste
     erste = u["gruppen"][0]
     assert (erste["haendler"], erste["anzahl"], erste["summe"]) == ("PAYPAL *BUMMBUMM", 2, -20)
+    # die einzelnen Buchungen dahinter, neueste zuerst
+    assert [(b["datum"], b["betrag"], b["konto_name"]) for b in erste["buchungen"]] == [
+        ("2026-09-02", -8, "Karte"), ("2026-09-01", -12, "Karte")]
+    assert [b["id"] for b in erste["buchungen"]] == erste["ids"]
     # Händler zuordnen und merken: gilt für beide vorhandenen und für künftige Buchungen
     r = c.post("/api/unklar", json={"ids": erste["ids"], "kategorie": "Freizeit", "merken": True,
                                     "haendler": erste["haendler"]}).json()

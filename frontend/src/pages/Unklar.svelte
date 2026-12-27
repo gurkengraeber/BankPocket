@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { ArrowRightLeft, Check } from '@lucide/svelte';
+  import { ArrowRightLeft, Check, ChevronDown, ChevronRight } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import Amount from '../components/Amount.svelte';
+  import BuchungDetail from '../components/BuchungDetail.svelte';
   import Header from '../components/Header.svelte';
   import KategorieWahl from '../components/KategorieWahl.svelte';
   import Laden from '../components/Laden.svelte';
@@ -15,7 +16,23 @@
   let kategorien = $state<{ ausgabe: string[]; einnahme: string[] } | null>(null);
   let merken = $state<Record<string, boolean>>({});
 
-  const schluessel = (g: any) => `${g.typ}|${g.ids[0]}`;
+  let aufgeklappt = $state<Record<string, boolean>>({});
+  let detailOffen = $state(false);
+  let detailId = $state<number | null>(null);
+
+  // Am Händler festgemacht: bleibt gleich, wenn eine einzelne Buchung aus der Gruppe eingeordnet wird
+  const schluessel = (g: any) => `${g.typ}|${g.haendler.toLowerCase() || `#${g.ids[0]}`}`;
+
+  function detail(id: number) {
+    detailId = id;
+    detailOffen = true;
+  }
+
+  // Bei nur einer Buchung gibt es nichts aufzuklappen – dann direkt zu ihren Angaben
+  function antippen(g: any) {
+    if (g.anzahl === 1) detail(g.ids[0]);
+    else aufgeklappt[schluessel(g)] = !aufgeklappt[schluessel(g)];
+  }
 
   async function laden() {
     try {
@@ -83,13 +100,14 @@
         {#each daten.umbuchungen as p (p.abgang.id)}
           <div class="karte p-4">
             {#each [p.abgang, p.zugang] as t (t.id)}
-              <div class="flex items-center gap-3 py-1.5">
+              <button class="flex w-full items-center gap-3 py-1.5 text-left" onclick={() => detail(t.id)}>
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-[16px]">{t.konto_name}</span>
                   <span class="block truncate text-[13px] text-muted">{datum(t.datum)}{t.gegenpartei ? ` · ${t.gegenpartei}` : ''}</span>
                 </span>
                 <Amount wert={t.betrag} vorzeichen farbig klasse="text-[16px] font-medium" />
-              </div>
+                <ChevronRight size={18} class="shrink-0 text-faint" />
+              </button>
             {/each}
             <div class="mt-3 grid grid-cols-2 gap-2">
               <button class="knopf-sekundaer !py-2.5" onclick={() => paarAntwort(p, false)}>Nein</button>
@@ -108,16 +126,35 @@
     <div class="space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
       {#each daten.gruppen as g (schluessel(g))}
         <div class="karte p-4">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <div class="truncate text-[17px] font-semibold">{g.haendler || 'Ohne Namen'}</div>
-              <div class="mt-0.5 text-[13px] text-muted">
+          <button class="flex w-full items-start gap-3 text-left" onclick={() => antippen(g)} aria-expanded={g.anzahl === 1 ? undefined : !!aufgeklappt[schluessel(g)]}>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-[17px] font-semibold">{g.haendler || 'Ohne Namen'}</span>
+              <span class="mt-0.5 block text-[13px] text-muted">
                 {g.anzahl} {g.anzahl === 1 ? 'Buchung' : 'Buchungen'} · zuletzt {datum(g.letzte)} · {g.konto}
-              </div>
-              {#if g.zweck || g.art}<div class="mt-0.5 truncate text-[13px] text-faint">{g.zweck || g.art}</div>{/if}
-            </div>
+              </span>
+              {#if g.zweck || g.art}<span class="mt-0.5 block truncate text-[13px] text-faint">{g.zweck || g.art}</span>{/if}
+            </span>
             <Amount wert={g.summe} vorzeichen farbig klasse="text-[17px] font-semibold" />
-          </div>
+            {#if g.anzahl === 1}
+              <ChevronRight size={18} class="mt-1 shrink-0 text-faint" />
+            {:else}
+              <ChevronDown size={18} class="mt-1 shrink-0 text-faint transition-transform duration-200 {aufgeklappt[schluessel(g)] ? 'rotate-180' : ''}" />
+            {/if}
+          </button>
+          {#if g.anzahl > 1 && aufgeklappt[schluessel(g)]}
+            <div class="mt-3 max-h-80 divide-y divide-line overflow-y-auto rounded-2xl bg-card-hi">
+              {#each g.buchungen as b (b.id)}
+                <button class="flex w-full items-center gap-3 px-3 py-2.5 text-left" onclick={() => detail(b.id)}>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-[15px]">{datum(b.datum)} · {b.konto_name}</span>
+                    {#if b.text}<span class="block truncate text-[13px] text-muted">{b.text}</span>{/if}
+                  </span>
+                  <Amount wert={b.betrag} vorzeichen farbig klasse="shrink-0 text-[15px] font-medium" />
+                  <ChevronRight size={16} class="shrink-0 text-faint" />
+                </button>
+              {/each}
+            </div>
+          {/if}
           <div class="mt-3 flex flex-wrap gap-1.5">
             {#each daten.haeufig[g.typ] as k (k)}
               <button class="pill border border-line bg-card active:bg-card-hi" onclick={() => zuordnen(g, { kategorie: k }, `${g.haendler || 'Buchung'} → ${k}`)}>
@@ -152,3 +189,5 @@
     {/if}
   {/if}
 </div>
+
+<BuchungDetail bind:offen={detailOffen} id={detailId} ongeaendert={laden} />
