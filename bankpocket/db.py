@@ -310,7 +310,7 @@ def _sqlcipher():
         import sqlcipher3.dbapi2 as modul
     except ImportError as e:
         raise DbSchluesselFehler("Für die verschlüsselte Datenbank fehlt das Paket sqlcipher3-binary "
-                                 "(pip install -r requirements-verschluesselung.txt).") from e
+                                 "(pip install -r bankpocket/requirements-verschluesselung.txt).") from e
     return modul
 
 

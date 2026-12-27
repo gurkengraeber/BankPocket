@@ -91,7 +91,7 @@ Python ab 3.11 und Node.js ab 20:
 
 ```bash
 git clone https://github.com/gurkengraeber/BankPocket.git bankpocket && cd bankpocket
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3 -m venv .venv && .venv/bin/pip install -r bankpocket/requirements.txt
 cd frontend && npm ci && npm run build && cd ..
 BANKPOCKET_DATA_DIR=demo-daten .venv/bin/python -m bankpocket.demo
 BANKPOCKET_DATA_DIR=demo-daten BANKPOCKET_AUTH=aus BANKPOCKET_SCHEDULER=aus \
@@ -116,7 +116,7 @@ Dann `http://localhost:8000` öffnen. `BANKPOCKET_AUTH=aus` schaltet die Anmeldu
 
 ```bash
 git clone https://github.com/gurkengraeber/BankPocket.git bankpocket && cd bankpocket
-cp .env.example .env          # Produkt-ID eintragen, ggf. Abrufzeiten anpassen
+cp docs/env.example .env          # Produkt-ID eintragen, ggf. Abrufzeiten anpassen
 docker compose up -d --build
 docker compose exec -u bankpocket bankpocket python -m bankpocket.passwort   # Login-Passwort festlegen
 docker compose exec -u bankpocket bankpocket python -m bankpocket.seed       # optional: Bargeld & Co. anlegen
@@ -127,7 +127,8 @@ Dann im Heimnetz öffnen: `http://<IP-deines-Servers>:8000`
 **Wichtig:** Im Router keine Portfreigabe einrichten – BankPocket gehört nicht ins offene Internet. Für den Zugriff
 von unterwegs siehe Abschnitt 4 (Tailscale).
 
-**Aktualisieren:** `git pull && docker compose up -d --build`. Neue Spalten in der Datenbank legt BankPocket beim
+**Aktualisieren:** `git pull && docker compose up -d --build`. Mit Tailscale oder Caddy (Abschnitt 4) das Profil
+mitgeben, z. B. `docker compose --profile tailscale up -d --build`, sonst laufen deren Container mit alten Einstellungen weiter. Neue Spalten in der Datenbank legt BankPocket beim
 Start selbst an; vor größeren Sprüngen schadet eine Sicherung nicht (Abschnitt 6).
 
 ### Ohne Docker
@@ -135,9 +136,9 @@ Start selbst an; vor größeren Sprüngen schadet eine Sicherung nicht (Abschnit
 Wenn Docker auf dem Server nicht zur Verfügung steht, läuft BankPocket auch direkt mit Python:
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3 -m venv .venv && .venv/bin/pip install -r bankpocket/requirements.txt
 cd frontend && npm install && npm run build && cd ..      # oder frontend/dist von einem anderen Rechner kopieren
-cp .env.example .env
+cp docs/env.example .env
 set -a; . ./.env; set +a
 BANKPOCKET_DATA_DIR=$PWD/data .venv/bin/python -m bankpocket.passwort     # Login-Passwort festlegen
 umask 077                                                 # Datenbank und Protokoll nur für dich lesbar
@@ -148,7 +149,7 @@ BANKPOCKET_DATA_DIR=$PWD/data BANKPOCKET_FRONTEND_DIR=$PWD/frontend/dist \
 Genau ein Worker – Abrufe und Zeitplan laufen im selben Prozess. Für den Dauerbetrieb den letzten Befehl in ein
 Startskript legen und mit `setsid nohup ./start.sh >> bankpocket.log 2>&1 &` starten (oder als systemd-Dienst).
 
-Aktualisieren ohne Docker: `git pull`, `.venv/bin/pip install -r requirements.txt`, die Oberfläche neu bauen
+Aktualisieren ohne Docker: `git pull`, `.venv/bin/pip install -r bankpocket/requirements.txt`, die Oberfläche neu bauen
 (`cd frontend && npm ci && npm run build`) und BankPocket neu starten – aber nicht, während gerade ein Abruf oder
 eine Anmeldung bei einer Bank läuft (BankPocket wartet beim Beenden bis zu 90 Sekunden auf laufende Abrufe).
 War der Server zu einer Abrufzeit aus, holt BankPocket den Abruf kurz nach dem Start nach.
@@ -262,7 +263,7 @@ kopierte `bankpocket.db` ohne Schlüssel nicht lesen – auch Beträge, Namen un
 in einer eigenen Datei **außerhalb von `data/`**. Einrichten (BankPocket vorher beenden):
 
 ```bash
-.venv/bin/pip install -r requirements-verschluesselung.txt     # SQLCipher (Linux x86_64; sonst sqlcipher3 selbst bauen)
+.venv/bin/pip install -r bankpocket/requirements-verschluesselung.txt     # SQLCipher (Linux x86_64; sonst sqlcipher3 selbst bauen)
 echo 'BANKPOCKET_DB_KEY_FILE=/home/bankpocket/.bankpocket/db.key' >> .env
 set -a; . ./.env; set +a
 .venv/bin/python -m bankpocket.backup                          # Sicherung als Rückfallnetz

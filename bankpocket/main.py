@@ -4,7 +4,7 @@
 
 Nur im Heimnetz bzw. über VPN erreichbar machen, nie per Portfreigabe ins Internet.
 Genau EIN Worker: Abrufe und Zeitplan laufen im Prozess.
-Konfiguration über Umgebungsvariablen, siehe .env.example.
+Konfiguration über Umgebungsvariablen, siehe docs/env.example.
 """
 import logging
 

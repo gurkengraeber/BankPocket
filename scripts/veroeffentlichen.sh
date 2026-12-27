@@ -22,6 +22,7 @@ trap 'rm -rf "$tmp"' EXIT
 git archive HEAD | tar -x -C "$tmp"
 mkdir -p "$tmp/frontend"
 cp -r frontend/dist "$tmp/frontend/dist"
+cp bankpocket/requirements*.txt "$tmp"/   # auto_deploy.sh auf dem Server erwartet sie im Hauptordner
 chmod +x "$tmp"/scripts/*.sh
 echo "$stand" > "$tmp/VERSION"   # zeigt /api/health und die Einstellungen
 
