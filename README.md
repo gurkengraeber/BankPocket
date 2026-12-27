@@ -5,7 +5,8 @@
 *Deutsch · [English](README.en.md)*
 
 Selbst gehosteter Finanz-Tracker: Konten, Verträge, Budgets und Auswertungen – komplett auf deinem eigenen Server. Deine
-Bankdaten bleiben bei dir: BankPocket ruft die Umsätze direkt bei deinen Banken ab und speichert sie nur lokal.
+Bankdaten bleiben bei dir: BankPocket ruft die Umsätze direkt bei deinen Banken ab (einzelne Banken über Enable Banking,
+siehe [Was deinen Server verlässt](#was-deinen-server-verlässt)) und speichert sie nur lokal.
 
 > **Stand und Haftung:** BankPocket ist ein privates Projekt ohne Gewähr und steht in keiner Verbindung zu den
 > genannten Banken und Diensten. Es liest nur – Überweisungen kann es nicht auslösen. Im Alltag erprobt mit
@@ -43,7 +44,8 @@ Die Bilder zeigen die mitgelieferten Demo-Daten (alles erfunden).
   (Mistral-API) unbekannte Händler ein
 - **Web-App** in hellem oder dunklem Design: auf dem Handy wie eine App (mit Push-Benachrichtigungen), am PC als
   Dashboard mit Kennzahlen
-- **Datenschutz**: keine Cloud – PINs verschlüsselt auf deinem Server, Abruf direkt bei deiner Bank
+- **Datenschutz**: keine BankPocket-Cloud – PINs verschlüsselt auf deinem Server, bei FinTS-Banken Abruf direkt bei der
+  Bank; [was nach außen geht](#was-deinen-server-verlässt), steht einzeln aufgelistet
 
 ## Erst ausprobieren (ohne Bankzugang)
 
@@ -68,8 +70,8 @@ Dann `http://localhost:8000` öffnen. `BANKPOCKET_AUTH=aus` schaltet die Anmeldu
    der Oberfläche, Node.js ab 20.
 2. Für Banken über FinTS (ING, Consorsbank, Sparkassen, Volksbanken, DKB …) eine **FinTS-Produkt-ID** der
    Deutschen Kreditwirtschaft: https://www.fints.org/de/hersteller/produktregistrierung
-   Die Registrierung ist kostenlos, jede Installation braucht ihre eigene ID, und die Zusendung kann einige Tage
-   dauern. Ohne sie lehnen die Banken den Abruf ab – alles andere (Trade Republic, Binance, CSV-Import, manuelle
+   Die Registrierung ist kostenlos, jede Installation braucht ihre eigene ID, und die Zusendung dauert laut
+   Deutscher Kreditwirtschaft in der Regel 10 bis 15 Werktage. Ohne sie lehnen die Banken den Abruf ab – alles andere (Trade Republic, Binance, CSV-Import, manuelle
    Konten) funktioniert schon vorher.
 3. Die Banking-App deiner Bank auf dem Handy für die Freigabe (ING-App, SecurePlus, S-pushTAN …).
 
@@ -230,6 +232,8 @@ set -a; . ./.env; set +a
 .venv/bin/python -m bankpocket.datenbank verschluesseln        # legt den Schlüssel an, stellt um, prüft
 ```
 
+**Mit Docker** geht das noch nicht: Das Image enthält SQLCipher nicht.
+
 Danach liegt die alte, unverschlüsselte Datei noch als `bankpocket.db.klartext-…` da (ebenso frühere Kopien wie
 `bankpocket.db.vor-…`). Läuft BankPocket wieder, entfernst du sie mit `python -m bankpocket.datenbank klartext-loeschen`
 (überschreibt und löscht). Die tägliche Sicherung legt den Schlüssel als `db.key` mit ins Archiv: zur Wiederherstellung
@@ -250,7 +254,8 @@ BANKPOCKET_BACKUP_ZIEL=meinecloud:Backup/BankPocket
 
 Das Ziel ist ein [rclone](https://rclone.org)-Ziel (einmal mit `rclone config` einrichten – pCloud, Nextcloud,
 S3 und viele mehr) oder ein Ordner, z. B. auf einer zweiten Platte. Hochgeladen wird nur verschlüsselt (AES-256);
-der Cloud-Anbieter sieht nur eine unlesbare Datei. **Das Passwort gehört in den Passwortmanager** – liegt es nur auf
+der Cloud-Anbieter sieht nur eine unlesbare Datei. **Mit Docker** fehlt rclone im Image; dort `data/backups/` vom Server aus
+kopieren (mit gesetztem Passwort sind die Dateien schon verschlüsselt). **Das Passwort gehört in den Passwortmanager** – liegt es nur auf
 dem Server, ist die Sicherung nach einem Ausfall wertlos.
 
 Wiederherstellen:
@@ -274,6 +279,20 @@ Die Server-Festplatte zusätzlich zu verschlüsseln schützt bei Diebstahl des S
 - Ohne HTTPS gehen Passwort und Sitzung unverschlüsselt durchs Heimnetz – nur in einem WLAN nutzen, dem du traust
 - Push-Inhalte Ende-zu-Ende verschlüsselt; FinTS-Protokoll landet nicht im Log
 - Container läuft ohne Root-Rechte
+
+## Was deinen Server verlässt
+
+Es gibt keinen BankPocket-Dienst und keine Nutzungsstatistik. Verbindungen nach außen gehen nur hierhin:
+
+| Wohin | Was | Wann |
+|---|---|---|
+| Deine Bank (FinTS), Trade Republic, Binance, Splitwise | Zugangsdaten und Abfragen, direkt | nur für verbundene Konten |
+| Trade Republic | zusätzlich die ISINs aus deinen anderen Depots, um deren Kursverlauf zu holen | nur wenn Trade Republic verbunden ist |
+| Enable Banking | Umsätze und Salden laufen über diesen Zwischendienst | nur für Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise |
+| Google, ersatzweise DuckDuckGo | Internetadresse bekannter Anbieter (z. B. `netflix.com`), um das Logo zu holen – daraus lässt sich ablesen, welche Anbieter bei dir vorkommen, aber keine Beträge oder Buchungen | je Anbieter einmal; derzeit nicht abschaltbar |
+| Mistral | Händlername und gekürzter Verwendungszweck; bei „Frag deine Zahlen“ die Frage und deine Kategorien | nur mit eigenem API-Schlüssel |
+| Push-Dienst des Browsers | Ende-zu-Ende verschlüsselte Hinweise | nur mit eingeschaltetem Push |
+| Dein Sicherungsziel | verschlüsselte Sicherung | nur wenn eingerichtet |
 
 ## Konten ohne Bankanbindung
 
