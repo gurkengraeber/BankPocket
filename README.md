@@ -1,27 +1,62 @@
-<img src="frontend/public/icon-192.png" alt="" width="72" align="right">
+<p align="center"><img src="docs/bilder/banner.png" alt="BankPocket: Alle Konten in einer Tasche. Konten, Verträge und Budgets im Blick, auf deinem eigenen Server." width="100%"></p>
+
+<p align="center">
+  <a href="#erst-ausprobieren-ohne-bankzugang"><img src="docs/bilder/knopf-ausprobieren.png" alt="Demo ausprobieren" height="40"></a>
+  <a href="#2-installation"><img src="docs/bilder/knopf-installieren.png" alt="Installieren" height="40"></a>
+  <a href="#3-konten-verbinden"><img src="docs/bilder/knopf-banken.png" alt="Banken verbinden" height="40"></a>
+  <a href="#was-deinen-server-verlässt"><img src="docs/bilder/knopf-datenschutz.png" alt="Datenschutz" height="40"></a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/gurkengraeber/BankPocket?label=Lizenz&color=1f5fd0" alt="Lizenz: AGPL-3.0"></a>
+  <a href="https://github.com/gurkengraeber/BankPocket/commits/main"><img src="https://img.shields.io/github/last-commit/gurkengraeber/BankPocket?label=Aktualisiert&color=1f5fd0" alt="Zuletzt aktualisiert"></a>
+</p>
+
+<p align="center">Deutsch · <a href="docs/README.en.md">English</a></p>
 
 # BankPocket
 
-*Deutsch · [English](README.en.md)*
+BankPocket ist ein Finanz-Tracker, den du selbst hostest. Er ruft die Umsätze direkt bei deinen Banken ab (einzelne
+Banken über Enable Banking), speichert sie nur bei dir und zeigt, was vom Gehalt noch übrig ist. Welche Verbindungen
+es nach außen gibt, steht unter [Was deinen Server verlässt](#was-deinen-server-verlässt).
 
-Selbst gehosteter Finanz-Tracker: Konten, Verträge, Budgets und Auswertungen – komplett auf deinem eigenen Server. Deine
-Bankdaten bleiben bei dir: BankPocket ruft die Umsätze direkt bei deinen Banken ab (einzelne Banken über Enable Banking,
-siehe [Was deinen Server verlässt](#was-deinen-server-verlässt)) und speichert sie nur lokal.
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/bilder/uebersicht-dunkel.png"><img src="docs/bilder/uebersicht.png" alt="Übersicht mit frei verfügbarem Betrag, Budgets und Konten" width="165"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/bilder/vertraege-dunkel.png"><img src="docs/bilder/vertraege.png" alt="Erkannte Verträge zum Bestätigen" width="165"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/bilder/analysen-dunkel.png"><img src="docs/bilder/analysen.png" alt="Vermögensverlauf mit Prognose" width="165"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/bilder/unklar-dunkel.png"><img src="docs/bilder/unklar.png" alt="Unklare Buchungen mit Kategorie-Vorschlägen" width="165"></picture>
+</p>
 
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/bilder/symbole/abruf.svg" alt="" width="40"><br><b>Automatischer Abruf</b><br>ING, Consorsbank, Sparkassen, Volksbanken, DKB und rund 2.000 weitere deutsche Banken per FinTS, 4× täglich.</td>
+<td width="50%" valign="top"><img src="docs/bilder/symbole/vertraege.svg" alt="" width="40"><br><b>Verträge und Abos</b><br>Werden aus deinen Buchungen erkannt. Du bestätigst sie und wirst bei Preiserhöhungen gewarnt.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/bilder/symbole/gehalt.svg" alt="" width="40"><br><b>Frei verfügbar</b><br>Zeigt, was bis zum nächsten Gehalt pro Tag bleibt und welche Fixkosten noch abgehen.</td>
+<td width="50%" valign="top"><img src="docs/bilder/symbole/analysen.svg" alt="" width="40"><br><b>Auswertungen</b><br>Vermögensverlauf, Monatsbilanz und Ausgaben nach Kategorie. Jede Zahl führt zu den Buchungen dahinter.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/bilder/symbole/handy.svg" alt="" width="40"><br><b>Handy und PC</b><br>Auf dem Handy wie eine App mit Push-Nachrichten, am PC als Dashboard. Hell und dunkel.</td>
+<td width="50%" valign="top"><img src="docs/bilder/symbole/datenschutz.svg" alt="" width="40"><br><b>Deine Daten bei dir</b><br>Keine BankPocket-Cloud und keine Nutzungsstatistik. PINs liegen verschlüsselt auf deinem Server.</td>
+</tr>
+</table>
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/bilder/pc-uebersicht-dunkel.png"><img src="docs/bilder/pc-uebersicht.png" alt="Übersicht am PC mit Kennzahlen und Konten" width="820"></picture></p>
+
+<p align="center"><i>Alle Bilder zeigen die mitgelieferten Demo-Daten (alles erfunden).</i></p>
+
+**Unterstützt:** FinTS-Banken · Trade Republic · Binance · Splitwise · über Enable Banking auch Bank Norwegian, N26,
+Revolut, Commerzbank, Santander, bunq und Wise · alles andere per [CSV-Import oder von Hand](#konten-ohne-bankanbindung)
+
+> [!NOTE]
 > **Stand und Haftung:** BankPocket ist ein privates Projekt ohne Gewähr und steht in keiner Verbindung zu den
 > genannten Banken und Diensten. Es liest nur – Überweisungen kann es nicht auslösen. Im Alltag erprobt mit
 > ING, Consorsbank, Trade Republic, Bank Norwegian und Binance; andere FinTS-Banken (Sparkassen, Volksbanken, DKB,
 > comdirect …) nutzen denselben Weg, sind aber nicht einzeln getestet. Rückmeldungen dazu sind willkommen.
 
-<p>
-  <img src="docs/bilder/uebersicht.png" alt="Übersicht mit frei verfügbarem Betrag, Budgets und Konten" width="200">
-  <img src="docs/bilder/vertraege.png" alt="Erkannte Verträge zum Bestätigen" width="200">
-  <img src="docs/bilder/vertrag.png" alt="Ein Vertrag mit Kosten pro Jahr und nächster Zahlung" width="200">
-  <img src="docs/bilder/analysen.png" alt="Vermögensverlauf mit Prognose" width="200">
-</p>
-<p><img src="docs/bilder/pc-uebersicht.png" alt="Übersicht am PC mit Kennzahlen und Konten" width="820"></p>
-
-Die Bilder zeigen die mitgelieferten Demo-Daten (alles erfunden).
+<details>
+<summary><b>Alle Funktionen im Überblick</b></summary>
 
 - **Automatische Bankabrufe** per FinTS (ING, Consorsbank, Sparkassen, Volks- und Raiffeisenbanken, DKB,
   comdirect und rund 2.000 weitere deutsche Banken), 4× täglich
@@ -46,6 +81,8 @@ Die Bilder zeigen die mitgelieferten Demo-Daten (alles erfunden).
   Dashboard mit Kennzahlen
 - **Datenschutz**: keine BankPocket-Cloud – PINs verschlüsselt auf deinem Server, bei FinTS-Banken Abruf direkt bei der
   Bank; [was nach außen geht](#was-deinen-server-verlässt), steht einzeln aufgelistet
+
+</details>
 
 ## Erst ausprobieren (ohne Bankzugang)
 
@@ -353,7 +390,7 @@ laufen ausschließlich mit erfundenen Daten.
 ## Entwicklung
 
 ```bash
-pip install -r requirements-dev.txt
+pip install -r tests/requirements.txt
 pytest                                    # Tests mit simulierter Bank, nur synthetische Daten
 python scripts/oberflaeche_pruefen.py     # öffnet jede Seite mit Demo-Daten und meldet Fehler (braucht Chromium)
 

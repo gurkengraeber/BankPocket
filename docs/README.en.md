@@ -1,30 +1,66 @@
-<img src="frontend/public/icon-192.png" alt="" width="72" align="right">
+<p align="center"><img src="bilder/banner-en.png" alt="BankPocket: All your accounts in one pocket. Accounts, contracts and budgets at a glance, on your own server." width="100%"></p>
+
+<p align="center">
+  <a href="#try-it-first-no-bank-access-needed"><img src="bilder/button-try.png" alt="Try the demo" height="40"></a>
+  <a href="#2-installation"><img src="bilder/button-install.png" alt="Install" height="40"></a>
+  <a href="#3-connecting-accounts"><img src="bilder/button-banks.png" alt="Connect banks" height="40"></a>
+  <a href="#what-leaves-your-server"><img src="bilder/button-privacy.png" alt="Privacy" height="40"></a>
+</p>
+
+<p align="center">
+  <a href="../LICENSE"><img src="https://img.shields.io/github/license/gurkengraeber/BankPocket?label=License&color=1f5fd0" alt="License: AGPL-3.0"></a>
+  <a href="https://github.com/gurkengraeber/BankPocket/commits/main"><img src="https://img.shields.io/github/last-commit/gurkengraeber/BankPocket?label=Updated&color=1f5fd0" alt="Last updated"></a>
+</p>
+
+<p align="center"><a href="../README.md">Deutsch</a> · English</p>
 
 # BankPocket
 
-*[Deutsch](README.md) · English*
+BankPocket is a personal finance tracker you host yourself. It fetches transactions directly from your banks (some
+banks via Enable Banking), stores them only on your server and shows what is left of your salary. Every outgoing
+connection is listed under [What leaves your server](#what-leaves-your-server).
 
-Self-hosted personal finance tracker: accounts, contracts, budgets and analytics – entirely on your own server.
-Your banking data stays with you: BankPocket fetches transactions directly from your banks (some banks via Enable
-Banking, see [What leaves your server](#what-leaves-your-server)) and stores them locally only.
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="bilder/uebersicht-dunkel.png"><img src="bilder/uebersicht.png" alt="Overview with freely available amount, budgets and accounts" width="165"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="bilder/vertraege-dunkel.png"><img src="bilder/vertraege.png" alt="Detected contracts waiting for confirmation" width="165"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="bilder/analysen-dunkel.png"><img src="bilder/analysen.png" alt="Net worth over time with forecast" width="165"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="bilder/unklar-dunkel.png"><img src="bilder/unklar.png" alt="Unclear transactions with category suggestions" width="165"></picture>
+</p>
 
+<table>
+<tr>
+<td width="50%" valign="top"><img src="bilder/symbole/abruf.svg" alt="" width="40"><br><b>Automatic sync</b><br>ING, Consorsbank, Sparkassen, Volksbanken, DKB and around 2,000 more German banks via FinTS, four times a day.</td>
+<td width="50%" valign="top"><img src="bilder/symbole/vertraege.svg" alt="" width="40"><br><b>Contracts and subscriptions</b><br>Detected from your transactions. You confirm them and get a warning when prices go up.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="bilder/symbole/gehalt.svg" alt="" width="40"><br><b>Available from your salary</b><br>Shows what is left per day until the next salary and which fixed costs are still due.</td>
+<td width="50%" valign="top"><img src="bilder/symbole/analysen.svg" alt="" width="40"><br><b>Analytics</b><br>Net worth, monthly balance and spending by category. Every number leads to the transactions behind it.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="bilder/symbole/handy.svg" alt="" width="40"><br><b>Phone and desktop</b><br>Like an app on the phone, with push notifications, and a dashboard on the desktop. Light and dark.</td>
+<td width="50%" valign="top"><img src="bilder/symbole/datenschutz.svg" alt="" width="40"><br><b>Your data stays with you</b><br>No BankPocket cloud and no usage statistics. PINs are stored encrypted on your server.</td>
+</tr>
+</table>
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="bilder/pc-uebersicht-dunkel.png"><img src="bilder/pc-uebersicht.png" alt="Desktop overview with key figures and accounts" width="820"></picture></p>
+
+<p align="center"><i>All screenshots show the bundled demo data (all made up).</i></p>
+
+**Supported:** FinTS banks · Trade Republic · Binance · Splitwise · via Enable Banking also Bank Norwegian, N26,
+Revolut, Commerzbank, Santander, bunq and Wise · everything else by
+[CSV import or by hand](#accounts-without-a-bank-connection)
+
+> [!NOTE]
 > **Status and liability:** BankPocket is a private project that comes without any warranty and is not affiliated
 > with any of the banks or services mentioned. It is read-only – it cannot initiate transfers. In daily use with
 > ING (Germany), Consorsbank, Trade Republic, Bank Norwegian and Binance; other FinTS banks (Sparkassen,
 > Volksbanken, DKB, comdirect …) use the same path but have not been tested individually. Feedback is welcome.
-
+>
 > **Language:** The app itself is in German only, and it is built around German banks (FinTS). This page is a
 > translation of the German README; menu names are given as they appear in the app.
 
-<p>
-  <img src="docs/bilder/uebersicht.png" alt="Overview with freely available amount, budgets and accounts" width="200">
-  <img src="docs/bilder/vertraege.png" alt="Detected contracts waiting for confirmation" width="200">
-  <img src="docs/bilder/vertrag.png" alt="A contract with yearly cost and next payment" width="200">
-  <img src="docs/bilder/analysen.png" alt="Net worth over time with forecast" width="200">
-</p>
-<p><img src="docs/bilder/pc-uebersicht.png" alt="Desktop overview with key figures and accounts" width="820"></p>
-
-The screenshots show the bundled demo data (all made up).
+<details>
+<summary><b>All features at a glance</b></summary>
 
 - **Automatic bank sync** via FinTS (ING, Consorsbank, Sparkassen, Volks- and Raiffeisenbanken, DKB, comdirect
   and around 2,000 more German banks), four times a day
@@ -48,6 +84,8 @@ The screenshots show the bundled demo data (all made up).
   key figures on the desktop
 - **Privacy**: no BankPocket cloud – PINs are stored encrypted on your server, FinTS banks are contacted directly;
   [everything that goes out](#what-leaves-your-server) is listed
+
+</details>
 
 ## Try it first (no bank access needed)
 
@@ -314,7 +352,7 @@ There is no BankPocket service and no usage tracking. Outgoing connections only 
 ## Features in detail
 
 What is behind the individual pages – contracts, “frei verfügbar”, analytics, savings, insurance, internal
-transfers, categories – is described in [docs/FUNKTIONEN.md](docs/FUNKTIONEN.md) (German).
+transfers, categories – is described in [FUNKTIONEN.md](FUNKTIONEN.md) (German).
 
 ## Troubleshooting
 
@@ -353,7 +391,7 @@ on made-up data.
 ## Development
 
 ```bash
-pip install -r requirements-dev.txt
+pip install -r tests/requirements.txt
 pytest                                    # tests with a simulated bank, synthetic data only
 python scripts/oberflaeche_pruefen.py     # opens every page with demo data and reports errors (needs Chromium)
 
@@ -372,11 +410,11 @@ Test detection without a server: `python -m bankpocket.detect exports/my-export.
 API documentation (after login): `/api/docs`
 
 Code, comments and identifiers are in German. The layout of the code base is listed in the
-[German README](README.md#aufbau).
+[German README](../README.md#aufbau).
 
 ## License
 
-BankPocket is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0): you may use,
+BankPocket is licensed under the [GNU Affero General Public License v3.0](../LICENSE) (AGPL-3.0): you may use,
 modify and redistribute it. Anyone who distributes a modified version or offers it to others as a service must
 publish its source code under the same license. There is no warranty.
 
