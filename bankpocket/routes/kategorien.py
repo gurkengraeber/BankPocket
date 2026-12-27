@@ -226,6 +226,23 @@ class UnklarIn(BaseModel):
     haendler: str = ""
 
 
+class AusblendenIn(BaseModel):
+    haendler: str = Field(min_length=1, max_length=300)
+    ausgeblendet: bool = True
+
+
+AUSGEBLENDET_SCHLUESSEL = "unklar_ausgeblendet"
+
+
+def _ausgeblendet(s: Session) -> dict[str, str]:
+    """Empfänger, nach denen nicht mehr gefragt wird: kleingeschrieben → Schreibweise für die Anzeige."""
+    return json.loads(kv_get(s, AUSGEBLENDET_SCHLUESSEL) or "{}")
+
+
+def _haendler(t: TransactionRow) -> str:
+    return (paypal_merchant(_to_dataclass(t)) or t.gegenpartei or "").strip()
+
+
 def _unklare(s: Session) -> list[TransactionRow]:
     depots = set(s.scalars(select(Account.id).where(Account.typ == "depot")))
     manuell = set(s.scalars(select(Account.id).where(Account.quelle == "manuell")))
@@ -243,10 +260,15 @@ def unklar(s: Session = Depends(get_db)):
     """Buchungen ohne Kategorie, nach Händler zusammengefasst – die häufigsten zuerst."""
     namen = dict(s.execute(select(Account.id, Account.name)).all())
     gruppen: dict[tuple[str, str], dict] = {}
-    unklare = _unklare(s)
-    for t in unklare:
+    ausgeblendet = {k: {"haendler": name, "anzahl": 0} for k, name in _ausgeblendet(s).items()}
+    offen = 0
+    for t in _unklare(s):
         typ = "einnahme" if t.betrag > 0 else "ausgabe"
-        haendler = (paypal_merchant(_to_dataclass(t)) or t.gegenpartei or "").strip()
+        haendler = _haendler(t)
+        if haendler.lower() in ausgeblendet:
+            ausgeblendet[haendler.lower()]["anzahl"] += 1
+            continue
+        offen += 1
         g = gruppen.setdefault((typ, haendler.lower() or f"#{t.id}"), {
             "haendler": haendler, "typ": typ, "anzahl": 0, "summe": 0, "ids": [], "buchungen": [], "art": t.buchungstext,
             "zweck": t.verwendungszweck[:120], "letzte": t.buchungsdatum, "konto": namen.get(t.account_id)})
@@ -268,8 +290,24 @@ def unklar(s: Session = Depends(get_db)):
     from .konten import _kurz
     paare = [{"sicherheit": p, "abgang": _kurz(s, a), "zugang": _kurz(s, b)}
              for p, a, b in umbuchungen.offene_fragen(s)]
-    return {"anzahl": len(unklare) + len(paare), "umbuchungen": paare, "gruppen": sorted(gruppen.values(), key=lambda g: (-g["anzahl"], g["summe"])),
-            "haeufig": haeufig}
+    return {"anzahl": offen + len(paare), "umbuchungen": paare, "gruppen": sorted(gruppen.values(), key=lambda g: (-g["anzahl"], g["summe"])),
+            "haeufig": haeufig, "ausgeblendet": sorted(ausgeblendet.values(), key=lambda a: a["haendler"].lower())}
+
+
+@router.post("/unklar/ausblenden")
+def unklar_ausblenden(body: AusblendenIn, s: Session = Depends(get_db)):
+    """Nach diesem Empfänger nicht mehr fragen (oder wieder) – an den Buchungen selbst ändert sich nichts."""
+    name = body.haendler.strip()
+    if not name:
+        raise HTTPException(422, "Empfänger fehlt.")
+    namen = _ausgeblendet(s)
+    if body.ausgeblendet:
+        namen[name.lower()] = name
+    else:
+        namen.pop(name.lower(), None)
+    kv_set(s, AUSGEBLENDET_SCHLUESSEL, json.dumps(namen, ensure_ascii=False))
+    s.commit()
+    return {"ausgeblendet": len(namen)}
 
 
 @router.post("/unklar")
@@ -297,4 +335,5 @@ def unklar_zuordnen(body: UnklarIn, s: Session = Depends(get_db), ctx=Depends(ge
             regeln_laden(s)
     sync_contracts(s, ctx.today())
     s.commit()
-    return {"zugeordnet": len(rows), "offen": len(_unklare(s))}
+    ausgeblendet = _ausgeblendet(s)
+    return {"zugeordnet": len(rows), "offen": sum(_haendler(t).lower() not in ausgeblendet for t in _unklare(s))}
