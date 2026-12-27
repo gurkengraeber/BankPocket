@@ -5,8 +5,8 @@
 *[Deutsch](README.md) · English*
 
 Self-hosted personal finance tracker: accounts, contracts, budgets and analytics – entirely on your own server.
-Your banking data stays with you: BankPocket fetches transactions directly from your banks and stores them locally
-only.
+Your banking data stays with you: BankPocket fetches transactions directly from your banks (some banks via Enable
+Banking, see [What leaves your server](#what-leaves-your-server)) and stores them locally only.
 
 > **Status and liability:** BankPocket is a private project that comes without any warranty and is not affiliated
 > with any of the banks or services mentioned. It is read-only – it cannot initiate transfers. In daily use with
@@ -46,7 +46,8 @@ The screenshots show the bundled demo data (all made up).
   from your corrections. Optionally **Mistral** (Mistral API) classifies unknown merchants
 - **Web app** in a light or dark design: like an app on the phone (with push notifications), a dashboard with
   key figures on the desktop
-- **Privacy**: no cloud – PINs are stored encrypted on your server, data is fetched directly from your bank
+- **Privacy**: no BankPocket cloud – PINs are stored encrypted on your server, FinTS banks are contacted directly;
+  [everything that goes out](#what-leaves-your-server) is listed
 
 ## Try it first (no bank access needed)
 
@@ -71,7 +72,8 @@ Then open `http://localhost:8000`. `BANKPOCKET_AUTH=aus` switches the login off 
    plus Node.js 20+ to build the frontend.
 2. For banks via FinTS (ING, Consorsbank, Sparkassen, Volksbanken, DKB …) a **FinTS product ID** from Deutsche
    Kreditwirtschaft: https://www.fints.org/de/hersteller/produktregistrierung
-   Registration is free, every installation needs its own ID, and it can take a few days to arrive. Without it,
+   Registration is free, every installation needs its own ID, and according to Deutsche
+   Kreditwirtschaft it usually takes 10 to 15 working days to arrive. Without it,
    banks reject the request – everything else (Trade Republic, Binance, CSV import, manual accounts) works before
    that.
 3. Your bank's app on your phone for approvals (ING app, SecurePlus, S-pushTAN …).
@@ -118,8 +120,9 @@ Updating without Docker: `git pull`, `.venv/bin/pip install -r requirements.txt`
 progress (on shutdown BankPocket waits up to 90 seconds for running syncs). If the server was off at a scheduled
 time, the sync is caught up shortly after start.
 
-**Updating automatically (without Docker, without Node on the server):** `scripts/veroeffentlichen.sh` builds the frontend
-and publishes code plus the built frontend as the `release` branch on GitHub. On the server the project is a Git
+**Updating automatically (without Docker, without Node on the server):** On every push to `main` a GitHub Action
+(`.github/workflows/release.yml`) builds the frontend and publishes code plus the built frontend as the `release` branch;
+`scripts/veroeffentlichen.sh` does the same by hand. On the server the project is a Git
 checkout of that branch, and a cron job `*/5 * * * * /bin/bash ~/bankpocket/scripts/auto_deploy.sh` fetches it every
 five minutes: the frontend is replaced without a restart, changed code restarts BankPocket – never in the middle of a
 sync, with a rollback if it does not come up (log `auto_deploy.log`, switch off with a file `.autodeploy_aus`).
@@ -238,6 +241,8 @@ set -a; . ./.env; set +a
 .venv/bin/python -m bankpocket.datenbank verschluesseln        # creates the key, converts, verifies
 ```
 
+**With Docker** this does not work yet: the image does not contain SQLCipher.
+
 The old unencrypted file stays behind as `bankpocket.db.klartext-…` (as do earlier copies such as `bankpocket.db.vor-…`).
 Once BankPocket runs again, remove them with `python -m bankpocket.datenbank klartext-loeschen` (overwrites and deletes).
 The daily backup puts the key into the archive as `db.key`, so the backup password is enough to restore. **Without the
@@ -252,7 +257,8 @@ BANKPOCKET_BACKUP_ZIEL=mycloud:Backup/BankPocket
 ```
 
 The target is an [rclone](https://rclone.org) remote (set it up once with `rclone config`) or a folder, e.g. on
-a second disk. Uploads are always encrypted (AES-256); the cloud provider only sees an unreadable file. **The
+a second disk. Uploads are always encrypted (AES-256); the cloud provider only sees an unreadable file. **With Docker**, rclone is missing from the image; copy
+`data/backups/` from the host instead (with a password set, the files are already encrypted). **The
 password belongs in your password manager** – if it only lives on the server, the backup is worthless after a
 failure.
 
@@ -278,6 +284,20 @@ Encrypting the server's disk as well protects you if the server is stolen.
   trust
 - Push contents are end-to-end encrypted; the FinTS protocol does not end up in the log
 - The container runs without root privileges
+
+## What leaves your server
+
+There is no BankPocket service and no usage tracking. Outgoing connections only go here:
+
+| Where | What | When |
+|---|---|---|
+| Your bank (FinTS), Trade Republic, Binance, Splitwise | credentials and requests, directly | only for connected accounts |
+| Trade Republic | additionally the ISINs in your other portfolios, to fetch their price history | only if Trade Republic is connected |
+| Enable Banking | transactions and balances pass through this intermediary | only for Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise |
+| Google, DuckDuckGo as fallback | web address of known merchants (e.g. `netflix.com`) to fetch the logo – this reveals which merchants you use, but no amounts or transactions | once per merchant; cannot be switched off yet |
+| Mistral | merchant name and shortened payment reference; for “Frag deine Zahlen” the question and your categories | only with your own API key |
+| Your browser's push service | end-to-end encrypted notifications | only with push enabled |
+| Your backup target | encrypted backup | only if set up |
 
 ## Accounts without a bank connection
 
