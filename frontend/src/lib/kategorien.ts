@@ -44,12 +44,12 @@ export function kategorienSuchen(optionen: string[], eingabe: string): string[] 
 }
 
 /** Symbole, Unterkategorien und Stichworte aus einer Antwort von /api/kategorien übernehmen. */
-export function kategorienMerken<T extends { emoji?: Record<string, string>; ober?: Record<string, string>; eingebaut?: Record<string, string[]> }>(daten: T): T {
+export function kategorienMerken<T extends { emoji?: Record<string, string>; ober?: Record<string, string>; eingebaut?: Record<string, string[]>; alltagsworte?: Record<string, string[]> }>(daten: T): T {
   for (const k of Object.keys(eigeneEmoji)) delete eigeneEmoji[k];
   for (const k of Object.keys(oberVon)) delete oberVon[k];
   Object.assign(eigeneEmoji, daten.emoji ?? {});
   Object.assign(oberVon, daten.ober ?? {});
-  Object.assign(stichworte, daten.eingebaut ?? {});
+  for (const [k, worte] of Object.entries(daten.eingebaut ?? {})) stichworte[k] = [...worte, ...(daten.alltagsworte?.[k] ?? [])];
   return daten;
 }
 

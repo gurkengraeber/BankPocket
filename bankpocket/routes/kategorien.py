@@ -10,6 +10,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from .. import ki
+from ..alltagsworte import ALLTAGSWORTE, alltagskategorie
 from ..contracts import AUSGABEN_REGELN, EINNAHMEN_REGELN, FALLBACK, categorize, paypal_merchant, regeln_setzen
 from ..db import (Account, Budget, ContractRow, KategorieRow, KiKategorieRow, RegelRow, TransactionRow, kv_get, kv_set,
                   oberkategorien)
@@ -87,14 +88,20 @@ def kategorien(s: Session = Depends(get_db)):
         "ober": oberkategorien(s),
         "regeln": [{"id": r.id, "stichwort": r.stichwort, "kategorie": r.kategorie, "typ": r.typ} for r in regeln],
         "eingebaut": {k: v for k, v in {**AUSGABEN_REGELN, **EINNAHMEN_REGELN}.items()},
+        "alltagsworte": {**ALLTAGSWORTE["ausgabe"], **ALLTAGSWORTE["einnahme"]},
     }
+
+
+def getippt(text: str, typ: str) -> str | None:
+    """Kategorie für einen von Hand eingegebenen Text: erst Regeln und KI wie bei Bankbuchungen, dann Alltagswörter."""
+    kategorie = categorize(text, "", typ)
+    return alltagskategorie(text, typ) if kategorie in FALLBACK.values() else kategorie
 
 
 @router.get("/kategorien/vorschlag")
 def kategorie_vorschlag(text: str = Query(max_length=200), typ: Typ = "ausgabe"):
     """Welche Kategorie bekäme eine Buchung mit diesem Text? Für die Eingabe von Hand – null, wenn nichts passt."""
-    kategorie = categorize(text, "", typ)
-    return {"kategorie": None if kategorie in FALLBACK.values() else kategorie}
+    return {"kategorie": getippt(text, typ)}
 
 
 @router.post("/kategorien", status_code=201)

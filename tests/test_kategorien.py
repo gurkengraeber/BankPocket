@@ -165,13 +165,18 @@ def test_vorschlag_und_gewaehlte_kategorie_beim_eintippen(tmp_path):
     assert vorschlag(text="Therapie") == "Gesundheit"
     assert vorschlag(text="Gehalt", typ="einnahme") == "Lohn / Gehalt"
     assert vorschlag(text="Xyz") is None
+    for text, kategorie in {"Kaffee": "Restaurants", "Winterjacke": "Shopping", "Einkauf": "Lebensmittel",
+                            "Bahn": "Mobilität", "Mineralwasser": "Lebensmittel", "Preise": None}.items():
+        assert vorschlag(text=text) == kategorie, text
+    assert vorschlag(text="Flohmarkt", typ="einnahme") == "Verkäufe"
+    assert categorize("Klaus Hund") == "Sonstiges"  # bei Bankbuchungen gelten die Alltagswörter nicht
     acc = c.post("/api/accounts", json={"name": "Bargeld", "quelle": "manuell", "typ": "virtuell",
                                         "gruppe": "Tägliche Konten"}).json()["id"]
-    for text, kategorie in (("Arzt", ""), ("Xyz", "Kinder")):
+    for text, kategorie in (("Arzt", ""), ("Kaffee", ""), ("Xyz", "Kinder")):
         assert c.post(f"/api/accounts/{acc}/transactions", json={
             "datum": "2026-09-30", "betrag": "-20", "gegenpartei": text, "kategorie": kategorie}).status_code == 201
     assert {b["gegenpartei"]: b["kategorie"] for b in c.get(f"/api/accounts/{acc}/transactions").json()} == {
-        "Arzt": "Gesundheit", "Xyz": "Kinder"}
+        "Arzt": "Gesundheit", "Kaffee": "Restaurants", "Xyz": "Kinder"}
 
 
 def test_eigene_kategorie_mit_dem_namen_einer_eingebauten_steht_nur_einmal_da(tmp_path):

@@ -137,12 +137,14 @@ AUSGABEN_REGELN: dict[str, list[str]] = {
     # Alltagsausgaben – vor allem für Analysen, selten Verträge
     "Lebensmittel": ["rewe", "edeka", "aldi", "lidl", "netto", "penny", "kaufland", "alnatura", "denns",
                      "tegut", "globus", "norma", "nahkauf", "konsum", "marktkauf", "famila", "bio company", "biomarkt",
-                     "flink", "knuspr", "picnic", "bofrost", "hellofresh", "bäckerei", "baeckerei", "backwerk",
+                     "flink", "knuspr", "picnic", "bofrost", "hellofresh", "supermarkt", "getränkemarkt", "getraenkemarkt",
+                     "bäckerei", "baeckerei", "backwerk",
                      "fleischerei", "metzgerei"],
     "Drogerie": ["dm-drogerie", "dm drogerie", "rossmann", "budni", "douglas"],
     "Restaurants": ["lieferando", "wolt", "uber eats", "foodora", "restaurant", "mcdonald", "burger king", "starbucks",
                     "cafe", "café", "pizzeria", "imbiss", "domino", "subway", "kfc", "vapiano", "osteria", "nordsee",
-                    "dean&david", "dean & david", "bistro", "döner", "doener", "sushi", "too good to go"],
+                    "dean&david", "dean & david", "bistro", "döner", "doener", "sushi", "too good to go",
+                    "eisdiele", "eiscafé", "gaststätte", "gasthaus", "biergarten", "mensa"],
     "Freizeit": ["kino", "cinemaxx", "cineplex", "eventim", "ticketmaster", "museum", "konzert", "theater", "steam",
                  "playstation", "nintendo", "xbox", "schwimmbad", "bowling", "ticketswap"],
     "Geschenke": ["geschenk", "blumen", "blumenladen", "blumenstrauß", "florist", "fleurop", "blume2000",
@@ -173,7 +175,7 @@ EINNAHMEN_REGELN: dict[str, list[str]] = {
 GANZE_WORTE = {"ergo", "huk", "axa", "aok", "ikk", "lvm", "wgv", "o2", "gym", "canva", "nabu", "wwf", "verdi", "lwb",
                "bvg", "mvg", "hvv", "rmv", "lvb", "mdv", "vbb", "kvb", "bolt", "yello", "aldi", "norma", "netto", "flink",
                "wolt", "kfc", "otto", "obi", "toom", "zara", "tedi", "temu", "aral", "shell", "esso", "avia", "agip",
-               "hno", "mvz", "labor", "kita", "hort", "faz", "taz", "atu", "kfw", "reifen", "barber", "reinigung",
+               "hno", "mvz", "labor", "mensa", "kita", "hort", "faz", "taz", "atu", "kfw", "reifen", "barber", "reinigung",
                "blumen", "taxi"}
 # Stichworte, die auch Teil längerer Wörter sein dürfen (Sportverein, Hautarzt), aber nicht von diesen
 STICHWORT_MUSTER = {
