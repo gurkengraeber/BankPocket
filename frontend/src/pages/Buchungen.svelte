@@ -14,9 +14,9 @@
   import VermoegenChart from '../components/VermoegenChart.svelte';
   import { api } from '../lib/api';
   import { emoji } from '../lib/kategorien';
-  import { datumKurz, euro, tagUeberschrift, zeitpunkt } from '../lib/format';
+  import { datum, datumKurz, euro, tagUeberschrift, zeitpunkt } from '../lib/format';
   import { route } from '../lib/router.svelte';
-  import { fehler, toast } from '../lib/store.svelte';
+  import { fehler, merker, toast } from '../lib/store.svelte';
 
   let { konto = null, gruppe = null }: { konto?: number | null; gruppe?: string | null } = $props();
 
@@ -33,6 +33,28 @@
   let bestand = $state<any>(null);
   let position = $state<any>(null);
   let positionOffen = $state(false);
+
+  // Kontostand-Verlauf angebundener Krypto-Konten (Binance): dort gibt es keine Buchungen, die ihn erklären würden
+  const ZEITRAEUME: [number, string][] = [[30, '1 M'], [90, '3 M'], [365, '1 J'], [3650, 'Max']];
+  let zeitraum = $state(Number(merker.lesen('bp_konto_zeitraum') ?? 90));
+  let verlauf = $state<any>(null);
+  const mitVerlauf = $derived(info?.typ === 'krypto' && !info.stand_setzbar);
+
+  async function verlaufLaden() {
+    const tage = zeitraum;
+    try {
+      const d = await api(`/accounts/${konto}/verlauf?tage=${tage}`);
+      if (tage === zeitraum) verlauf = d;
+    } catch (e) {
+      fehler(e);
+    }
+  }
+
+  function zeitraumWaehlen(t: number) {
+    zeitraum = t;
+    merker.schreiben('bp_konto_zeitraum', String(t));
+    verlaufLaden();
+  }
 
   async function positionZeigen(p: any) {
     position = { ...p, punkte: null };
@@ -130,7 +152,7 @@
 
   onMount(async () => {
     if (konto !== null) api(`/accounts/${konto}/positionen`).then((d) => { bestand = d; positionen = d.positionen; }).catch(() => {});
-    await Promise.all([kopfLaden().catch(fehler), laden(true)]);
+    await Promise.all([kopfLaden().then(() => { if (mitVerlauf) verlaufLaden(); }).catch(fehler), laden(true)]);
   });
 </script>
 
@@ -167,6 +189,33 @@
       {/if}
     {/if}
   </div>
+
+  {#if mitVerlauf && verlauf}
+    <h3 class="px-1 pb-2 text-[14px] font-semibold text-muted">Verlauf</h3>
+    <section class="karte mb-6 p-4">
+      {#if verlauf.punkte.length > 1}
+        <div class="mb-5 text-[14px]">
+          <span class="font-semibold {Number(verlauf.veraenderung) < 0 ? 'text-neg' : 'text-pos'}">
+            <Amount wert={verlauf.veraenderung} vorzeichen />{#if verlauf.veraenderung_prozent != null}{' · '}{prozent(verlauf.veraenderung_prozent)}{/if}
+          </span>
+          <span class="text-muted">seit {datum(verlauf.punkte[0].d)}</span>
+        </div>
+        <VermoegenChart punkte={verlauf.punkte} hoehe={200} titel="Entwicklung des Kontostands" />
+      {:else}
+        <p class="py-8 text-center text-[14px] text-muted">Noch zu wenig Daten – der Verlauf füllt sich mit jedem Abruf.</p>
+      {/if}
+      <div class="mt-4 grid grid-cols-4 gap-1 rounded-2xl bg-bg p-1">
+        {#each ZEITRAEUME as [t, label] (t)}
+          <button
+            class="rounded-xl py-2 text-[14px] font-semibold transition-colors {zeitraum === t ? 'bg-card-hi text-text' : 'text-muted'}"
+            aria-pressed={zeitraum === t}
+            onclick={() => zeitraumWaehlen(t)}>{label}</button
+          >
+        {/each}
+      </div>
+      <p class="mt-3 text-[12px] text-faint">Ein- und Auszahlungen zählen mit – die Veränderung ist nicht dein Gewinn.</p>
+    </section>
+  {/if}
 
   {#if positionen.length}
     <div class="flex items-baseline justify-between px-1 pb-2 text-[14px] font-semibold text-muted">

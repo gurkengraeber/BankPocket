@@ -5,17 +5,18 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
+from datetime import timedelta
 
 from sqlalchemy import func, select
 
 from . import ki
 from .analysen import pruefe_budgets
 from .context import AppContext
-from .db import Account, Connection, TransactionRow
+from .db import Account, Balance, Connection, TransactionRow, kv_get, kv_set
 from .fetchers.base import (Abgebrochen, AuswahlNoetig, FetchError, FetchResult, FreigabeNoetig, Interaktion,
                             PinFalsch, ZugangGesperrt)
 from .service import (GRUPPE_FUER_TYP, holdings_setzen, kurse_ergaenzen, markiere_interne_umbuchungen, melde_vertragsereignisse,
-                      pruefe_kuendigungen, pruefe_ueberfaellig, saldo_setzen, speichere_transaktionen, sync_contracts,
+                      pruefe_kuendigungen, pruefe_ueberfaellig, salden_ergaenzen, saldo_setzen, speichere_transaktionen, sync_contracts,
                       wertpapiere_ohne_verlauf)
 
 log = logging.getLogger(__name__)
@@ -28,6 +29,7 @@ MANUELL_UEBERSPRINGEN = {"pin_falsch", "gesperrt", "laeuft"}
 STATUS_FUER_FEHLER = {PinFalsch: "pin_falsch", ZugangGesperrt: "gesperrt", FreigabeNoetig: "freigabe_noetig",
                       AuswahlNoetig: "auswahl_noetig", Abgebrochen: "abgebrochen"}
 FEHLER_BIS_HINWEIS = 3
+VERLAUF_TAGE = 28  # so weit zurück werden Lücken im Verlauf gesucht (Binance liefert knapp 30 Tage)
 
 
 @dataclass
@@ -184,7 +186,17 @@ class SyncManager:
             bei_freigabe=None if ia.interaktiv else bei_freigabe,
             arbeitsordner=self.ctx.settings.data_dir, verbindung_id=conn.id, bank=conn.bank,
             fremde_wertpapiere=wertpapiere_ohne_verlauf(s, conn.id) if conn.art == "trade_republic" else None,
+            verlauf_nachladen=conn.art == "binance" and self._verlauf_nachladen(s, conn),
         )
+
+    def _verlauf_nachladen(self, s, conn: Connection) -> bool:
+        """Fehlen in den letzten Wochen Tagesstände? Höchstens einmal am Tag nachfragen – die Abfrage ist bei Binance
+        teuer (Anfragelimit), und Tage ohne Stand (z. B. vor der Kontoeröffnung) bleiben sonst ewig offen."""
+        heute = self.ctx.today()
+        tage = set(s.scalars(select(Balance.datum).join(Account).where(
+            Account.connection_id == conn.id, Balance.datum >= heute - timedelta(days=VERLAUF_TAGE),
+            Balance.datum < heute)))
+        return len(tage) < VERLAUF_TAGE and kv_get(s, f"verlauf_nachgeladen|{conn.id}") != heute.isoformat()
 
     def _fehler(self, conn_id: int, e: FetchError, ia: Interaktion) -> None:
         status = STATUS_FUER_FEHLER.get(type(e), "fehler")
@@ -247,6 +259,9 @@ class SyncManager:
                     neue_umsaetze += speichere_transaktionen(s, acc, fa.transaktionen)
                 if fa.holdings is not None:
                     holdings_setzen(s, acc, heute, fa.holdings)
+                if fa.saldo_verlauf is not None:
+                    salden_ergaenzen(s, acc, fa.saldo_verlauf, heute)
+                    kv_set(s, f"verlauf_nachgeladen|{conn.id}", heute.isoformat())
                 if fa.saldo is not None:
                     saldo_setzen(s, acc, fa.saldo_datum or heute, fa.saldo)
                 konten_info.append({"id": acc.id, "name": acc.name, "typ": acc.typ, "gruppe": acc.gruppe,
