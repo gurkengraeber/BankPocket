@@ -248,11 +248,13 @@ def unklar(s: Session = Depends(get_db)):
         typ = "einnahme" if t.betrag > 0 else "ausgabe"
         haendler = (paypal_merchant(_to_dataclass(t)) or t.gegenpartei or "").strip()
         g = gruppen.setdefault((typ, haendler.lower() or f"#{t.id}"), {
-            "haendler": haendler, "typ": typ, "anzahl": 0, "summe": 0, "ids": [], "art": t.buchungstext,
+            "haendler": haendler, "typ": typ, "anzahl": 0, "summe": 0, "ids": [], "buchungen": [], "art": t.buchungstext,
             "zweck": t.verwendungszweck[:120], "letzte": t.buchungsdatum, "konto": namen.get(t.account_id)})
         g["anzahl"] += 1
         g["summe"] += t.betrag
         g["ids"].append(t.id)
+        g["buchungen"].append({"id": t.id, "datum": t.buchungsdatum, "betrag": t.betrag, "konto_name": namen.get(t.account_id),
+                               "text": t.verwendungszweck[:120] or t.buchungstext})
     # die meistgenutzten Kategorien als schnelle Auswahl – gezählt über alle Buchungen, wie sie angezeigt werden
     nutzung: dict[tuple[str, str], int] = {}
     for t in s.scalars(select(TransactionRow).where(TransactionRow.intern.is_(False))):
