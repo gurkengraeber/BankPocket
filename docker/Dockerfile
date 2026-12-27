@@ -19,7 +19,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY bankpocket/ bankpocket/
 COPY --from=oberflaeche /fe/dist frontend/dist
-COPY docker-entrypoint.sh /usr/local/bin/
+COPY docker/docker-entrypoint.sh /usr/local/bin/
 VOLUME /data
 EXPOSE 8000
 HEALTHCHECK --interval=60s --timeout=5s --start-period=20s \

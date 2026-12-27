@@ -1,6 +1,8 @@
 services:
   bankpocket:
-    build: .
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
     image: bankpocket:latest
     container_name: bankpocket
     restart: unless-stopped
