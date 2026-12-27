@@ -75,6 +75,7 @@ export const TURNUS: Record<string, string> = {
   vierwoechentlich: 'Alle 4 Wochen',
   halbmonatlich: '2× im Monat',
   monatlich: 'Monatlich',
+  zweimonatlich: 'Alle 2 Monate',
   quartalsweise: 'Vierteljährlich',
   halbjaehrlich: 'Halbjährlich',
   jaehrlich: 'Jährlich',
