@@ -6,7 +6,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .contracts import FALLBACK, NICHT_AUSGABEN, add_months, categorize, naechster_termin
@@ -241,6 +241,26 @@ def konto_verlauf(s: Session, acc: Account, start: date, ende: date) -> dict[dat
     return kumuliert
 
 
+def _punkte(werte: dict[date, Decimal], tage: list[date]) -> list[dict]:
+    """Punkte fürs Diagramm: täglich, bei mehr als gut einem Jahr wöchentlich – der letzte Tag ist immer dabei."""
+    auswahl = tage[::7 if len(tage) > 401 else 1]
+    if tage and auswahl[-1] != tage[-1]:
+        auswahl.append(tage[-1])
+    return [{"d": d.isoformat(), "w": float(werte[d])} for d in auswahl]
+
+
+def kontostand_verlauf(s: Session, acc: Account, heute: date, tage: int) -> dict:
+    """Entwicklung eines Kontos ab dem ersten bekannten Stand – davor wird nichts angenommen."""
+    erster = s.scalar(select(func.min(Balance.datum)).where(Balance.account_id == acc.id))
+    werte = konto_verlauf(s, acc, max(erster, heute - timedelta(days=tage)), heute) if erster else {}
+    if not werte:
+        return {"punkte": [], "veraenderung": Decimal(0), "veraenderung_prozent": None}
+    alle = sorted(werte)
+    start, ende = werte[alle[0]], werte[alle[-1]]
+    return {"punkte": _punkte(werte, alle), "veraenderung": ende - start,
+            "veraenderung_prozent": round(float((ende - start) / abs(start) * 100), 1) if start else None}
+
+
 def vermoegen(s: Session, heute: date, tage: int = 365) -> dict:
     start = heute - timedelta(days=tage)
     summe: dict[date, Decimal] = defaultdict(Decimal)
@@ -248,11 +268,7 @@ def vermoegen(s: Session, heute: date, tage: int = 365) -> dict:
         for d, w in konto_verlauf(s, acc, start, heute).items():
             summe[d] += w
     tage_mit_daten = [d for d in _tage(start, heute) if d in summe]
-    schritt = 7 if tage > 400 else 1
-    auswahl = tage_mit_daten[::schritt]
-    if tage_mit_daten and auswahl[-1] != tage_mit_daten[-1]:
-        auswahl.append(tage_mit_daten[-1])
-    punkte = [{"d": d.isoformat(), "w": float(summe[d])} for d in auswahl]
+    punkte = _punkte(summe, tage_mit_daten)
 
     prognose = []
     if len(tage_mit_daten) >= 30:

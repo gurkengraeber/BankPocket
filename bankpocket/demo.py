@@ -207,7 +207,12 @@ def erzeugen(settings: Settings, heute: date | None = None) -> None:
         for i in range(14, -1, -1):
             tag = add_months(heute, -i)
             saldo_setzen(s, tr_depot, tag, d(2400 + 210 * (14 - i) + rnd.uniform(-120, 120)))
-            saldo_setzen(s, bn, tag, d(2200 + 70 * (14 - i) + rnd.uniform(-400, 400)))
+            saldo_setzen(s, bn, tag, d(2200 + 70 * (14 - i) + rnd.uniform(-400, 400)) if i else d(3086.15))
+        kurs = random.Random(7)  # Binance: tägliche Stände, die auf den heutigen Bestand zulaufen
+        wert = 3086.15
+        for i in range(1, 91):
+            wert *= 1 + kurs.uniform(-0.03, 0.028)
+            saldo_setzen(s, bn, heute - timedelta(days=i), d(wert))
         holdings_setzen(s, tr_depot, heute, [
             FetchedHolding("IE00B4L5Y983", "Core MSCI World USD (Acc)", Decimal("52.31"), Decimal("98.20"), d(5136.84), heute)])
         holdings_setzen(s, bn, heute, [

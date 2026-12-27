@@ -125,6 +125,13 @@ def saldo_setzen(session: Session, account: Account, datum: date, saldo: Decimal
         session.add(Balance(account_id=account.id, datum=datum, saldo=saldo))
 
 
+def salden_ergaenzen(session: Session, account: Account, verlauf: dict[date, Decimal], heute: date) -> None:
+    """Fehlende frühere Tagesstände nachtragen; selbst abgerufene bleiben stehen."""
+    vorhanden = set(session.scalars(select(Balance.datum).where(Balance.account_id == account.id)))
+    session.add_all(Balance(account_id=account.id, datum=tag, saldo=saldo) for tag, saldo in verlauf.items()
+                    if tag < heute and tag not in vorhanden)
+
+
 def holdings_setzen(session: Session, account: Account, datum: date, holdings) -> None:
     session.execute(delete(Holding).where(Holding.account_id == account.id, Holding.datum == datum))
     for h in holdings:

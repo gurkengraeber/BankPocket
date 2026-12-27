@@ -15,7 +15,7 @@ from ..contracts import (FALLBACK, KI_KATEGORIEN, categorize, haendler_schluesse
                          regelkategorie)
 from ..csv_import import parse_depot, parse_transactions
 from .. import logos, umbuchungen
-from ..analysen import _kategorie, ist_steuer
+from ..analysen import _kategorie, ist_steuer, kontostand_verlauf
 from ..db import GRUPPEN, KONTOTYPEN, Account, Balance, Connection, ContractRow, Holding, Price, TransactionRow
 from ..models import Transaction
 from ..service import (_to_dataclass, account_saldo, holdings_setzen, import_transactions, ist_rueckzahlung, konten_zusammenfuehren, netto_nachfuehren,
@@ -235,6 +235,13 @@ def delete_account(account_id: int, s: Session = Depends(get_db), ctx=Depends(ge
     s.flush()
     sync_contracts(s, ctx.today())  # Verträge, die nur aus diesen Buchungen bestanden, werden inaktiv
     s.commit()
+
+
+@router.get("/accounts/{account_id}/verlauf")
+def konto_entwicklung(account_id: int, tage: int = Query(365, ge=7, le=3650), s: Session = Depends(get_db),
+                      ctx=Depends(get_ctx)):
+    """Wie sich der Kontostand entwickelt hat."""
+    return kontostand_verlauf(s, get_account(s, account_id), ctx.today(), tage)
 
 
 @router.get("/accounts/{account_id}/positionen")
