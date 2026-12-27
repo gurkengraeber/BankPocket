@@ -94,7 +94,7 @@ Node.js 20+:
 
 ```bash
 git clone https://github.com/gurkengraeber/BankPocket.git bankpocket && cd bankpocket
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3 -m venv .venv && .venv/bin/pip install -r bankpocket/requirements.txt
 cd frontend && npm ci && npm run build && cd ..
 BANKPOCKET_DATA_DIR=demo-daten .venv/bin/python -m bankpocket.demo
 BANKPOCKET_DATA_DIR=demo-daten BANKPOCKET_AUTH=aus BANKPOCKET_SCHEDULER=aus \
@@ -120,7 +120,7 @@ Then open `http://localhost:8000`. `BANKPOCKET_AUTH=aus` switches the login off 
 
 ```bash
 git clone https://github.com/gurkengraeber/BankPocket.git bankpocket && cd bankpocket
-cp .env.example .env          # enter the product ID, adjust sync times if you like
+cp docs/env.example .env          # enter the product ID, adjust sync times if you like
 docker compose up -d --build
 docker compose exec -u bankpocket bankpocket python -m bankpocket.passwort   # set the login password
 docker compose exec -u bankpocket bankpocket python -m bankpocket.seed       # optional: create cash account etc.
@@ -131,7 +131,8 @@ Then open it in your home network: `http://<your-server-ip>:8000`
 **Important:** Do not set up port forwarding in your router – BankPocket does not belong on the open internet.
 For access on the go see section 4 (Tailscale).
 
-**Updating:** `git pull && docker compose up -d --build`. BankPocket adds new database columns itself on start;
+**Updating:** `git pull && docker compose up -d --build`. With Tailscale or Caddy (section 4) add the profile, e.g.
+`docker compose --profile tailscale up -d --build`, otherwise their containers keep running with the old settings. BankPocket adds new database columns itself on start;
 before bigger jumps a backup does not hurt (section 6).
 
 ### Without Docker
@@ -139,9 +140,9 @@ before bigger jumps a backup does not hurt (section 6).
 If Docker is not available on the server, BankPocket also runs directly with Python:
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3 -m venv .venv && .venv/bin/pip install -r bankpocket/requirements.txt
 cd frontend && npm install && npm run build && cd ..      # or copy frontend/dist from another machine
-cp .env.example .env
+cp docs/env.example .env
 set -a; . ./.env; set +a
 BANKPOCKET_DATA_DIR=$PWD/data .venv/bin/python -m bankpocket.passwort     # set the login password
 umask 077                                                 # database and log readable only by you
@@ -153,7 +154,7 @@ Exactly one worker – syncs and the schedule run in the same process. For perma
 command into a start script and launch it with `setsid nohup ./start.sh >> bankpocket.log 2>&1 &` (or as a
 systemd service).
 
-Updating without Docker: `git pull`, `.venv/bin/pip install -r requirements.txt`, rebuild the frontend
+Updating without Docker: `git pull`, `.venv/bin/pip install -r bankpocket/requirements.txt`, rebuild the frontend
 (`cd frontend && npm ci && npm run build`) and restart BankPocket – but not while a sync or a bank login is in
 progress (on shutdown BankPocket waits up to 90 seconds for running syncs). If the server was off at a scheduled
 time, the sync is caught up shortly after start.
@@ -272,7 +273,7 @@ are under *Einstellungen → Sicherung*; if a backup fails, a notice appears.
 own file **outside `data/`**. Set up (stop BankPocket first):
 
 ```bash
-.venv/bin/pip install -r requirements-verschluesselung.txt     # SQLCipher (Linux x86_64; otherwise build sqlcipher3 yourself)
+.venv/bin/pip install -r bankpocket/requirements-verschluesselung.txt     # SQLCipher (Linux x86_64; otherwise build sqlcipher3 yourself)
 echo 'BANKPOCKET_DB_KEY_FILE=/home/bankpocket/.bankpocket/db.key' >> .env
 set -a; . ./.env; set +a
 .venv/bin/python -m bankpocket.backup                          # backup as a safety net

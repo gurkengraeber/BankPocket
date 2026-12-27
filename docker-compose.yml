@@ -30,7 +30,7 @@ services:
       - TS_SERVE_CONFIG=/config/serve.json
     volumes:
       - ./tailscale-daten:/var/lib/tailscale
-      - ./tailscale-serve.json:/config/serve.json:ro
+      - ./docker/tailscale-serve.json:/config/serve.json:ro
 
   # Alternative ohne Tailscale – HTTPS nur im Heimnetz mit eigener Zertifizierungsstelle:
   #   docker compose --profile https up -d   → https://<BANKPOCKET_HOST>:8443
@@ -44,5 +44,5 @@ services:
       # Nicht 443/80: die sind auf vielen Heimservern schon belegt (z. B. Apache)
       - "${BANKPOCKET_HTTPS_PORT:-8443}:443"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy-daten:/data

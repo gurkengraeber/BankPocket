@@ -1,4 +1,4 @@
-"""Konfiguration über Umgebungsvariablen (siehe .env.example)."""
+"""Konfiguration über Umgebungsvariablen (siehe docs/env.example)."""
 from __future__ import annotations
 
 import os
