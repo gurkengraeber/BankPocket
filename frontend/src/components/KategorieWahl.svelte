@@ -1,7 +1,7 @@
 <script lang="ts">
   // Kategorie auswählen durch Eintippen: Die Liste filtert mit, eine fehlende Kategorie lässt sich direkt anlegen.
   import { ChevronDown, Plus } from '@lucide/svelte';
-  import { emoji, oberVon } from '../lib/kategorien';
+  import { emoji, kategorienSuchen, oberVon } from '../lib/kategorien';
 
   let {
     id = 'kategorie',
@@ -24,8 +24,8 @@
   let feld = $state<HTMLInputElement>();
 
   const gesucht = $derived(text.trim().toLowerCase());
-  // die Suche trifft auch über die Oberkategorie: „lebens“ zeigt Lebensmittel samt Unterkategorien
-  const treffer = $derived(gesucht ? optionen.filter((k) => k.toLowerCase().includes(gesucht) || oberVon[k]?.toLowerCase().includes(gesucht)) : optionen);
+  // die Suche trifft auch über Oberkategorie und Stichworte: „arzt“ zeigt Gesundheit
+  const treffer = $derived(kategorienSuchen(optionen, text));
   const gibtEs = $derived(optionen.some((k) => k.toLowerCase() === gesucht));
 
   function oeffnen() {
@@ -41,8 +41,8 @@
 
   function bestaetigen(e: SubmitEvent) {
     e.preventDefault();
-    if (treffer.length === 1 || (treffer.length && gibtEs)) waehlen(treffer.find((k) => k.toLowerCase() === gesucht) ?? treffer[0]);
-    else if (!treffer.length && gesucht && onneu) neu();
+    if (gesucht && treffer.length) waehlen(treffer[0]); // der beste Treffer steht oben
+    else if (gesucht && onneu) neu();
   }
 
   function neu() {

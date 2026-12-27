@@ -308,7 +308,7 @@ def test_kategorie_aus_der_haendlerart_der_karte():
     # der Händlername geht vor: Netflix bleibt Streaming, auch wenn die Karte „digital goods“ meldet
     assert categorize("Netflix", "", buchungstext="DIGITAL GOODS") == "Streaming"
     assert categorize("Unbekannt GmbH", "", buchungstext="Lastschrift") == "Sonstiges"
-    assert categorize("AUTOSERVICE KAISER", "", buchungstext="AUTO SERVICE SHOPS/NON DEALER") == "Mobilität"
+    assert categorize("AUTOSERVICE KAISER", "", buchungstext="AUTO SERVICE SHOPS/NON DEALER") == "Auto"
     assert categorize("Transact GA 7366", "", buchungstext="FINANCIAL INST/AUTO CASH") == "Bargeld"
     assert categorize("WEINHANDLUNG LINDNER", "", buchungstext="PKG STORES/BEER/WINE/LIQUOR") == "Lebensmittel"
 

@@ -6,11 +6,12 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from ..contracts import (KI_KATEGORIEN, categorize, haendler_schluessel, muster, naechster_termin, paypal_merchant,
+from ..alltagsworte import alltagskategorie
+from ..contracts import (FALLBACK, KI_KATEGORIEN, categorize, haendler_schluessel, muster, naechster_termin, paypal_merchant,
                          regelkategorie)
 from ..csv_import import parse_depot, parse_transactions
 from .. import logos, umbuchungen
@@ -48,6 +49,7 @@ class BuchungIn(BaseModel):
     betrag: Decimal
     gegenpartei: str = ""
     verwendungszweck: str = ""
+    kategorie: str = Field(default="", max_length=40)  # leer = automatisch erkennen
 
 
 class StandIn(BaseModel):
@@ -357,7 +359,11 @@ def add_buchung(account_id: int, body: BuchungIn, s: Session = Depends(get_db), 
     acc = get_account(s, account_id)
     if acc.quelle != "manuell":
         raise HTTPException(400, "Manuelle Buchungen nur auf manuellen Konten")
-    t = Transaction(body.datum, body.betrag, body.gegenpartei, body.verwendungszweck)
+    typ = "einnahme" if body.betrag > 0 else "ausgabe"
+    kategorie = body.kategorie
+    if not kategorie and categorize(body.gegenpartei, body.verwendungszweck, typ) in FALLBACK.values():
+        kategorie = alltagskategorie(body.gegenpartei, typ) or ""  # „Kaffee“: gilt nur für Eingetipptes
+    t = Transaction(body.datum, body.betrag, body.gegenpartei, body.verwendungszweck, kategorie=kategorie)
     return import_transactions(s, acc, [t], ctx.today(), eindeutig=True)
 
 
