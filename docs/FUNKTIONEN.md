@@ -54,6 +54,8 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   Platzhalter still.
 - **Fenster schließen**: Die von unten kommenden Fenster lassen sich am Griff nach unten wegwischen (im Inhalt
   auch, sobald er ganz oben steht) – oder Griff bzw. Hintergrund antippen.
+- **Kategorie beim Eintippen**: Beim Anlegen einer Buchung oder eines Vertrags schlägt BankPocket die Kategorie aus
+  dem Text vor („Therapie“ → Gesundheit, „Kaffee“ → Restaurants). Die Kategorieauswahl findet Kategorien auch über Stichworte wie „Arzt“.
 - **Kategorien verwalten** (*Einstellungen → Kategorien & Regeln*): Symbol für jede Kategorie per Antippen ändern
   (auch für eingebaute), eigene umbenennen oder löschen, Regeln pflegen und **Unterkategorien** anlegen (eine Ebene,
   z. B. „Bäcker“ unter „Lebensmittel“). In Analysen, Budgets und bei „Frag deine Zahlen“ zählt eine Unterkategorie

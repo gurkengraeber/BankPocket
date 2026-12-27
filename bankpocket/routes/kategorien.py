@@ -4,12 +4,13 @@ from __future__ import annotations
 import json
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from .. import ki
+from ..alltagsworte import ALLTAGSWORTE, alltagskategorie
 from ..contracts import AUSGABEN_REGELN, EINNAHMEN_REGELN, FALLBACK, categorize, paypal_merchant, regeln_setzen
 from ..db import (Account, Budget, ContractRow, KategorieRow, KiKategorieRow, RegelRow, TransactionRow, kv_get, kv_set,
                   oberkategorien)
@@ -68,9 +69,11 @@ def alle_kategorien(s: Session) -> dict[str, list[str]]:
     unter = {n for liste in kinder.values() for n in liste}
     je = lambda typ: [k.name for k in eigene if k.typ == typ and k.name not in unter]  # noqa: E731
     mit_kindern = lambda liste: [n for k in liste for n in (k, *kinder.get(k, []))]  # noqa: E731
+    # dict.fromkeys: Eine eigene Kategorie kann so heißen wie eine später eingebaute („Kinder“) – sie steht nur einmal da
+    einmalig = lambda liste: list(dict.fromkeys(mit_kindern(liste)))  # noqa: E731
     return {
-        "ausgabe": mit_kindern([*AUSGABEN_REGELN, *je("ausgabe"), *je("einnahme"), FALLBACK["ausgabe"]]),
-        "einnahme": mit_kindern([*EINNAHMEN_REGELN, *je("einnahme"), *je("ausgabe"), FALLBACK["einnahme"]]),
+        "ausgabe": einmalig([*AUSGABEN_REGELN, *je("ausgabe"), *je("einnahme"), FALLBACK["ausgabe"]]),
+        "einnahme": einmalig([*EINNAHMEN_REGELN, *je("einnahme"), *je("ausgabe"), FALLBACK["einnahme"]]),
     }
 
 
@@ -85,7 +88,20 @@ def kategorien(s: Session = Depends(get_db)):
         "ober": oberkategorien(s),
         "regeln": [{"id": r.id, "stichwort": r.stichwort, "kategorie": r.kategorie, "typ": r.typ} for r in regeln],
         "eingebaut": {k: v for k, v in {**AUSGABEN_REGELN, **EINNAHMEN_REGELN}.items()},
+        "alltagsworte": {**ALLTAGSWORTE["ausgabe"], **ALLTAGSWORTE["einnahme"]},
     }
+
+
+def getippt(text: str, typ: str) -> str | None:
+    """Kategorie für einen von Hand eingegebenen Text: erst Regeln und KI wie bei Bankbuchungen, dann Alltagswörter."""
+    kategorie = categorize(text, "", typ)
+    return alltagskategorie(text, typ) if kategorie in FALLBACK.values() else kategorie
+
+
+@router.get("/kategorien/vorschlag")
+def kategorie_vorschlag(text: str = Query(max_length=200), typ: Typ = "ausgabe"):
+    """Welche Kategorie bekäme eine Buchung mit diesem Text? Für die Eingabe von Hand – null, wenn nichts passt."""
+    return {"kategorie": getippt(text, typ)}
 
 
 @router.post("/kategorien", status_code=201)

@@ -1,7 +1,9 @@
 <script lang="ts">
   import { api } from '../lib/api';
   import { fehler, toast } from '../lib/store.svelte';
+  import { kategorieNeu, kategorienLaden, kategorieVorschlag } from '../lib/kategorieNeu';
   import DatumFeld from './DatumFeld.svelte';
+  import KategorieWahl from './KategorieWahl.svelte';
   import Sheet from './Sheet.svelte';
 
   let { offen = $bindable(false), konto, ongespeichert }: { offen: boolean; konto: { id: number; name: string } | null; ongespeichert?: () => void } =
@@ -12,6 +14,28 @@
   let text = $state('');
   let tag = $state(new Date().toISOString().slice(0, 10));
   let speichert = $state(false);
+  let kategorien = $state<{ ausgabe: string[]; einnahme: string[] }>({ ausgabe: [], einnahme: [] });
+  let gewaehlt = $state(''); // von Hand gewählt – sonst gilt der Vorschlag
+  let vorschlag = $state<string | null>(null);
+
+  $effect(() => {
+    if (offen) kategorienLaden().then((k) => (kategorien = k)).catch(fehler);
+  });
+
+  // Beim Tippen die Kategorie vorschlagen – bis der Nutzer selbst eine wählt
+  $effect(() => {
+    const [t, typ] = [text, art];
+    if (!offen || gewaehlt) return;
+    let aktuell = true;
+    const warten = setTimeout(async () => {
+      const k = await kategorieVorschlag(t, typ).catch(() => null);
+      if (aktuell) vorschlag = k;
+    }, 250);
+    return () => {
+      aktuell = false;
+      clearTimeout(warten);
+    };
+  });
 
   const zahl = $derived(Number(betrag.replace(/\./g, '').replace(',', '.')));
 
@@ -21,11 +45,13 @@
     speichert = true;
     try {
       await api(`/accounts/${konto.id}/transactions`, {
-        body: { datum: tag, betrag: (art === 'ausgabe' ? -zahl : zahl).toFixed(2), gegenpartei: text, verwendungszweck: '' },
+        body: { datum: tag, betrag: (art === 'ausgabe' ? -zahl : zahl).toFixed(2), gegenpartei: text, verwendungszweck: '', kategorie: gewaehlt },
       });
       toast('Buchung gespeichert');
       betrag = '';
       text = '';
+      gewaehlt = '';
+      vorschlag = null;
       offen = false;
       ongespeichert?.();
     } catch (err) {
@@ -44,7 +70,7 @@
         <button
           type="button"
           class="rounded-xl py-2.5 text-[15px] font-semibold transition-colors {art === wert ? 'bg-card-hi text-text' : 'text-muted'}"
-          onclick={() => (art = wert as typeof art)}>{label}</button
+          onclick={() => { if (art !== wert) gewaehlt = ''; art = wert as typeof art; }}>{label}</button
         >
       {/each}
     </div>
@@ -58,6 +84,11 @@
     <div>
       <label class="label" for="b-text">Beschreibung</label>
       <input id="b-text" class="feld" placeholder="z. B. Bäcker, Kaution Wohnung" bind:value={text} />
+    </div>
+    <div>
+      <label class="label" for="b-kategorie">Kategorie</label>
+      <KategorieWahl id="b-kategorie" wert={gewaehlt || vorschlag} optionen={kategorien[art]} platzhalter="Wird automatisch erkannt" onwahl={(k) => (gewaehlt = k)}
+        onneu={async (n) => { try { kategorien = await kategorieNeu(n, art); gewaehlt = n; } catch (err) { fehler(err); } }} />
     </div>
     <div>
       <label class="label" for="b-datum">Datum</label>

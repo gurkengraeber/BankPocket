@@ -13,3 +13,9 @@ export async function kategorieNeu(name: string, typ: 'ausgabe' | 'einnahme', ob
   await api('/kategorien', { body: { name, emoji: '🏷️', typ, ober } });
   return kategorienLaden();
 }
+
+/** Welche Kategorie die Regeln für einen eingetippten Text vergeben – null, wenn keine passt. */
+export async function kategorieVorschlag(text: string, typ: 'ausgabe' | 'einnahme'): Promise<string | null> {
+  if (text.trim().length < 2) return null;
+  return (await api(`/kategorien/vorschlag?typ=${typ}&text=${encodeURIComponent(text.trim().slice(0, 200))}`)).kategorie;
+}
