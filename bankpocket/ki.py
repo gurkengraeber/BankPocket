@@ -136,7 +136,7 @@ def offene_haendler(s: Session) -> dict[tuple[str, str], dict]:
 def _kategorien(s: Session, typ: str) -> list[str]:
     eingebaut = EINNAHMEN_REGELN if typ == "einnahme" else AUSGABEN_REGELN
     eigene = [k.name for k in s.scalars(select(KategorieRow).where(KategorieRow.typ == typ).order_by(KategorieRow.name))]
-    return [*eingebaut, *eigene, FALLBACK[typ]]
+    return list(dict.fromkeys([*eingebaut, *eigene, FALLBACK[typ]]))
 
 
 def _kategorie_liste(s: Session, typ: str) -> str:

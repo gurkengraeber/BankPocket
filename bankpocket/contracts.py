@@ -28,7 +28,7 @@ TAG_TOLERANZ = 6  # monatliche Verträge werden an ähnlichen Tagen gebucht (± 
 GLEICH_TOLERANZ = Decimal("0.02")  # „gleicher Betrag“: Abos kosten jedes Mal dasselbe
 # Hier kauft man ein – zwei ähnliche Käufe im Halbjahres- oder Jahresabstand sind Zufall, kein Vertrag
 ALLTAG = {"Lebensmittel", "Drogerie", "Restaurants", "Shopping", "Tanken", "Reisen", "Bargeld", "Freizeit",
-          "Gesundheit", "Haustier"}
+          "Gesundheit", "Haustier", "Auto", "Friseur & Pflege", "Haushalt & Möbel", "Geschenke"}
 # Buchungstexte, an denen man eine regelmäßige Abbuchung erkennt
 # So weist der Broker eine Sparplan-Ausführung aus – das ist per Definition ein Vertrag, auch 14-tägig oder wöchentlich
 SPARPLAN_TEXTE = {"TRADING_SAVINGSPLAN_EXECUTED", "SAVINGS_PLAN_EXECUTED", "SAVINGS_PLAN_INVOICE_CREATED"}
@@ -57,6 +57,10 @@ AUSGABEN_REGELN: dict[str, list[str]] = {
                "bitpanda", "coinbase", "kraken", "binance"],
     "Miete": ["miete", "hausverwaltung", "wohnungsbau", "wohnungsgesellschaft", "wohnungsgenossenschaft", "vermietung",
               "nebenkosten", "hausgeld", "vonovia", "deutsche wohnen", "leg wohnen", "grand city", "lwb"],
+    "Kredit & Raten": ["kreditrate", "darlehen", "ratenkredit", "ratenzahlung", "ratenkauf", "tilgung", "studienkredit",
+                       "autokredit", "privatkredit", "immobilienkredit", "baufinanzierung", "bafög-rückzahlung", "kfw",
+                       "consors finanz", "santander consumer", "easycredit", "teambank", "auxmoney", "smava",
+                       "creditplus"],
     "Strom": ["immergrün", "immergruen", "stadtwerke", "vattenfall", "e.on", "enbw", "naturstrom", "envia", "eprimo",
               "yello", "lichtblick", "ostrom", "tibber", "polarstern", "grünwelt", "rheinenergie", "mainova", "gasag",
               "energieversorgung", "fernwärme", "fernwaerme"],
@@ -77,18 +81,47 @@ AUSGABEN_REGELN: dict[str, list[str]] = {
                      "knappschaft"],
     "Spenden": ["spende", "unicef", "greenpeace", "ärzte ohne grenzen", "aerzte ohne grenzen", "wikimedia",
                 "sea-watch", "nabu", "amnesty", "caritas", "diakonie", "betterplace", "wwf"],
+    # vor allem, was sonst zufällig mit im Text steht („Arztpraxis am Theater“); Tierarzt vor Arzt
+    "Haustier": ["fressnapf", "zooplus", "tierarzt", "tierärzt", "tieraerzt", "tierklinik", "tierpraxis", "tiermedizin",
+                 "tierheilprakti", "tierphysio", "futterhaus", "tierfutter", "hundefutter", "katzenfutter",
+                 "hundeschule", "tierbedarf"],
+    "Gesundheit": ["arzt", "apotheke", "therapie", "praxis", "krankenhaus", "zahnarzt", "ärzt", "aerzt", "therapeut",
+                   "psycholog", "physio", "osteopath", "heilprakti", "logopäd", "logopaed", "klinik", "klinikum",
+                   "dr. med", "medizin", "gesundheit", "orthopäd", "orthopaed", "kieferorthop", "dermatolog",
+                   "gynäkolog", "gynaekolog", "kardiolog", "urolog", "radiolog", "hno", "mvz", "labor", "hebamme",
+                   "pflegedienst", "impfung", "medikament", "massage", "zahnreinigung", "zahnersatz", "fielmann",
+                   "apollo optik", "optik", "brille", "kontaktlinsen", "hörgerät", "hoergeraet", "sanitätshaus",
+                   "docmorris", "shop apotheke", "medpex"],
+    "Kinder": ["kindergarten", "kita", "kitabeitrag", "kitagebühr", "kinderbetreuung", "kindertages", "tagesmutter",
+               "babysitter", "hort", "schulessen", "klassenfahrt", "klassenkasse", "musikschule", "windeln",
+               "spielzeug", "babymarkt", "baby walz", "jako-o", "smyths", "mytoys"],
     "Mitgliedschaft": ["ver.di", "verdi", "mitgliedsbeitrag", "verein", "e.v.", "adac", "gewerkschaft"],
     "Coworking": ["coworking", "co-working"],
     "Fitness": ["fitness", "mcfit", "urban sports", "gym", "clever fit", "john reed", "kletterhalle", "boulder"],
     "Mobilität": ["blablacar", "flix se", "flixtrain", "db vertrieb", "deutschlandticket", "bvg", "mvg", "hvv", "rmv", "flixbus", "deutsche bahn",
                   "db fernverkehr", "bahncard", "leipziger verkehrsbetriebe", "lvb", "mdv", "vbb", "kvb", "üstra",
                   "nextbike", "tier mobility", "bolt", "uber *trip", "uber trip", "free now", "freenow", "miles mobility",
-                  "share now", "teilauto", "cambio", "parkhaus", "easypark", "parkster", "apcoa", "contipark"],
+                  "share now", "teilauto", "cambio", "parkhaus", "easypark", "parkster", "apcoa", "contipark", "taxi", "jobrad", "fahrrad"],
     "Bildung": ["udemy", "coursera", "volkshochschule", "hochschule", "universität", "universitaet",
-                "studentenwerk", "semesterbeitrag", "thalia", "hugendubel", "duolingo", "babbel"],
+                "studentenwerk", "semesterbeitrag", "duolingo", "babbel", "sprachkurs", "nachhilfe"],
+    "Zeitungen & Bücher": ["zeitung", "zeitschrift", "buchhandlung", "thalia", "hugendubel", "osiander", "bücher",
+                           "buecher", "zeitverlag", "spiegel-verlag", "der spiegel", "faz", "taz", "süddeutsche",
+                           "sueddeutsche", "readly"],
     "Gebühren & Steuern": ["rundfunk", "beitragsservice", "finanzamt", "bundeskasse", "stadtkasse",
                            "hauptzollamt", "kfz-steuer", "kontoführung", "kontofuehrung", "entgelt", "gebühr",
                            "gebuehr"],
+    # nach den Steuern: die Kfz-Steuer bleibt dort
+    "Auto": ["werkstatt", "autohaus", "tüv", "reifenwechsel", "autowäsche", "leasing", "kfz", "a.t.u", "atu", "dekra",
+             "reifen", "winterreifen", "sommerreifen", "reifenservice", "autoteile", "autoreparatur", "waschanlage",
+             "waschstraße", "waschstrasse", "carglass", "euromaster", "pitstop", "vergölst", "fahrschule",
+             "führerschein", "zulassungsstelle"],
+    "Friseur & Pflege": ["friseur", "frisör", "frisoer", "barbershop", "barber", "coiffeur", "haarstudio",
+                         "haarschnitt", "kosmetikstudio", "nagelstudio", "maniküre", "pediküre", "fußpflege",
+                         "fusspflege", "waxing"],
+    "Haushalt & Möbel": ["ikea", "obi", "hornbach", "bauhaus", "möbel", "baumarkt", "moebel", "toom", "hagebau",
+                         "hellweg", "jysk", "xxxlutz", "home24", "westwing", "höffner", "segmüller", "matratze",
+                         "dehner", "gartencenter", "schlüsseldienst", "handwerker", "haushaltshilfe", "putzhilfe",
+                         "putzfrau", "reinigung", "textilreinigung", "waschsalon", "umzug"],
     # Alltagsausgaben – vor allem für Analysen, selten Verträge
     "Lebensmittel": ["rewe", "edeka", "aldi", "lidl", "netto", "penny", "kaufland", "alnatura", "denns",
                      "tegut", "globus", "norma", "nahkauf", "konsum", "marktkauf", "famila", "bio company", "biomarkt",
@@ -98,18 +131,17 @@ AUSGABEN_REGELN: dict[str, list[str]] = {
     "Restaurants": ["lieferando", "wolt", "uber eats", "foodora", "restaurant", "mcdonald", "burger king", "starbucks",
                     "cafe", "café", "pizzeria", "imbiss", "domino", "subway", "kfc", "vapiano", "osteria", "nordsee",
                     "dean&david", "dean & david", "bistro", "döner", "doener", "sushi", "too good to go"],
-    "Haustier": ["fressnapf", "zooplus", "tierarzt", "tierklinik", "futterhaus"],
     "Freizeit": ["kino", "cinemaxx", "cineplex", "eventim", "ticketmaster", "museum", "konzert", "theater", "steam",
                  "playstation", "nintendo", "xbox", "schwimmbad", "bowling", "ticketswap"],
-    "Shopping": ["amazon", "zalando", "otto ", "ebay", "ikea", "mediamarkt", "saturn", "decathlon", "h&m",
+    "Geschenke": ["geschenk", "blumen", "blumenladen", "blumenstrauß", "florist", "fleurop", "blume2000",
+                  "geburtstag", "hochzeit"],
+    "Shopping": ["amazon", "zalando", "otto", "ebay", "mediamarkt", "saturn", "decathlon", "h&m",
                  "about you", "galeria", "tk maxx", "primark", "c&a", "deichmann", "snipes", "zara", "uniqlo",
-                 "obi ", "hornbach", "bauhaus", "toom", "hagebau", "jysk", "xxxlutz", "tchibo", "tedi", "woolworth",
+                 "tchibo", "tedi", "woolworth",
                  "temu", "shein", "aliexpress", "etsy", "vinted", "kleinanzeigen", "conrad", "cyberport",
-                 "notebooksbilliger", "alternate", "galaxus", "home24", "westwing"],
+                 "notebooksbilliger", "alternate", "galaxus"],
     "Tanken": ["aral", "shell", "esso", "tankstelle", "totalenergies", "jet tankstelle", "orlen", "avia", "star tank",
                "tamoil", "agip"],
-    "Gesundheit": ["apotheke", "arzt", "zahnarzt", "physio", "praxis", "klinik", "krankenhaus", "fielmann",
-                   "apollo optik", "optik", "sanitätshaus", "docmorris", "shop apotheke", "medpex"],
     "Reisen": ["booking.com", "airbnb", "lufthansa", "ryanair", "eurowings", "hotel", "bahn.de", "easyjet",
                "condor", "wizz air", "hostel", "expedia", "ferienwohnung", "check24 reise"],
     "Bargeld": ["geldautomat", "bargeldauszahlung", "auszahlung atm", "bargeld"],
@@ -124,13 +156,26 @@ EINNAHMEN_REGELN: dict[str, list[str]] = {
                    "rueckzahlung", "finanzamt"],
     "Verkäufe": ["vinted", "kleinanzeigen", "ebay", "momox", "rebuy"],
 }
+# Kurze Namen, die auch in anderen Wörtern stecken („ergo“ in Ergotherapie, „huk“ in Schuhkauf, „esso“ in Espresso):
+# Sie zählen nur als eigenes Wort; Ziffern und Zeichen daneben stören nicht („HUK24“).
+GANZE_WORTE = {"ergo", "huk", "axa", "aok", "ikk", "lvm", "wgv", "o2", "gym", "canva", "nabu", "wwf", "verdi", "lwb",
+               "bvg", "mvg", "hvv", "rmv", "lvb", "mdv", "vbb", "kvb", "bolt", "yello", "aldi", "norma", "netto", "flink",
+               "wolt", "kfc", "otto", "obi", "toom", "zara", "tedi", "temu", "aral", "shell", "esso", "avia", "agip",
+               "hno", "mvz", "labor", "kita", "hort", "faz", "taz", "atu", "kfw", "reifen", "barber", "reinigung",
+               "blumen", "taxi"}
+# Stichworte, die auch Teil längerer Wörter sein dürfen (Sportverein, Hautarzt), aber nicht von diesen
+STICHWORT_MUSTER = {
+    "verein": re.compile(r"verein(?!bar|fach|zelt|heit|nahm|t)"),  # nicht: laut Vereinbarung
+    "arzt": re.compile(r"(?<!schw)(?<!h)arzt"),  # nicht: Schwarztee, Harztherme
+}
 FALLBACK = {"ausgabe": "Sonstiges", "einnahme": "Sonstige Einnahmen"}
 # Kreditkarten nennen die Art des Händlers (englisch, vom Kartennetz). Gilt nur für den Buchungstext und erst,
 # wenn der Händlername nichts hergibt.
 HAENDLERART_REGELN: dict[str, list[str]] = {
+    "Auto": ["auto service", "automotive", "car wash", "auto parts", "tire store", "motor vehicle", "towing",
+             "auto dealer"],
     "Mobilität": ["transportation", "passenger railway", "bus line", "taxicab", "limousine", "commuter", "toll",
-                  "automobile rental", "car rental", "parking", "ferries", "auto service", "automotive", "car wash",
-                  "auto parts", "tire store", "motor vehicle", "towing", "auto dealer", "bicycle"],
+                  "automobile rental", "car rental", "parking", "ferries", "bicycle"],
     "Bargeld": ["auto cash", "automated cash", "cash disburse", "manual cash"],
     "Reisen": ["airline", "air carrier", "lodging", "hotel", "motel", "travel agenc", "tour operator", "cruise",
                "campground"],
@@ -140,17 +185,22 @@ HAENDLERART_REGELN: dict[str, list[str]] = {
     "Tanken": ["service station", "fuel dealer", "automated fuel"],
     "Gesundheit": ["drug store", "pharmac", "doctor", "dentist", "medical", "hospital", "optician", "optometrist",
                    "chiropract"],
-    "Drogerie": ["cosmetic store", "barber", "beauty shop"],
+    "Drogerie": ["cosmetic store"],
+    "Friseur & Pflege": ["barber", "beauty shop"],
+    "Haustier": ["veterinary", "pet shop", "pet store"],
+    "Kinder": ["child care"],
     "Software/KI": ["digital goods", "computer software", "computer network", "information retrieval",
                     "data processing"],
     "Internet & Telefon": ["telecommunication", "telephone service"],
     "Freizeit": ["motion picture", "amusement", "theatrical", "recreation", "tourist attraction", "video game",
                  "bowling", "sporting and recreational", "ticket agenc"],
-    "Bildung": ["school", "college", "universit", "book store", "educational"],
+    "Bildung": ["school", "college", "universit", "educational"],
+    "Zeitungen & Bücher": ["book store", "news dealer"],
     "Versicherung": ["insurance"],
-    "Shopping": ["clothing", "apparel", "department store", "electronics", "furniture", "shoe store",
-                 "sporting goods", "variety store", "discount store", "hardware store", "home supply", "jewelry",
-                 "hobby", "toy", "gift", "florist", "record store", "music store", "mail order", "direct marketing"],
+    "Haushalt & Möbel": ["furniture", "hardware store", "home supply"],
+    "Geschenke": ["gift", "florist"],
+    "Shopping": ["clothing", "apparel", "department store", "electronics", "shoe store", "sporting goods",
+                 "variety store", "discount store", "jewelry", "hobby", "toy", "record store", "music store", "mail order", "direct marketing"],
     "Gebühren & Steuern": ["government service", "tax payment", "postal service", "courier service"],
 }
 # Sparen ist Vermögensaufbau, keine Ausgabe -> zählt nicht in Ø Ausgaben/Monat.
@@ -209,6 +259,15 @@ def regeln_setzen(regeln: list[tuple[str, str, str]]) -> None:
     BENUTZER_REGELN[:] = sorted(((w.lower(), k, t) for w, k, t in regeln), key=lambda r: -len(r[0]))
 
 
+def _trifft(stichwort: str, text: str) -> bool:
+    if stichwort not in text:
+        return False
+    if muster := STICHWORT_MUSTER.get(stichwort):
+        return bool(muster.search(text))
+    return stichwort not in GANZE_WORTE or bool(
+        re.search(rf"(?<![a-zäöüß]){re.escape(stichwort)}(?![a-zäöüß])", text))
+
+
 def regelkategorie(name: str, purpose: str = "", typ: str = "ausgabe", buchungstext: str = "",
                    rules: dict[str, list[str]] | None = None) -> str | None:
     """Kategorie nach Nutzer- und eingebauten Regeln – None, wenn keine Regel passt."""
@@ -220,7 +279,7 @@ def regelkategorie(name: str, purpose: str = "", typ: str = "ausgabe", buchungst
     eingebaut = rules is None
     rules = rules or (EINNAHMEN_REGELN if typ == "einnahme" else AUSGABEN_REGELN)
     for kategorie, keywords in rules.items():
-        if any(k in haystack for k in keywords):
+        if any(_trifft(k, haystack) for k in keywords):
             return kategorie
     if eingebaut and typ == "ausgabe" and buchungstext:
         art = buchungstext.lower()

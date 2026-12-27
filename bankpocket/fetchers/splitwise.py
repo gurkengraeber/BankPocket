@@ -24,10 +24,10 @@ CENT = Decimal("0.01")
 KATEGORIEN = {
     "Groceries": "Lebensmittel", "Dining out": "Restaurants", "Liquor": "Restaurants", "Rent": "Miete",
     "Mortgage": "Miete", "Electricity": "Strom", "Heat/gas": "Strom", "Gas/fuel": "Tanken", "Parking": "Mobilität",
-    "Bus/train": "Mobilität", "Taxi": "Mobilität", "Car": "Mobilität", "Plane": "Reisen", "Hotel": "Reisen",
-    "Medical expenses": "Gesundheit", "Clothing": "Shopping", "Household supplies": "Shopping",
-    "Electronics": "Shopping", "Furniture": "Shopping", "TV/Phone/Internet": "Internet & Telefon",
-    "Insurance": "Versicherung", "Sports": "Fitness",
+    "Bus/train": "Mobilität", "Taxi": "Mobilität", "Car": "Auto", "Plane": "Reisen", "Hotel": "Reisen",
+    "Medical expenses": "Gesundheit", "Clothing": "Shopping", "Household supplies": "Haushalt & Möbel",
+    "Electronics": "Shopping", "Furniture": "Haushalt & Möbel", "TV/Phone/Internet": "Internet & Telefon",
+    "Insurance": "Versicherung", "Sports": "Fitness", "Childcare": "Kinder", "Education": "Bildung", "Gifts": "Geschenke", "Pets": "Haustier",
 }
 
 

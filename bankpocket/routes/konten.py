@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
@@ -48,6 +48,7 @@ class BuchungIn(BaseModel):
     betrag: Decimal
     gegenpartei: str = ""
     verwendungszweck: str = ""
+    kategorie: str = Field(default="", max_length=40)  # leer = automatisch erkennen
 
 
 class StandIn(BaseModel):
@@ -357,7 +358,7 @@ def add_buchung(account_id: int, body: BuchungIn, s: Session = Depends(get_db), 
     acc = get_account(s, account_id)
     if acc.quelle != "manuell":
         raise HTTPException(400, "Manuelle Buchungen nur auf manuellen Konten")
-    t = Transaction(body.datum, body.betrag, body.gegenpartei, body.verwendungszweck)
+    t = Transaction(body.datum, body.betrag, body.gegenpartei, body.verwendungszweck, kategorie=body.kategorie)
     return import_transactions(s, acc, [t], ctx.today(), eindeutig=True)
 
 

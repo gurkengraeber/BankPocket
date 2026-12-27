@@ -5,7 +5,8 @@ const EMOJI: Record<string, string> = {
   Reisen: '✈️', Bargeld: '🏧', Sonstiges: '📄', 'Lohn / Gehalt': '💰', Zinsen: '🏦',
   'Sonstige Einnahmen': '💸', Umbuchung: '🔁', Spenden: '💝', Bildung: '📚', 'Gebühren & Steuern': '🧾',
   Haustier: '🐾', Freizeit: '🎟️', Dividenden: '📊', 'Staatliche Leistungen': '🏛️', Erstattung: '↩️',
-  Verkäufe: '🏷️',
+  Verkäufe: '🏷️', 'Kredit & Raten': '💳', Kinder: '🧸', 'Zeitungen & Bücher': '📰', Auto: '🚗', 'Friseur & Pflege': '✂️',
+  'Haushalt & Möbel': '🛋️', Geschenke: '🎁',
 };
 
 const FARBEN = ['#7fa8ff', '#4fb0c6', '#ff8f6b', '#f5c542', '#5ec8ff', '#ff6fae', '#a3e05a', '#c08bff', '#ffb26b', '#4fd1a1'];
@@ -16,12 +17,39 @@ export const eigeneEmoji: Record<string, string> = {};
 // Unterkategorie → Oberkategorie
 export const oberVon: Record<string, string> = {};
 
-/** Symbole und Unterkategorien aus einer Antwort von /api/kategorien übernehmen. */
-export function kategorienMerken<T extends { emoji?: Record<string, string>; ober?: Record<string, string> }>(daten: T): T {
+// Kategorie → Stichworte der eingebauten Regeln: So findet die Suche „Arzt“ die Kategorie Gesundheit
+export const stichworte: Record<string, string[]> = {};
+
+/**
+ * Kategorien zur Sucheingabe, beste zuerst: der Name selbst, dann genau dieses Stichwort, dann verwandte
+ * („Hautarzt“ enthält „arzt“, „Apo“ beginnt „Apotheke“).
+ */
+export function kategorienSuchen(optionen: string[], eingabe: string): string[] {
+  const g = eingabe.trim().toLowerCase();
+  if (!g) return optionen;
+  const rang = (k: string) => {
+    const name = k.toLowerCase();
+    if (name === g) return 0;
+    if (name.includes(g) || oberVon[k]?.toLowerCase().includes(g)) return 1;
+    if (g.length < 3) return 9;
+    const worte = stichworte[k] ?? [];
+    if (worte.includes(g)) return 2;
+    return worte.some((w) => w.startsWith(g) || (w.length >= 4 && g.includes(w))) ? 3 : 9;
+  };
+  return optionen
+    .map((k) => ({ k, r: rang(k) }))
+    .filter((x) => x.r < 9)
+    .sort((a, b) => a.r - b.r)
+    .map((x) => x.k);
+}
+
+/** Symbole, Unterkategorien und Stichworte aus einer Antwort von /api/kategorien übernehmen. */
+export function kategorienMerken<T extends { emoji?: Record<string, string>; ober?: Record<string, string>; eingebaut?: Record<string, string[]> }>(daten: T): T {
   for (const k of Object.keys(eigeneEmoji)) delete eigeneEmoji[k];
   for (const k of Object.keys(oberVon)) delete oberVon[k];
   Object.assign(eigeneEmoji, daten.emoji ?? {});
   Object.assign(oberVon, daten.ober ?? {});
+  Object.assign(stichworte, daten.eingebaut ?? {});
   return daten;
 }
 

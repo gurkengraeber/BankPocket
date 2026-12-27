@@ -142,3 +142,44 @@ def test_unterkategorien_symbole_und_umbenennen(tmp_path):
     assert c.patch("/api/kategorien/Backwaren", json={"ober": ""}).status_code == 200
     assert len(c.get("/api/analysen/monat", params={"monat": "2026-09"}).json()["kategorien"]) == 2
     assert c.delete("/api/kategorien/Backwaren").status_code == 204
+
+
+def test_eingebaute_regeln_treffen_die_richtige_kategorie():
+    for text, kategorie in {
+        "Arzt": "Gesundheit", "Therapie": "Gesundheit", "Hautärztin": "Gesundheit", "Ergotherapie Müller": "Gesundheit",
+        "Psychotherapeutin": "Gesundheit", "Arztpraxis am Theater": "Gesundheit", "Tierarzt": "Haustier",
+        "Ärzte ohne Grenzen": "Spenden", "ERGO Direkt": "Versicherung", "HUK24 AG": "Versicherung",
+        "HUK-COBURG": "Versicherung", "DAK-Gesundheit": "Versicherung", "Schuhkauf": "Sonstiges",
+        "Espresso": "Sonstiges", "Lotto Bayern": "Sonstiges", "OBI": "Haushalt & Möbel", "OTTO GmbH": "Shopping",
+        "Friseur": "Friseur & Pflege", "Kfz-Steuer": "Gebühren & Steuern", "Kfz-Werkstatt": "Auto",
+        "Stadtkasse Kita Sonnenschein": "Kinder", "Kreditrate": "Kredit & Raten", "Blumen": "Geschenke",
+        "laut Vereinbarung": "Sonstiges", "Sportverein Leipzig": "Mitgliedschaft", "Schwarztee": "Sonstiges",
+        "Süddeutsche Zeitung": "Zeitungen & Bücher",
+    }.items():
+        assert categorize(text) == kategorie, text
+
+
+def test_vorschlag_und_gewaehlte_kategorie_beim_eintippen(tmp_path):
+    c = client(tmp_path)
+    vorschlag = lambda **p: c.get("/api/kategorien/vorschlag", params=p).json()["kategorie"]  # noqa: E731
+    assert vorschlag(text="Therapie") == "Gesundheit"
+    assert vorschlag(text="Gehalt", typ="einnahme") == "Lohn / Gehalt"
+    assert vorschlag(text="Xyz") is None
+    acc = c.post("/api/accounts", json={"name": "Bargeld", "quelle": "manuell", "typ": "virtuell",
+                                        "gruppe": "Tägliche Konten"}).json()["id"]
+    for text, kategorie in (("Arzt", ""), ("Xyz", "Kinder")):
+        assert c.post(f"/api/accounts/{acc}/transactions", json={
+            "datum": "2026-09-30", "betrag": "-20", "gegenpartei": text, "kategorie": kategorie}).status_code == 201
+    assert {b["gegenpartei"]: b["kategorie"] for b in c.get(f"/api/accounts/{acc}/transactions").json()} == {
+        "Arzt": "Gesundheit", "Xyz": "Kinder"}
+
+
+def test_eigene_kategorie_mit_dem_namen_einer_eingebauten_steht_nur_einmal_da(tmp_path):
+    from bankpocket.db import KategorieRow
+    c = client(tmp_path)
+    with c.app.state.ctx.session_factory() as s:  # angelegt, bevor es sie eingebaut gab
+        s.add(KategorieRow(name="Kinder", emoji="👶", typ="ausgabe"))
+        s.commit()
+    k = c.get("/api/kategorien").json()
+    assert k["ausgabe"].count("Kinder") == 1 and k["einnahme"].count("Kinder") == 1
+    assert k["emoji"]["Kinder"] == "👶"

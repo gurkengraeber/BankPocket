@@ -6,7 +6,7 @@
   import Auswahl from './Auswahl.svelte';
   import DatumFeld from './DatumFeld.svelte';
   import KategorieWahl from './KategorieWahl.svelte';
-  import { kategorieNeu, kategorienLaden } from '../lib/kategorieNeu';
+  import { kategorieNeu, kategorienLaden, kategorieVorschlag } from '../lib/kategorieNeu';
   import Sheet from './Sheet.svelte';
 
   // kategorieVorgabe: z. B. „Versicherung“, wenn der Vertrag aus der Versicherungsübersicht angelegt wird
@@ -18,6 +18,7 @@
   let betrag = $state('');
   let turnus = $state('monatlich');
   let kategorie = $state('Sonstiges');
+  let gewaehlt = $state(false); // Kategorie von Hand gewählt
   let faellig = $state(new Date().toISOString().slice(0, 10));
   let kategorien = $state<{ ausgabe: string[]; einnahme: string[] }>({ ausgabe: ['Sonstiges'], einnahme: ['Sonstige Einnahmen'] });
 
@@ -28,9 +29,26 @@
     if (offen && artVorgabe && !name) name = artVorgabe;
   });
   $effect(() => {
-    kategorie = art === 'ausgabe' ? (kategorieVorgabe ?? 'Sonstiges') : 'Sonstige Einnahmen';
+    kategorie = standard;
+    gewaehlt = false;
   });
 
+  // Beim Tippen die Kategorie vorschlagen – bis der Nutzer selbst eine wählt
+  $effect(() => {
+    const [t, typ] = [name, art];
+    if (!offen || gewaehlt || (kategorieVorgabe && typ === 'ausgabe')) return;
+    let aktuell = true;
+    const warten = setTimeout(async () => {
+      const k = await kategorieVorschlag(t, typ).catch(() => null);
+      if (aktuell) kategorie = k ?? standard;
+    }, 250);
+    return () => {
+      aktuell = false;
+      clearTimeout(warten);
+    };
+  });
+
+  const standard = $derived(art === 'ausgabe' ? (kategorieVorgabe ?? 'Sonstiges') : 'Sonstige Einnahmen');
   const zahl = $derived(Number(betrag.replace(/\./g, '').replace(',', '.')));
 
   async function speichern(e: SubmitEvent) {
@@ -42,6 +60,8 @@
       if (artVorgabe) await api(`/contracts/${neu.id}`, { method: 'PATCH', body: { art: artVorgabe } });
       toast('Vertrag hinzugefügt');
       name = '';
+      kategorie = standard;
+      gewaehlt = false;
       betrag = '';
       offen = false;
       ongespeichert?.();
@@ -66,8 +86,8 @@
     </div>
     <div>
       <label class="label" for="v-kat">Kategorie</label>
-      <KategorieWahl id="v-kat" wert={kategorie} optionen={kategorien[art]} onwahl={(k) => (kategorie = k)}
-        onneu={async (n) => { try { kategorien = await kategorieNeu(n, art); kategorie = n; } catch (err) { fehler(err); } }} />
+      <KategorieWahl id="v-kat" wert={kategorie} optionen={kategorien[art]} onwahl={(k) => { kategorie = k; gewaehlt = true; }}
+        onneu={async (n) => { try { kategorien = await kategorieNeu(n, art); kategorie = n; gewaehlt = true; } catch (err) { fehler(err); } }} />
     </div>
     <div><label class="label" for="v-datum">Nächste Fälligkeit</label><DatumFeld id="v-datum" bind:wert={faellig} /></div>
     <button class="knopf-primaer w-full" disabled={!name || !(zahl > 0)}>Speichern</button>
