@@ -285,6 +285,68 @@ def test_signaturprofil_im_zwei_schritt_verfahren():
     assert version("900") == (2, 2)
 
 
+@pytest.mark.parametrize("bezug", ["HKIDN", "HKTAN"])
+def test_freigabe_bei_der_anmeldung_wird_abgewartet(bezug):
+    """Consorsbank: Der Hinweis auf die Freigabe (3955) hängt an der Identifikation statt am TAN-Segment. Fragt man
+    ohne Freigabe weiter, bricht die Bank mit „9120 Unerwartete Nachricht“ ab. Mit dem echten Dialog von python-fints."""
+    from fints.client import FinTS3PinTanClient
+    from fints.formals import Response
+    from fints.message import FinTSInstituteMessage
+    from fints.segments.accounts import HISPA1
+    from fints.segments.auth import HITAN7
+    from fints.segments.base import SegmentHeader
+    from fints.segments.dialog import HIRMG2, HIRMS2
+    from fints.segments.message import HNHBK3
+
+    from bankpocket.fetchers.fints_source import anmeldefreigabe_erkennen
+
+    gesendet = []
+
+    class Bank:
+        freigegeben = False
+
+        def send(self, nachricht):
+            typen = {s.header.type: s.header.number for s in nachricht.segments}
+            typen |= {s.header.type: s.header.number for s in nachricht.find_segments(("HKIDN", "HKTAN", "HKSPA", "HKEND"))}
+            gesendet.append([t for t in ("HKIDN", "HKTAN", "HKSPA", "HKEND") if t in typen])
+
+            def meldung(code, zu=None):
+                antwort = [Response(code=code, reference_element="", text="…")]
+                if zu is None:
+                    return HIRMG2(responses=antwort)
+                return HIRMS2(header=SegmentHeader("HIRMS", 4, 2, typen[zu]), responses=antwort)
+
+            hitan = HITAN7(tan_process="4", task_reference="ref-1", challenge="Bitte freigeben")
+            if "HKIDN" in typen:
+                inhalt = [meldung("0010"), meldung("3955", bezug), hitan]
+            elif "HKTAN" in typen:
+                self.freigegeben = True
+                inhalt = [meldung("0010"), meldung("0020", "HKTAN"), hitan]
+            elif "HKSPA" in typen and self.freigegeben:
+                inhalt = [meldung("0010"), HISPA1(accounts=[])]
+            elif "HKEND" in typen and self.freigegeben:
+                inhalt = [meldung("0010")]
+            else:
+                inhalt = [meldung("9800"), meldung("9120")]
+            antwort = FinTSInstituteMessage()
+            nr = nachricht.segments[0].message_number
+            for segment in [HNHBK3(0, 300, "dialog-1", nr), *inhalt]:
+                antwort += segment
+            return antwort
+
+    client = FinTS3PinTanClient("76030080", "kunde001", "12345", "https://bank.invalid/hbci", product_id="TEST",
+                                system_id="system-1")
+    client.connection = Bank()
+    client.selected_security_function = "901"
+    client.get_tan_mechanisms = lambda: {"901": NS(VERSION=7)}
+    anmeldefreigabe_erkennen(client)
+    with client:
+        assert client.init_tan_response.decoupled
+        client.send_tan(client.init_tan_response, "")
+        assert client.get_sepa_accounts() == []
+    assert gesendet == [["HKIDN", "HKTAN"], ["HKTAN"], ["HKSPA"], ["HKEND"]]
+
+
 def test_unangekuendigte_starke_authentifizierung_fuehrt_zum_zweiten_versuch():
     """Consorsbank: Die Bank bricht den Kontoabruf mit 9075 ab – der zweite Versuch schickt das TAN-Segment mit."""
     from fints.client import FinTS3PinTanClient
