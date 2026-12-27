@@ -74,7 +74,7 @@ class BuchungPatch(BaseModel):
 
 
 class BuchungVertragIn(BaseModel):
-    turnus: Literal["woechentlich", "zweiwoechentlich", "halbmonatlich", "vierwoechentlich", "monatlich", "quartalsweise", "halbjaehrlich", "jaehrlich"]
+    turnus: Literal["woechentlich", "zweiwoechentlich", "halbmonatlich", "vierwoechentlich", "monatlich", "zweimonatlich", "quartalsweise", "halbjaehrlich", "jaehrlich"]
 
 
 class GesehenIn(BaseModel):

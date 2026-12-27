@@ -13,11 +13,14 @@ import calendar
 import math
 import re
 from collections import Counter, defaultdict
+from collections.abc import Set
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from difflib import SequenceMatcher
 from statistics import median
 
+from .logos import domain_fuer
 from .models import MONATE, WOCHEN_TAGE, Contract, Transaction
 
 AMOUNT_TOLERANCE = Decimal("0.10")
@@ -34,6 +37,14 @@ ALLTAG = {"Lebensmittel", "Drogerie", "Restaurants", "Shopping", "Tanken", "Reis
 SPARPLAN_TEXTE = {"TRADING_SAVINGSPLAN_EXECUTED", "SAVINGS_PLAN_EXECUTED", "SAVINGS_PLAN_INVOICE_CREATED"}
 # Erträge, deren Höhe sich jeden Monat ändert (Zinsen aufs Guthaben) – der Betrag sagt hier nichts über den Vertrag
 SCHWANKENDE_ERTRAEGE = {"Zinsen", "Dividenden"}
+# Kategorien, in denen auch eine Kartenzahlung fast immer ein laufender Vertrag ist
+ABO_KATEGORIEN = {"Streaming", "Software/KI", "Internet & Telefon", "Versicherung", "Strom", "Fitness",
+                  "Mitgliedschaft"}
+_RE_ABO = re.compile(r"\babo\b|abonnement|subscription|membership|mitglied|hellofresh|\bprime\b", re.I)
+WECHSEL_MAX = Decimal("0.35")  # anderes Mandat oder andere Schreibweise: so weit darf der Betrag abweichen
+TARIF_MAX = Decimal("1.0")  # derselbe Empfänger, genau zum erwarteten Termin: bis zum Doppelten ist es ein neuer Tarif
+# Hier laufen viele verschiedene Dienste unter einer Marke – die Marke allein sagt nicht, dass es derselbe Vertrag ist
+SAMMELMARKEN = {"amazon.de", "apple.com", "google.com", "microsoft.com", "paypal.com", "klarna.com", "telekom.de"}
 KEINE_IBAN = {"", "n/a", "na", "-"}  # so füllen manche Banken das IBAN-Feld bei Kartenzahlungen
 _RE_DAUER = re.compile(r"lastschrift|dauerauftrag|gehalt|rente|folgelastschrift", re.I)
 
@@ -44,6 +55,7 @@ TURNI = {
     "halbmonatlich": (0, 15, 4, 4),  # zweimal im Monat an festen Tagen (z. B. am 2. und 16.) – nur bei Sparplänen
     "vierwoechentlich": (0, 28, 3, 5),  # Prepaid-Aufladung, Vier-Wochen-Tarif: der Tag wandert durch den Monat
     "monatlich": (1, 30, 5, 3),
+    "zweimonatlich": (2, 61, 7, 3),
     # von Hand überwiesen oder zum Quartalsende mit Feiertagen: der Abstand streut, zwei Zahlungen können reichen
     "quartalsweise": (3, 91, 18, 2),
     "halbjaehrlich": (6, 182, 12, 2),
@@ -339,15 +351,25 @@ def _schwankung(txs: list[Transaction]) -> Decimal:
     return (betraege[-1] - betraege[0]) / mitte if mitte else Decimal(1)
 
 
-def _tage_passen(dates: list[date], turnus: str) -> bool:
+def _tage_aehnlich(dates: list[date], anteil: float = 0.75) -> bool:
     """Monatliche Zahlungen kommen an ähnlichen Tagen – zufällige Einkäufe nicht.
     Kreisförmig gerechnet, damit 30., 31., 1. und 2. als nah beieinander gelten."""
-    if turnus != "monatlich":
-        return True
     winkel = [2 * math.pi * (d.day - 1) / 31 for d in dates]
     mittel = math.atan2(sum(map(math.sin, winkel)), sum(map(math.cos, winkel))) * 31 / (2 * math.pi)
     nah = sum(1 for d in dates if abs((d.day - 1 - mittel + 15.5) % 31 - 15.5) <= TAG_TOLERANZ)
-    return nah / len(dates) >= 0.75
+    return nah / len(dates) >= anteil
+
+
+def _tage_passen(dates: list[date], turnus: str, gleicher_betrag: bool = False) -> bool:
+    """Liegen monatliche Zahlungen an ähnlichen Tagen? Bei gleichbleibendem Betrag darf der Buchungstag einmal
+    wechseln (Umstellung vom 5. auf den 20.), oder die Zahlung kommt stur alle 30 Tage und wandert dadurch."""
+    if turnus not in ("monatlich", "zweimonatlich") or _tage_aehnlich(dates):
+        return True
+    if not gleicher_betrag or len(dates) < 4:
+        return False
+    if turnus == "monatlich" and all(29 <= (b - a).days <= 31 for a, b in zip(dates, dates[1:])):
+        return True
+    return any(_tage_aehnlich(dates[:i], 1) and _tage_aehnlich(dates[i:], 1) for i in range(3, len(dates)))
 
 
 def detect_turnus(dates: list[date]) -> str | None:
@@ -373,7 +395,7 @@ def detect_turnus(dates: list[date]) -> str | None:
 
 # Rhythmen, die man an wenigen Abständen sicher unterscheiden kann – „alle 4 Wochen“ und „2× im Monat“ liegen zu dicht
 # an „alle 2 Wochen“ bzw. „monatlich“
-RHYTHMUS_EINDEUTIG = ("woechentlich", "zweiwoechentlich", "monatlich", "quartalsweise", "halbjaehrlich", "jaehrlich")
+RHYTHMUS_EINDEUTIG = ("woechentlich", "zweiwoechentlich", "monatlich", "zweimonatlich", "quartalsweise", "halbjaehrlich", "jaehrlich")
 
 
 def juengster_rhythmus(dates: list[date], anzahl: int = 4) -> str | None:
@@ -414,6 +436,21 @@ def _neues_gehalt(txs: list[Transaction], dates: list[date]) -> str | None:
     return "monatlich" if ist_gehalt else None
 
 
+def _neues_abo(txs: list[Transaction], dates: list[date], methode: str) -> str | None:
+    """Zwei gleiche Beträge im Monatsabstand reichen, wenn alles andere für einen Vertrag spricht: dasselbe
+    SEPA-Mandat oder ein bekannter Abo-Anbieter. Sonst dauert es drei Monate, bis ein neues Abo auffällt."""
+    if len(txs) != 2 or len(dates) != 2 or not 27 <= (dates[1] - dates[0]).days <= 34 or txs[0].betrag >= 0 \
+            or _schwankung(txs) > GLEICH_TOLERANZ or not _tage_aehnlich(dates, 1):
+        return None
+    t = txs[-1]
+    if "paypal" in t.gegenpartei.lower() and methode != "paypal":
+        return None  # ein PayPal-Mandat gilt für alle Einkäufe
+    kategorie = t.kategorie or categorize(paypal_merchant(t) or t.gegenpartei, t.verwendungszweck,
+                                          buchungstext=t.buchungstext)
+    mandat = methode == "sepa" and bool(t.mandatsreferenz) and kategorie not in ALLTAG
+    return "monatlich" if mandat or kategorie in ABO_KATEGORIEN else None
+
+
 def _regelmaessig_ausgewiesen(txs: list[Transaction]) -> bool:
     """Die Bank weist die jüngste und mindestens die Hälfte der Zahlungen als Lastschrift oder Dauerauftrag aus –
     auch wenn die ersten noch von Hand überwiesen wurden."""
@@ -441,7 +478,9 @@ def _seltener_vertrag_glaubwuerdig(txs: list[Transaction], methode: str, kategor
     Zwei ähnliche Kartenkäufe im Abstand von sechs Monaten (Fernbus, Flug, Laden) sind sonst Zufall."""
     if len({t.buchungsdatum for t in txs}) >= 3 or _dauerbuchung(txs, methode):
         return True
-    return kategorie not in ALLTAG and _schwankung(txs) <= GLEICH_TOLERANZ
+    # Jahresbeiträge steigen gern: bei bekannten Abo-Anbietern darf der zweite Betrag abweichen
+    grenze = WECHSEL_MAX if kategorie in ABO_KATEGORIEN else GLEICH_TOLERANZ
+    return kategorie not in ALLTAG and _schwankung(txs) <= grenze
 
 
 def _sicherheit(txs: list[Transaction], methode: str, turnus: str, kategorie: str, vorkommen: int) -> int:
@@ -509,8 +548,8 @@ def _build(txs: list[Transaction], methode: str, schluessel: str, today: date) -
     txs = sorted(txs, key=lambda t: t.buchungsdatum)
     # Mehrere Buchungen am selben Tag zählen als eine Zahlung.
     dates = sorted({t.buchungsdatum for t in txs})
-    turnus = detect_turnus(dates) or _neues_gehalt(txs, dates)
-    if not turnus or not _tage_passen(dates, turnus):
+    turnus = detect_turnus(dates) or _neues_gehalt(txs, dates) or _neues_abo(txs, dates, methode)
+    if not turnus or not _tage_passen(dates, turnus, _schwankung(txs) <= GLEICH_TOLERANZ):
         return None
     last = txs[-1]
     names = Counter(
@@ -528,7 +567,8 @@ def _build(txs: list[Transaction], methode: str, schluessel: str, today: date) -
         return None  # zwei Zahlungen im Quartalsabstand: nur bei gleichem Betrag und Dauerauftrag/Lastschrift
         # oder bekanntem Anbieter – zwei ähnliche Einkäufe im Abstand von drei Monaten sind Zufall
     # Wöchentlich oder alle zwei Wochen geht man auch einkaufen – ein Vertrag kostet dabei jedes Mal dasselbe
-    if turnus in WOCHEN_TAGE and not (_dauerbuchung(txs, methode) or _schwankung(txs) <= GLEICH_TOLERANZ):
+    # (auch alle zwei Monate: der Abstand allein sagt bei Einkäufen wenig)
+    if (turnus in WOCHEN_TAGE or turnus == "zweimonatlich") and not (_dauerbuchung(txs, methode) or _schwankung(txs) <= GLEICH_TOLERANZ):
         return None
     prev = txs[-2].betrag if len(txs) > 1 else None
     gestiegen, gesunken = _betragsaenderung([x.betrag for x in txs])
@@ -607,8 +647,203 @@ def muster_aus_name(name: str, einnahme: bool) -> str | None:
     return f"gegenpartei|{'+' if einnahme else '-'}|{n}" if n else None
 
 
-def detect_contracts(transactions: list[Transaction], today: date | None = None) -> list[Contract]:
+def _mandat_aufteilen(txs: list[Transaction], schluessel: str, today: date) -> list[Contract]:
+    """Zwei Verträge über ein Mandat (Festnetz und Mobilfunk, zwei Policen): mehrere feste Beträge laufen
+    nebeneinander her, jeder in seinem eigenen Rhythmus. Leere Liste, wenn das Mandat ein Vertrag ist."""
+    teile = [p for p in _cluster_by_amount(txs, GLEICH_TOLERANZ) if len(p) >= 3]
+    vertraege = [c for p in teile if (c := _ein_vertrag(_build(p, "sepa", f"{schluessel}|{abs(p[0].betrag)}", today)))]
+    if len(vertraege) < 2 or sum(len(c.transaktionen) for c in vertraege) < len(txs) * 0.8:
+        return []
+    beginn = max(c.transaktionen[0].buchungsdatum for c in vertraege)
+    ende = min(c.transaktionen[-1].buchungsdatum for c in vertraege)
+    if beginn >= ende:  # nacheinander statt nebeneinander: ein Vertrag mit neuem Betrag
+        return []
+    for c in vertraege:
+        c.abgespalten = True
+    return vertraege
+
+
+def _kernname(t: Transaction) -> str:
+    """Name ohne Kennungen, die sich bei jeder Kartenzahlung ändern („SPOTIFY P2F3A1“ → „spotify“)."""
+    name = paypal_merchant(t) or t.gegenpartei
+    return normalize(" ".join(w for w in name.split() if not (len(w) >= 5 and re.search(r"\d", w))))
+
+
+def _gleiche_gegenpartei(a: Transaction, b: Transaction) -> bool:
+    """Dieselbe Firma trotz neuem Mandat, neuer IBAN oder anderer Schreibweise?"""
+    ka, kb = _kernname(a), _kernname(b)
+    if len(ka) >= 3 and ka == kb:
+        return True
+    if paypal_merchant(a) or paypal_merchant(b) or "paypal" in f"{ka} {kb}":
+        return False  # Mandat und IBAN gehören hier PayPal, nicht dem Händler
+    if a.glaeubiger_id and a.glaeubiger_id == b.glaeubiger_id:
+        return True
+    iban = a.iban_gegenpartei.strip().lower()
+    if iban not in KEINE_IBAN and iban == b.iban_gegenpartei.strip().lower():
+        return True
+    marke = domain_fuer(a.gegenpartei)
+    return bool(marke) and marke not in SAMMELMARKEN and marke == domain_fuer(b.gegenpartei)
+
+
+def _abweichung(alt: Decimal, neu: Decimal) -> Decimal:
+    """Wie weit liegen zwei Beträge auseinander, gemessen am kleineren (1 = doppelt so viel)."""
+    klein, gross = sorted((abs(alt), abs(neu)))
+    return (gross - klein) / klein if klein else Decimal(99)
+
+
+def _fortsetzbar(c: Contract) -> bool:
+    """Gehalt, Zinsen und Sparpläne haben ihre eigene Erkennung."""
+    return c.methode != "sparplan" and c.kategorie not in SCHWANKENDE_ERTRAEGE and c.kategorie != "Lohn / Gehalt"
+
+
+def _verlaengert(alt: Contract, txs: list[Transaction], schluessel: str, today: date) -> Contract:
+    """Derselbe Vertrag mit weiteren Zahlungen."""
+    alle = sorted(alt.transaktionen + txs, key=lambda t: t.buchungsdatum)
+    letzte, vorher = alle[-1], alle[-2]
+    due, status, ueberfaellig = compute_status(alt.turnus, letzte.buchungsdatum, today)
+    betraege = [t.betrag for t in alle]
+    gestiegen, gesunken = _betragsaenderung(betraege)
+    erwartet, vorheriger = letzte.betrag, vorher.betrag if gestiegen or gesunken else None
+    if _abweichung(vorher.betrag, letzte.betrag) > WECHSEL_MAX:
+        # Eine einzelne, deutlich andere Zahlung kann einmalig sein – der neue Betrag gilt erst ab der zweiten
+        erwartet, gestiegen, vorheriger = vorher.betrag, False, None
+    elif len(alle) >= 3 and _abweichung(vorher.betrag, letzte.betrag) <= GLEICH_TOLERANZ \
+            and _abweichung(alle[-3].betrag, vorher.betrag) > WECHSEL_MAX:
+        gestiegen, vorheriger = abs(letzte.betrag) > abs(alle[-3].betrag), alle[-3].betrag
+    dates = {t.buchungsdatum for t in alle}
+    return replace(alt, transaktionen=alle, schluessel=schluessel, erwarteter_betrag=erwartet, naechste_faelligkeit=due,
+                   status=status, tage_ueberfaellig=ueberfaellig, vorkommen=len(dates), betrag_gestiegen=gestiegen,
+                   vorheriger_betrag=vorheriger,
+                   sicherheit=max(alt.sicherheit, _sicherheit(alle, alt.methode, alt.turnus, alt.kategorie, len(dates))))
+
+
+def _setzt_fort(a: Contract, b: Contract) -> bool:
+    """Beginnt b dort, wo a aufhört – gleiche Firma, gleicher Rhythmus, ähnlicher Betrag?"""
+    if a is b or a.typ != b.typ or a.turnus != b.turnus or not (_fortsetzbar(a) and _fortsetzbar(b)):
+        return False
+    _, soll, tol, _ = TURNI[a.turnus]
+    luecke = (b.transaktionen[0].buchungsdatum - a.transaktionen[-1].buchungsdatum).days
+    if not (soll / 2 <= luecke <= 2 * (soll + tol) if soll <= 31 else abs(luecke - soll) <= 2 * tol):
+        return False
+    letzte, erste = a.transaktionen[-1], b.transaktionen[0]
+    grenze = TARIF_MAX if _group_key(letzte) == _group_key(erste) else WECHSEL_MAX
+    return _abweichung(letzte.betrag, erste.betrag) <= grenze and _gleiche_gegenpartei(letzte, erste)
+
+
+def _entschieden(schluessel: str, menge: Set[str]) -> bool:
+    """Hat der Nutzer über diesen Vertrag schon entschieden? Die Kennung einer Gruppe bekommt den Betrag angehängt,
+    sobald ein zweiter Betrag auftaucht („…|DE02“ → „…|DE02|38.5“) – das ist weiterhin derselbe Vertrag."""
+    return any(schluessel == k or schluessel.startswith(k + "|") or k.startswith(schluessel + "|") for k in menge)
+
+
+def _verbinden(vertraege: list[Contract], today: date, bestaetigt: Set[str], entfernt: Set[str]) -> list[Contract]:
+    """Verträge zusammenfügen, die nur wegen eines neuen Mandats, Namens oder Preises in zwei Teile zerfallen.
+    Bestätigte Verträge gehen dabei nie verloren: Zwei bestätigte bleiben zwei, und ob ein neues Mandat zu einem
+    bestätigten Vertrag gehört, fragt BankPocket weiterhin nach („Ist das derselbe Vertrag?“)."""
+    offen = list(vertraege)
+    while True:
+        paare = []
+        for a in offen:
+            for b in offen:
+                if not _setzt_fort(a, b) or _entschieden(a.schluessel, entfernt) or _entschieden(b.schluessel, entfernt):
+                    continue
+                gleiche_gruppe = _group_key(a.transaktionen[-1]) == _group_key(b.transaktionen[0])
+                if _entschieden(a.schluessel, bestaetigt) and (not gleiche_gruppe or _entschieden(b.schluessel, bestaetigt)):
+                    continue
+                paare.append((_abweichung(a.transaktionen[-1].betrag, b.transaktionen[0].betrag),
+                              b.transaktionen[0].buchungsdatum, a.schluessel, b.schluessel, gleiche_gruppe, a, b))
+        if not paare:
+            return offen
+        *_, gleiche_gruppe, a, b = min(paare, key=lambda p: p[:4])
+        # In derselben Gruppe bleibt die ältere Kennung, sonst gilt die aktuelle (dort kommen neue Zahlungen an)
+        schluessel = a.schluessel if gleiche_gruppe and not _entschieden(b.schluessel, bestaetigt) else b.schluessel
+        neu = _verlaengert(a, b.transaktionen, schluessel, today)
+        neu.name, neu.methode = b.name, b.methode
+        offen = [c for c in offen if c is not a and c is not b] + [neu]
+
+
+def _nachzuegler(vertraege: list[Contract], frei: list[Transaction], today: date,
+                 bestaetigt: Set[str], entfernt: Set[str]) -> list[Contract]:
+    """Einzelne Zahlungen nach einem Wechsel (neues Mandat, neuer Preis) reichen allein nicht für einen Vertrag.
+    Kommen sie genau zum erwarteten Termin, führen sie den bisherigen fort. Bei bestätigten Verträgen übernimmt das
+    der Abgleich (service._zahlungen_nachfuehren)."""
+    frei = sorted(frei, key=lambda t: t.buchungsdatum)
+    fertig = []
+    for c in sorted(vertraege, key=lambda c: c.transaktionen[-1].buchungsdatum):
+        while _fortsetzbar(c) and c.kategorie not in ALLTAG and not _entschieden(c.schluessel, bestaetigt | entfernt):
+            letzte = c.transaktionen[-1]
+            tol = timedelta(days=TURNI[c.turnus][2])
+            faellig = naechster_termin(letzte.buchungsdatum, c.turnus)
+            im_fenster = [t for t in frei if abs(t.buchungsdatum - faellig) <= tol and t.betrag * letzte.betrag > 0
+                          and _gleiche_gegenpartei(letzte, t)]
+            passend = [t for t in im_fenster if _abweichung(c.erwarteter_betrag, t.betrag) <= (
+                TARIF_MAX if len(im_fenster) == 1 and _group_key(t) == _group_key(letzte) else WECHSEL_MAX)]
+            if not passend:
+                break
+            t = min(passend, key=lambda t: (_abweichung(c.erwarteter_betrag, t.betrag), abs(t.buchungsdatum - faellig)))
+            frei = [x for x in frei if x is not t]
+            c = _verlaengert(c, [t], c.schluessel, today)
+        fertig.append(c)
+    return fertig
+
+
+def _lose_gruppen(frei: list[Transaction], today: date) -> list[Contract]:
+    """Zweiter Durchgang über alles, was noch zu keinem Vertrag gehört: Manche Anbieter vergeben je Abbuchung ein neues
+    Mandat oder hängen dem Namen jedes Mal eine andere Kennung an. Strenger als der erste Durchgang, weil hier Zahlungen
+    zusammenkommen, die die Bank nicht als zusammengehörig ausweist."""
+    gruppen: dict[str, list[Transaction]] = defaultdict(list)
+    for t in frei:
+        vorzeichen, kern = "+" if t.betrag > 0 else "-", _kernname(t)
+        if t.glaeubiger_id and "paypal" not in t.gegenpartei.lower():
+            gruppen[f"{vorzeichen}|{t.glaeubiger_id}"].append(t)
+        elif len(kern) >= 3 and "paypal" not in kern:
+            gruppen[f"{vorzeichen}|{kern}"].append(t)
+    vertraege = []
+    for key, txs in gruppen.items():
+        if len({_group_key(t) for t in txs}) < 2 or _dichte(txs) > DICHTE_MAX:
+            continue
+        for teil in _cluster_by_amount(txs):
+            c = _build(teil, "gegenpartei", f"lose|{key}|{abs(teil[0].betrag)}", today) if len(teil) >= 3 else None
+            if c and c.kategorie not in ALLTAG:
+                vertraege.append(c)
+    return vertraege
+
+
+def _zufall_im_alltag(c: Contract) -> bool:
+    """Wer jede Woche beim selben Bäcker dasselbe kauft oder einmal im Monat ähnlich viel tankt, hat keinen Vertrag."""
+    if c.typ != "ausgabe" or c.kategorie not in ALLTAG or c.methode == "sepa":
+        return False
+    if _regelmaessig_ausgewiesen(c.transaktionen) or _RE_ABO.search(
+            f"{c.name} {c.transaktionen[-1].verwendungszweck}"):
+        return False
+    return c.turnus in WOCHEN_TAGE or _schwankung(c.transaktionen) > AMOUNT_TOLERANCE
+
+
+def detect_contracts(transactions: list[Transaction], today: date | None = None, bestaetigt: Set[str] = frozenset(),
+                     entfernt: Set[str] = frozenset()) -> list[Contract]:
+    """Verträge erkennen. `bestaetigt` und `entfernt` sind Kennungen, über die der Nutzer schon entschieden hat."""
     today = today or date.today()
+
+    def uebrig(vertraege: list[Contract]) -> list[Transaction]:
+        vergeben = {id(t) for c in vertraege for t in c.transaktionen}
+        return [t for t in transactions if t.betrag != 0 and id(t) not in vergeben]
+
+    contracts = _erkenne_gruppen(transactions, today, bestaetigt)
+    contracts = _verbinden(contracts, today, bestaetigt, entfernt)
+    contracts = _nachzuegler(contracts, uebrig(contracts), today, bestaetigt, entfernt)
+    contracts += _lose_gruppen(uebrig(contracts), today)
+    contracts = [c for c in contracts if _entschieden(c.schluessel, bestaetigt) or not _zufall_im_alltag(c)]
+    # Jede Kennung gibt es genau einmal – sie ist der Schlüssel, unter dem der Nutzer bestätigt oder ablehnt
+    gesehen: dict[str, int] = {}
+    for c in contracts:
+        gesehen[c.schluessel] = gesehen.get(c.schluessel, 0) + 1
+        if gesehen[c.schluessel] > 1:
+            c.schluessel = f"{c.schluessel}|{abs(c.erwarteter_betrag)}#{gesehen[c.schluessel]}"
+    return sorted(contracts, key=lambda c: (c.typ, c.naechste_faelligkeit))
+
+
+def _erkenne_gruppen(transactions: list[Transaction], today: date, bestaetigt: Set[str]) -> list[Contract]:
+    """Erster Durchgang: je Mandat, PayPal-Händler oder Empfänger für sich."""
     groups: dict[tuple[str, str], list[Transaction]] = defaultdict(list)
     for t in transactions:
         if t.betrag == 0:
@@ -646,6 +881,9 @@ def detect_contracts(transactions: list[Transaction], today: date | None = None)
                 contracts.append(c)
                 continue
         if methode == "sepa":  # ein Mandat = ein Vertrag; der Betrag darf schwanken (Abschläge)
+            if (teile := _mandat_aufteilen(txs, f"{methode}|{key}", today)):
+                contracts += teile
+                continue
             c = _build(txs, methode, f"{methode}|{key}", today)
             if c:
                 contracts.append(c)
@@ -689,15 +927,15 @@ def detect_contracts(transactions: list[Transaction], today: date | None = None)
             # Jährliche Muster brauchen nur zwei Zahlungen – bei einem Café mit vielen Besuchen ist das Zufall.
             if c and c.turnus in ("halbjaehrlich", "jaehrlich") and len(part) * 2 < len(txs):
                 continue
+            # Dasselbe alle zwei oder drei Monate zwischen vielen anderen Käufen (Fahrkarten, Parkhaus) – außer es ist
+            # über vier Zahlungen immer genau derselbe Betrag.
+            if c and c.turnus in ("zweimonatlich", "quartalsweise") and len(part) * 2 < len(txs) \
+                    and not (_dauerbuchung(part, methode) or (len(part) >= 4 and _schwankung(part) <= GLEICH_TOLERANZ)) \
+                    and not _entschieden(c.schluessel, bestaetigt):
+                continue
             if c:
                 contracts.append(c)
-    # Jede Kennung gibt es genau einmal – sie ist der Schlüssel, unter dem der Nutzer bestätigt oder ablehnt
-    gesehen: dict[str, int] = {}
-    for c in contracts:
-        gesehen[c.schluessel] = gesehen.get(c.schluessel, 0) + 1
-        if gesehen[c.schluessel] > 1:
-            c.schluessel = f"{c.schluessel}|{abs(c.erwarteter_betrag)}#{gesehen[c.schluessel]}"
-    return sorted(contracts, key=lambda c: (c.typ, c.naechste_faelligkeit))
+    return contracts
 
 
 def _monthly_sum(contracts: list[Contract], pred) -> Decimal:

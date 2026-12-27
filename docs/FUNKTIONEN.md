@@ -95,7 +95,11 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   zwei Zahlungen, wenn es ein Dauerauftrag, eine Lastschrift oder ein bekannter Anbieter mit gleichem Betrag ist;
   Lastschriften mit einem Ausreißer beim Betrag (Einrichtung, Nachzahlung); Jahresbeiträge neben kleinen
   Nachträgen; Vier-Wochen-Rhythmen (Prepaid-Aufladung) samt ausgesetzter Zahlung. Zwei Abos beim selben Anbieter
-  bleiben zwei Verträge. Ändert die Erkennung den Zuschnitt einer Gruppe, behält ein bestätigter Vertrag seine
+  bleiben zwei Verträge, auch wenn beide über dasselbe SEPA-Mandat laufen. Ein neues Mandat, eine andere
+  Schreibweise, ein neuer Buchungstag oder ein deutlich höherer Preis zerlegen einen Vertrag nicht mehr in zwei
+  Teile. Neue Abos fallen schon nach zwei Zahlungen auf (dasselbe Mandat oder bekannter Abo-Anbieter, gleicher
+  Betrag). Dazu kommt der Rhythmus „alle 2 Monate“. Wöchentliche oder ähnlich hohe Kartenzahlungen im Alltag
+  (Bäcker, Tankstelle, Fahrkarten) gelten nicht als Vertrag, solange du sie nicht bestätigt hast. Ändert die Erkennung den Zuschnitt einer Gruppe, behält ein bestätigter Vertrag seine
   Zahlungen und bleibt aktiv.
 - **Verträge** sind immer nach Zeitraum gruppiert (monatlich, vierteljährlich, jährlich …); sortiert wird innerhalb
   der Gruppe nach Betrag oder Fälligkeit.

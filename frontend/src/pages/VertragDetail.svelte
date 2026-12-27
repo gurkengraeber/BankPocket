@@ -143,7 +143,7 @@
   const RHYTHMEN: [string, string][] = Object.entries(TURNUS);
   const RHYTHMUS_TEXT: Record<string, string> = {
     woechentlich: 'jede Woche', zweiwoechentlich: 'alle zwei Wochen', vierwoechentlich: 'alle vier Wochen', halbmonatlich: 'zweimal im Monat',
-    monatlich: 'jeden Monat', quartalsweise: 'jedes Quartal', halbjaehrlich: 'halbjährlich', jaehrlich: 'jedes Jahr',
+    monatlich: 'jeden Monat', zweimonatlich: 'alle zwei Monate', quartalsweise: 'jedes Quartal', halbjaehrlich: 'halbjährlich', jaehrlich: 'jedes Jahr',
   };
   let rhythmusOffen = $state(false);
 
