@@ -572,15 +572,15 @@ def test_von_hand_zugeordnete_zahlung_bleibt_beim_erkannten_vertrag(tmp_path):
     # „n/a“ im IBAN-Feld (Kartenzahlung) ist keine IBAN – sonst landen alle Kartenzahlungen in einer Gruppe
     _buchungen(client, acc, *[(date(2026, m, 7), -21.42, "CLAUDE SUB ANTHR", "n/a") for m in (5, 6, 7, 8)],
                *[(date(2026, m, 20), -21.42, "Ganz anderer Laden", "n/a") for m in (5, 6)],
-               (date(2026, 9, 6), -21.42, "CLAUDE ABO", ""))
+               (date(2026, 9, 6), -21.42, "KARTENZAHLUNG 4711", ""))
     vertraege_bestaetigen(client)
     abo = _vertrag(client, "CLAUDE")
     assert (abo["status"], abo["vorkommen"]) == ("ueberfaellig", 4)
     neu = next(b for b in client.get("/api/buchungen", params={"konto": acc}).json()["buchungen"]
-               if b["gegenpartei"] == "CLAUDE ABO")
+               if b["gegenpartei"] == "KARTENZAHLUNG 4711")
     client.patch(f"/api/buchungen/{neu['id']}", json={"contract_id": abo["id"]})
     assert _vertrag(client, "CLAUDE")["status"] == "aktiv"
-    _buchungen(client, acc, (date(2026, 10, 6), -21.42, "CLAUDE ABO", ""))  # der Abgleich lässt die Zuordnung stehen
+    _buchungen(client, acc, (date(2026, 10, 6), -21.42, "KARTENZAHLUNG 4711", ""))  # der Abgleich lässt die Zuordnung stehen
     abo = _vertrag(client, "CLAUDE")
     assert (abo["status"], abo["letzte_zahlung"], abo["naechste_faelligkeit"]) == ("aktiv", "2026-10-06", "2026-11-06")
 

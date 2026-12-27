@@ -21,7 +21,7 @@ from .deps import get_ctx, get_db
 
 router = APIRouter(prefix="/api")
 
-Turnus = Literal["woechentlich", "zweiwoechentlich", "halbmonatlich", "vierwoechentlich", "monatlich", "quartalsweise", "halbjaehrlich", "jaehrlich"]
+Turnus = Literal["woechentlich", "zweiwoechentlich", "halbmonatlich", "vierwoechentlich", "monatlich", "zweimonatlich", "quartalsweise", "halbjaehrlich", "jaehrlich"]
 
 
 class ContractIn(BaseModel):
