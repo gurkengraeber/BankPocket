@@ -134,6 +134,16 @@ def test_manual_account_and_contract(client):
     assert v["ausgaben"][0]["turnus"] == "jaehrlich" and v["ausgaben_monatlich"] == 10
 
 
+def test_selbst_eingetragenes_ist_nicht_neu(client):
+    bar = make_account(client, "Bargeld", "manuell")
+    client.post(f"/api/accounts/{bar}/stand", json={"saldo": "100"})
+    client.post(f"/api/accounts/{bar}/transactions", json={"datum": "2026-09-30", "betrag": "-5", "gegenpartei": "Kaffee"})
+    alle = client.get(f"/api/buchungen?konto={bar}").json()["buchungen"]
+    assert len(alle) == 2 and all(b["gesehen"] for b in alle)
+    gruppen = client.get("/api/accounts").json()["gruppen"]
+    assert sum(g["ungesehen"] for g in gruppen) == 0
+
+
 def test_stand_eintragen(client):
     sw = make_account(client, "Splitwise", "manuell", gruppe="Virtuell", typ="virtuell")
     assert client.post(f"/api/accounts/{sw}/stand", json={"saldo": "42.50"}).json()["saldo"] == 42.5
