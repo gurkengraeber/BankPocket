@@ -24,6 +24,7 @@ from fints.exceptions import (FinTSClientPINError, FinTSClientTemporaryAuthError
                               FinTSError, FinTSSCARequiredError)
 from fints.formals import SecurityMethod, SecurityProfile
 from fints.models import SEPAAccount
+from fints.segments.dialog import HIRMG2, HIRMS2
 
 from ..csv_import import extract_sepa_ids
 from ..models import Transaction
@@ -186,6 +187,37 @@ def signaturprofil_korrigieren(client) -> None:
     client._new_dialog = neuer_dialog
 
 
+def anmeldefreigabe_erkennen(client) -> None:
+    """Verlangt die Bank schon bei der Anmeldung eine Freigabe, sucht python-fints den Hinweis darauf (0030/3955) nur
+    in den Rückmeldungen zum TAN-Segment. Hängt er an einem anderen Segment (offenbar bei der Consorsbank),
+    bliebe er unbemerkt; die nächste Abfrage bricht dann den Dialog ab („9120 Unerwartete Nachricht“)."""
+    original = getattr(client, "_new_dialog", None)
+    if original is None:
+        return
+
+    def neuer_dialog(*args, **kw):
+        dialog = original(*args, **kw)
+        dialog_init = dialog.init
+
+        def init(*segmente):
+            client.init_tan_response = None  # eine Anfrage aus einem früheren Dialog gilt hier nicht mehr
+            antwort = dialog_init(*segmente)
+            if antwort is None or client.init_tan_response:
+                return antwort
+            codes = {r.code for seg in antwort.find_segments((HIRMG2, HIRMS2)) for r in seg.responses}
+            hitan = antwort.find_segment_first("HITAN")
+            if hitan and codes & {"0030", "3955"}:
+                client.init_tan_response = NeedTANResponse(
+                    None, hitan, "_continue_dialog_initialization", client.is_challenge_structured(),
+                    "3955" in codes)
+            return antwort
+
+        dialog.init = init
+        return dialog
+
+    client._new_dialog = neuer_dialog
+
+
 def umsatzabfrage_ohne_version_7(client) -> None:
     """Die Consorsbank kündigt die Umsatzabfrage in Version 7 an, lehnt sie aber ab („9010 Verarbeitung nicht
     möglich“); Version 6 funktioniert."""
@@ -290,6 +322,7 @@ class FinTSSource:
                                          from_data=self.client_data, tan_medium=self.tan_medium)
             self._bank_meldungen_merken(client)
             signaturprofil_korrigieren(client)
+            anmeldefreigabe_erkennen(client)
             if self.tan_erzwingen:
                 self._tan_segment_erzwingen(client)
             if self.ohne_kaz7:
@@ -358,7 +391,8 @@ class FinTSSource:
                                     if code.startswith("9")))
         if not fehler:
             return ""
-        log.warning("Bank lehnt die Anmeldung ab: %s", "; ".join(fehler))
+        log.warning("Bank lehnt die Anmeldung ab: %s (Rückmeldungen der Reihe nach: %s)", "; ".join(fehler),
+                    " ".join(code for code, _ in self.bank_meldungen))
         return " Meldung der Bank: " + "; ".join(fehler)
 
     def _call(self, client, fn, *args):
