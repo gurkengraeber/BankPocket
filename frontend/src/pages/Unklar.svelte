@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowRightLeft, Check, ChevronDown, ChevronRight } from '@lucide/svelte';
+  import { ArrowRightLeft, Check, ChevronDown, ChevronRight, EyeOff } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import Amount from '../components/Amount.svelte';
   import BuchungDetail from '../components/BuchungDetail.svelte';
@@ -17,6 +17,7 @@
   let merken = $state<Record<string, boolean>>({});
 
   let aufgeklappt = $state<Record<string, boolean>>({});
+  let ausgeblendetOffen = $state(false);
   let detailOffen = $state(false);
   let detailId = $state<number | null>(null);
 
@@ -55,6 +56,17 @@
     }
   }
 
+  // Nach diesem Empfänger nicht mehr fragen – oder doch wieder
+  async function ausblenden(haendler: string, ausgeblendet: boolean) {
+    try {
+      await api('/unklar/ausblenden', { body: { haendler, ausgeblendet } });
+      toast(ausgeblendet ? `${haendler} ausgeblendet` : `${haendler} wieder eingeblendet`);
+      await laden();
+    } catch (e) {
+      fehler(e);
+    }
+  }
+
   // Unsichere Umbuchungen: gehören Abgang und Zugang zusammen?
   async function paarAntwort(p: any, ja: boolean) {
     try {
@@ -87,7 +99,7 @@
     <div class="karte mt-6 p-8 text-center">
       <div class="mx-auto grid size-14 place-items-center rounded-full bg-accent-soft text-accent"><Check size={28} /></div>
       <div class="mt-4 text-[18px] font-semibold">Alles eingeordnet</div>
-      <p class="mt-1 text-[14px] text-muted">Es gibt keine Buchungen ohne Kategorie.</p>
+      <p class="mt-1 text-[14px] text-muted">{daten.ausgeblendet.length ? 'Offen sind nur noch ausgeblendete Empfänger.' : 'Es gibt keine Buchungen ohne Kategorie.'}</p>
     </div>
   {:else}
     {#if daten.umbuchungen.length}
@@ -179,14 +191,41 @@
                 Für diesen Händler merken
               </label>
             {:else}<span></span>{/if}
-            <button class="flex items-center gap-1.5 font-medium text-accent" onclick={() => zuordnen(g, { umbuchung: true }, 'Als Umbuchung markiert')}>
-              <ArrowRightLeft size={14} /> Ist eine Umbuchung
-            </button>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button class="flex items-center gap-1.5 font-medium text-accent" onclick={() => zuordnen(g, { umbuchung: true }, 'Als Umbuchung markiert')}>
+                <ArrowRightLeft size={14} /> Ist eine Umbuchung
+              </button>
+              {#if g.haendler}
+                <button class="flex items-center gap-1.5 font-medium text-muted" onclick={() => ausblenden(g.haendler, true)}>
+                  <EyeOff size={14} /> Ausblenden
+                </button>
+              {/if}
+            </div>
           </div>
         </div>
       {/each}
     </div>
     {/if}
+  {/if}
+
+  {#if daten?.ausgeblendet.length}
+    <div class="karte mt-6 overflow-hidden">
+      <button class="zeile" onclick={() => (ausgeblendetOffen = !ausgeblendetOffen)} aria-expanded={ausgeblendetOffen}>
+        <span class="flex-1 text-[17px] text-accent">Ausgeblendete Empfänger ({daten.ausgeblendet.length})</span>
+        <ChevronRight size={20} class="text-accent transition-transform {ausgeblendetOffen ? 'rotate-90' : ''}" />
+      </button>
+      {#if ausgeblendetOffen}
+        {#each daten.ausgeblendet as a (a.haendler)}
+          <div class="zeile">
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-[16px]">{a.haendler}</span>
+              <span class="block text-[13px] text-muted">{a.anzahl} {a.anzahl === 1 ? 'Buchung' : 'Buchungen'} ohne Kategorie</span>
+            </span>
+            <button class="shrink-0 text-[14px] font-medium text-accent" onclick={() => ausblenden(a.haendler, false)}>Einblenden</button>
+          </div>
+        {/each}
+      {/if}
+    </div>
   {/if}
 </div>
 

@@ -105,6 +105,33 @@ def test_unklare_buchungen_zuordnen(tmp_path):
     assert c.post("/api/unklar", json={"ids": [1], "kategorie": "Gibt es nicht"}).status_code == 422
 
 
+def test_unklare_empfaenger_ausblenden(tmp_path):
+    from bankpocket.db import TransactionRow
+    c = client(tmp_path)
+    acc = c.post("/api/accounts", json={"name": "Karte", "quelle": "norwegian", "typ": "kreditkarte",
+                                        "gruppe": "Tägliche Konten"}).json()["id"]
+
+    def buchen(i, name, betrag):
+        with c.app.state.ctx.session_factory() as s:
+            s.add(TransactionRow(account_id=acc, buchungsdatum=date(2026, 9, 1 + i), betrag=betrag, gegenpartei=name,
+                                 hash=f"a{i}"))
+            s.commit()
+    for i, (name, betrag) in enumerate([("Erika Muster", -10), ("Erika Muster", 5), ("HAPPYHAIR 24", -25), ("Kiosk Xy", -3)]):
+        buchen(i, name, betrag)
+    assert c.post("/api/unklar/ausblenden", json={"haendler": "Erika Muster"}).status_code == 200
+    buchen(5, "ERIKA MUSTER", -7)  # gilt auch für künftige Buchungen, unabhängig von der Schreibweise
+    u = c.get("/api/unklar").json()
+    assert u["anzahl"] == 2 and {g["haendler"] for g in u["gruppen"]} == {"HAPPYHAIR 24", "Kiosk Xy"}
+    assert u["ausgeblendet"] == [{"haendler": "Erika Muster", "anzahl": 3}]
+    # „offen“ nach dem Zuordnen zählt Ausgeblendete ebenfalls nicht mit
+    kiosk = next(g for g in u["gruppen"] if g["haendler"] == "Kiosk Xy")
+    assert c.post("/api/unklar", json={"ids": kiosk["ids"], "kategorie": "Freizeit"}).json()["offen"] == 1
+    c.post("/api/unklar/ausblenden", json={"haendler": "Erika Muster", "ausgeblendet": False})
+    u = c.get("/api/unklar").json()
+    assert u["anzahl"] == 4 and u["ausgeblendet"] == []
+    assert c.post("/api/unklar/ausblenden", json={"haendler": "  "}).status_code == 422
+
+
 def test_unterkategorien_symbole_und_umbenennen(tmp_path):
     from datetime import date as d
     from bankpocket.db import Account, TransactionRow
