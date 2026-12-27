@@ -50,8 +50,8 @@ def test_code_aus_eingefuegter_adresse():
 def test_umsatz_vorzeichen_und_gegenpartei():
     ausgabe = umsatz({"entry_reference": "1", "transaction_amount": {"amount": "12.50", "currency": "EUR"},
                       "credit_debit_indicator": "DBDT", "booking_date": "2026-09-30", "status": "BOOK",
-                      "creditor": {"name": "REWE"}, "remittance_information": ["Einkauf", "Leipzig"]})
-    assert (ausgabe.betrag, ausgabe.gegenpartei, ausgabe.verwendungszweck) == (Decimal("-12.50"), "REWE", "Einkauf Leipzig")
+                      "creditor": {"name": "REWE"}, "remittance_information": ["Einkauf", "Berlin"]})
+    assert (ausgabe.betrag, ausgabe.gegenpartei, ausgabe.verwendungszweck) == (Decimal("-12.50"), "REWE", "Einkauf Berlin")
     assert ausgabe.extern_id == "eb-1"
     einnahme = umsatz({"entry_reference": "2", "transaction_amount": {"amount": "50"}, "credit_debit_indicator": "CRDT",
                        "booking_date": "2026-09-30", "status": "BOOK", "debtor": {"name": "Ich"}})
@@ -183,7 +183,7 @@ def test_eingabe_nimmt_eingefuegte_adresse_an():
 
 
 def test_kartenausgleich_ist_interne_umbuchung():
-    zahlung = {"entry_reference": "9", "transaction_amount": {"amount": "1011.05"}, "credit_debit_indicator": "CRDT",
+    zahlung = {"entry_reference": "9", "transaction_amount": {"amount": "1000"}, "credit_debit_indicator": "CRDT",
                "booking_date": "2026-09-30", "status": "BOOK", "bank_transaction_code": {"code": "Einzahlung"},
                "remittance_information": ["Payment"]}
     assert umsatz(zahlung, karte=True).intern and not umsatz(zahlung).intern

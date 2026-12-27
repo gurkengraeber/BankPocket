@@ -14,7 +14,7 @@ KONTEN = [
     ("manuell", "Bargeld", "giro", "Tägliche Konten"),
     ("paypal", "PayPal", "giro", "Tägliche Konten"),  # CSV-Import
     ("norwegian", "Norwegian Kreditkarte", "kreditkarte", "Tägliche Konten"),  # CSV-Import
-    ("manuell", "Exodus + Monero", "krypto", "Crypto"),
+    ("manuell", "Krypto-Wallet", "krypto", "Crypto"),
     ("manuell", "Kautionen & Schulden", "virtuell", "Virtuell"),
 ]
 

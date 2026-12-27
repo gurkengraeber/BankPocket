@@ -554,23 +554,23 @@ def _vertrag(client, name):
 
 
 def test_zahlung_mit_anderem_betrag_zaehlt_fuer_bestaetigten_vertrag(tmp_path):
-    """Spende von 20 auf 22,50 erhöht, Handyrechnung einmal nur 1,28: gezahlt ist gezahlt, nicht überfällig."""
+    """Spende von 20 auf 25 erhöht, Handyrechnung einmal nur 2: gezahlt ist gezahlt, nicht überfällig."""
     client = make_client(tmp_path, today=date(2026, 10, 4))
     acc = make_account(client)
     _buchungen(client, acc, *[(date(2026, m, 27), -20, "Spendenverein", "DE01") for m in (5, 6, 7, 8)],
-               *[(date(2026, m, 27), -38.5, "Handy GmbH", "DE02") for m in (5, 6, 7, 8)])
+               *[(date(2026, m, 27), -35, "Handy GmbH", "DE02") for m in (5, 6, 7, 8)])
     vertraege_bestaetigen(client)
     assert _vertrag(client, "Spendenverein")["status"] == "ueberfaellig"
-    _buchungen(client, acc, (date(2026, 9, 29), -22.5, "Spendenverein", "DE01"),
+    _buchungen(client, acc, (date(2026, 9, 29), -25, "Spendenverein", "DE01"),
                (date(2026, 9, 22), -30, "Handy GmbH", "DE02"),  # Aufladung zwischendurch – weiter weg vom Termin
-               (date(2026, 9, 29), -1.28, "Handy GmbH", "DE02"))
+               (date(2026, 9, 29), -2, "Handy GmbH", "DE02"))
     spende, handy = _vertrag(client, "Spendenverein"), _vertrag(client, "Handy")
     assert (spende["status"], spende["letzte_zahlung"], spende["naechste_faelligkeit"]) == ("aktiv", "2026-09-29", "2026-10-29")
-    assert (spende["betrag"], spende["betrag_gestiegen"], spende["vorheriger_betrag"]) == (-22.5, True, -20)
+    assert (spende["betrag"], spende["betrag_gestiegen"], spende["vorheriger_betrag"]) == (-25, True, -20)
     # die Ausnahme-Rechnung zählt als Zahlung, ändert aber den erwarteten Betrag nicht
-    assert (handy["status"], handy["letzte_zahlung"], handy["betrag"]) == ("aktiv", "2026-09-29", -38.5)
+    assert (handy["status"], handy["letzte_zahlung"], handy["betrag"]) == ("aktiv", "2026-09-29", -35)
     # Bleibt es beim neuen Betrag, entsteht daraus kein zweiter Vorschlag neben dem bestätigten Vertrag
-    _buchungen(client, acc, *[(date(2026, m, 28), -22.5, "Spendenverein", "DE01") for m in (10, 11)])
+    _buchungen(client, acc, *[(date(2026, m, 28), -25, "Spendenverein", "DE01") for m in (10, 11)])
     assert client.get("/api/contracts").json()["vorschlaege"] == []
     assert _vertrag(client, "Spendenverein")["letzte_zahlung"] == "2026-11-28"
 
@@ -580,28 +580,28 @@ def test_von_hand_zugeordnete_zahlung_bleibt_beim_erkannten_vertrag(tmp_path):
     client = make_client(tmp_path, today=date(2026, 10, 4))
     acc = make_account(client)
     # „n/a“ im IBAN-Feld (Kartenzahlung) ist keine IBAN – sonst landen alle Kartenzahlungen in einer Gruppe
-    _buchungen(client, acc, *[(date(2026, m, 7), -21.42, "CLAUDE SUB ANTHR", "n/a") for m in (5, 6, 7, 8)],
-               *[(date(2026, m, 20), -21.42, "Ganz anderer Laden", "n/a") for m in (5, 6)],
-               (date(2026, 9, 6), -21.42, "KARTENZAHLUNG 4711", ""))
+    _buchungen(client, acc, *[(date(2026, m, 7), -18, "STREAMFLIX SUB", "n/a") for m in (5, 6, 7, 8)],
+               *[(date(2026, m, 20), -18, "Ganz anderer Laden", "n/a") for m in (5, 6)],
+               (date(2026, 9, 6), -18, "KARTENZAHLUNG 4711", ""))
     vertraege_bestaetigen(client)
-    abo = _vertrag(client, "CLAUDE")
+    abo = _vertrag(client, "STREAMFLIX")
     assert (abo["status"], abo["vorkommen"]) == ("ueberfaellig", 4)
     neu = next(b for b in client.get("/api/buchungen", params={"konto": acc}).json()["buchungen"]
                if b["gegenpartei"] == "KARTENZAHLUNG 4711")
     client.patch(f"/api/buchungen/{neu['id']}", json={"contract_id": abo["id"]})
-    assert _vertrag(client, "CLAUDE")["status"] == "aktiv"
-    _buchungen(client, acc, (date(2026, 10, 6), -21.42, "KARTENZAHLUNG 4711", ""))  # der Abgleich lässt die Zuordnung stehen
-    abo = _vertrag(client, "CLAUDE")
+    assert _vertrag(client, "STREAMFLIX")["status"] == "aktiv"
+    _buchungen(client, acc, (date(2026, 10, 6), -18, "KARTENZAHLUNG 4711", ""))  # der Abgleich lässt die Zuordnung stehen
+    abo = _vertrag(client, "STREAMFLIX")
     assert (abo["status"], abo["letzte_zahlung"], abo["naechste_faelligkeit"]) == ("aktiv", "2026-10-06", "2026-11-06")
 
 
 def test_vertragsdaten_kuendigungsfrist_und_erinnerung(tmp_path):
     client = make_client(tmp_path, today=date(2026, 10, 4))
     acc = make_account(client)
-    _buchungen(client, acc, *[(date(2026, m, 1), -16.01, "WGV Versicherung", "DE03") for m in (6, 7, 8, 9, 10)])
+    _buchungen(client, acc, *[(date(2026, m, 1), -12.5, "Beispiel Versicherung", "DE03") for m in (6, 7, 8, 9, 10)])
     vertraege_bestaetigen(client)
-    c = _vertrag(client, "WGV")
-    assert c["kuendigung"] is None and c["jaehrlich"] == pytest.approx(192.12)
+    c = _vertrag(client, "Beispiel Versicherung")
+    assert c["kuendigung"] is None and c["jaehrlich"] == pytest.approx(150)
     # Laufzeit bis 31.12., drei Monate Frist, verlängert sich um ein Jahr: der Termin 30.09. ist schon vorbei
     r = client.patch(f"/api/contracts/{c['id']}", json={"art": "Hausrat", "frist_wert": 3, "frist_einheit": "monate",
                                                          "laufzeit_bis": "2026-12-31", "verlaengerung_monate": 12}).json()
@@ -621,16 +621,16 @@ def test_vertragsdaten_kuendigungsfrist_und_erinnerung(tmp_path):
     assert v["vertraege"][0]["arten"] == ["Hausrat", "Fahrrad / E-Bike"]
     # wo der Vertrag liegt und was im Schadensfall gilt
     r = client.patch(f"/api/contracts/{c['id']}", json={"verwaltet_ueber": "app", "verwaltet_name": "Getsafe", "versichert": "haushalt",
-                                                         "selbstbeteiligung": 150, "kontakt": "0341 123456"}).json()
+                                                         "selbstbeteiligung": 150, "kontakt": "030 123456"}).json()
     assert (r["verwaltet_ueber"], r["verwaltet_name"], r["versichert"], r["selbstbeteiligung"]) == ("app", "Getsafe", "haushalt", 150)
     assert client.patch(f"/api/contracts/{c['id']}", json={"selbstbeteiligung": None}).json()["selbstbeteiligung"] is None
     assert client.patch(f"/api/contracts/{c['id']}", json={"verwaltet_ueber": "irgendwas"}).status_code == 422
     v = client.get("/api/versicherungen").json()
-    assert v["vertraege"][0]["kostenanteil"] == 1.0 and v["monatlich"] == pytest.approx(16.01)
+    assert v["vertraege"][0]["kostenanteil"] == 1.0 and v["monatlich"] == pytest.approx(12.5)
     assert v["naechste_kuendigung"]["kuendigen_bis"] == "2026-11-30"
     assert "Hausrat" not in v["nicht_erfasst"] and "Privathaftpflicht" in v["nicht_erfasst"]
     assert len(v["arten"]) == 30 and len(set(v["arten"])) == 30  # Auswahl: die 30 verbreitetsten Arten
-    assert v["jaehrlich"] == pytest.approx(192.12)
+    assert v["jaehrlich"] == pytest.approx(150)
 
     # Felder lassen sich wieder leeren: ohne Laufzeit ist der Vertrag jederzeit kündbar – Erinnerung sofort
     r = client.patch(f"/api/contracts/{c['id']}", json={"laufzeit_bis": None}).json()
@@ -660,47 +660,47 @@ def test_jahresanalyse_und_sparen(client):
     acc = make_account(client)
     zeilen = [(date(2026, m, 28), 2000, "Firma AG", "DE10") for m in range(1, 10)]
     zeilen += [(date(2026, m, 5), -1200, "Vermieter", "DE11") for m in range(1, 10)]
-    zeilen += [(date(2026, m, 12), -15, "Sea-Watch e.V.", "DE12") for m in range(1, 10)]
+    zeilen += [(date(2026, m, 12), -10, "Ärzte ohne Grenzen", "DE12") for m in range(1, 10)]
     zeilen += [(date(2025, 12, 12), -500, "Vermieter", "DE11")]
-    zeilen += [(date(2026, m, 7), -175, "Finanzamt Leipzig I", "DE13") for m in (3, 6, 9)] + [(date(2026, 8, 3), 312.5, "Finanzamt Leipzig I", "DE13")]
+    zeilen += [(date(2026, m, 7), -100, "Finanzamt Musterstadt", "DE13") for m in (3, 6, 9)] + [(date(2026, 8, 3), 250, "Finanzamt Musterstadt", "DE13")]
     _buchungen(client, acc, *zeilen)
     # eine Bankprämie mit „steuerfrei“ im Text ist keine Steuererstattung, die Kfz-Steuer aber eine Steuerzahlung
     from bankpocket.analysen import ist_steuer
     from bankpocket.db import TransactionRow
     praemie = TransactionRow(betrag=200, gegenpartei="ING-DiBa AG.", verwendungszweck="Prämien sind bis zu 256 Euro pro Jahr steuerfrei")
-    kfz = TransactionRow(betrag=-220, gegenpartei="Zoll", verwendungszweck="Kfz-Steuer fuer B OB 3008")
+    kfz = TransactionRow(betrag=-220, gegenpartei="Zoll", verwendungszweck="Kfz-Steuer fuer B XY 123")
     berater = TransactionRow(betrag=-90, gegenpartei="Steuerberater Müller", verwendungszweck="Rechnung 12")
     assert (ist_steuer(praemie), ist_steuer(kfz), ist_steuer(berater)) == (False, True, False)
     j = client.get("/api/analysen/jahr", params={"jahr": 2026}).json()
-    assert (j["einnahmen"], j["ausgaben"], len(j["verlauf"])) == (18312.5, 11460, 12)
+    assert (j["einnahmen"], j["ausgaben"], len(j["verlauf"])) == (18250, 11190, 12)
     assert j["verlauf"][0]["monat"] == "2026-01" and j["vorjahr"]["ausgaben"] == 500
     spenden, zahlungen, erstattungen = j["steuer"]
-    assert (zahlungen["kategorie"], zahlungen["summe"], zahlungen["steuern"]) == ("Steuerzahlungen", 525, True)
-    assert (erstattungen["kategorie"], erstattungen["summe"], erstattungen["art"]) == ("Steuererstattungen", 312.5, "einnahme")
+    assert (zahlungen["kategorie"], zahlungen["summe"], zahlungen["steuern"]) == ("Steuerzahlungen", 300, True)
+    assert (erstattungen["kategorie"], erstattungen["summe"], erstattungen["art"]) == ("Steuererstattungen", 250, "einnahme")
     steuerbuchungen = client.get("/api/analysen/buchungen", params={"jahr": 2026, "steuern": True}).json()["buchungen"]
     assert len(steuerbuchungen) == 3 and steuerbuchungen[0]["steuer"] is True
     # eine Buchung aus der Steuerliste nehmen (war etwas anderes) – und wieder automatisch einordnen lassen
     raus = steuerbuchungen[0]["id"]
     assert client.patch(f"/api/buchungen/{raus}", json={"steuer": "nein"}).json()["steuer"] is False
-    assert client.get("/api/analysen/jahr", params={"jahr": 2026}).json()["steuer"][1]["summe"] == 350
+    assert client.get("/api/analysen/jahr", params={"jahr": 2026}).json()["steuer"][1]["summe"] == 200
     assert len(client.get("/api/analysen/buchungen", params={"jahr": 2026, "steuern": True}).json()["buchungen"]) == 2
     # auch eine Spende lässt sich aus der Liste nehmen, ohne ihre Kategorie zu ändern
     spende = client.get("/api/analysen/buchungen", params={"jahr": 2026, "kategorie": "Spenden"}).json()["buchungen"][0]
     client.patch(f"/api/buchungen/{spende['id']}", json={"steuer": "nein"})
-    assert client.get("/api/analysen/jahr", params={"jahr": 2026}).json()["steuer"][0]["summe"] == 120
+    assert client.get("/api/analysen/jahr", params={"jahr": 2026}).json()["steuer"][0]["summe"] == 80
     assert len(client.get("/api/analysen/buchungen", params={"jahr": 2026, "kategorie": "Spenden", "steuerliste": True}).json()["buchungen"]) == 8
     for i in (raus, spende["id"]):
         client.patch(f"/api/buchungen/{i}", json={"steuer": ""})
-    assert spenden["kategorie"] == "Spenden" and spenden["summe"] == 135
-    assert spenden["empfaenger"] == [{"name": "Sea-Watch e.V.", "summe": 135, "anzahl": 9}]
+    assert spenden["kategorie"] == "Spenden" and spenden["summe"] == 90
+    assert spenden["empfaenger"] == [{"name": "Ärzte ohne Grenzen", "summe": 90, "anzahl": 9}]
     b = client.get("/api/analysen/buchungen", params={"jahr": 2026, "kategorie": "Spenden",
-                                                      "empfaenger": "Sea-Watch e.V."}).json()["buchungen"]
+                                                      "empfaenger": "Ärzte ohne Grenzen"}).json()["buchungen"]
     assert len(b) == 9
 
     sp = client.get("/api/sparen").json()  # heute 1.10.2026: sechs volle Monate April–September
     assert sp["monate"] == 6 and len(sp["verlauf"]) == 12 and sp["sparplaene"] == []
-    # April–September: 6 × (2000 − 1215) + 312,50 Erstattung − 2 × 175 Finanzamt
-    assert sp["uebrig_monatlich"] == pytest.approx((6 * 785 + 312.5 - 350) / 6)
+    # April–September: 6 × (2000 − 1210) + 250 Erstattung − 2 × 100 Finanzamt
+    assert sp["uebrig_monatlich"] == pytest.approx((6 * 790 + 250 - 200) / 6)
 
 
 def test_gehaltsmonat_im_detail(tmp_path):
@@ -799,11 +799,11 @@ def test_bereich_was_kostet_die_wohnung(client):
     assert [x["summe"] for x in d["monate"]][-2:] == [960, 0]  # September, laufender Oktober
     assert len(client.get(f"/api/bereiche/{bid}/buchungen", params={"monat": "2026-08"}).json()["buchungen"]) == 3
     # ein Posten „Kategorie“ führt zu seinen Buchungen: was in der Kategorie liegt, aber kein Vertrag ist
-    _buchungen(client, acc, (date(2026, 7, 9), -165, "Mieterverein Kaution", ""))
+    _buchungen(client, acc, (date(2026, 7, 9), -100, "Verein Kaution", ""))
     kaution = client.get("/api/buchungen", params={"suche": "Kaution"}).json()["buchungen"][0]
     client.patch(f"/api/buchungen/{kaution['id']}", json={"kategorie": "Miete"})
     posten = client.get(f"/api/bereiche/{bid}/buchungen", params={"kategorie": "Miete"}).json()["buchungen"]
-    assert [x["gegenpartei"] for x in posten] == ["Mieterverein Kaution"]
+    assert [x["gegenpartei"] for x in posten] == ["Verein Kaution"]
     client.patch(f"/api/buchungen/{kaution['id']}", json={"ausgeschlossen": True})  # für die Zahlen darunter wieder herausnehmen
     # Einnahmen in einer gewählten Kategorie mindern die Kosten (Untermiete)
     client.post("/api/kategorien", json={"name": "Untermiete", "typ": "einnahme"})
@@ -1111,7 +1111,7 @@ def test_derselbe_vertrag_nach_geaenderter_schreibweise(tmp_path):
     assert client.get(f"/api/contracts/{v['id']}").json()["folgezahlung"] is None
 
     _buchungen(client, acc, (date(2026, 9, 28), -20, "GymClub Berlin", ""),
-               (date(2026, 9, 28), -20, "Stadtwerke Leipzig", ""))  # eine andere Zahlung passt nicht dazu
+               (date(2026, 9, 28), -20, "Stadtwerke Musterstadt", ""))  # eine andere Zahlung passt nicht dazu
     f = client.get(f"/api/contracts/{v['id']}").json()["folgezahlung"]
     assert [(b["datum"], b["gegenpartei"]) for b in f["buchungen"]] == [("2026-09-28", "GymClub Berlin")]
 

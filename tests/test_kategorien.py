@@ -79,7 +79,7 @@ def test_unklare_buchungen_zuordnen(tmp_path):
     acc = c.post("/api/accounts", json={"name": "Karte", "quelle": "norwegian", "typ": "kreditkarte",
                                         "gruppe": "Tägliche Konten"}).json()["id"]
     with c.app.state.ctx.session_factory() as s:
-        for i, (name, betrag) in enumerate([("PAYPAL *BUMMBUMM", -12), ("PAYPAL *BUMMBUMM", -8), ("HAPPYHAIR 24", -25),
+        for i, (name, betrag) in enumerate([("PAYPAL *BEISPIEL", -12), ("PAYPAL *BEISPIEL", -8), ("LADEN XY 24", -25),
                                             ("REWE Markt", -30), ("Ich selbst", -500)]):
             s.add(TransactionRow(account_id=acc, buchungsdatum=date(2026, 9, 1 + i), betrag=betrag, gegenpartei=name,
                                  hash=f"u{i}"))
@@ -87,7 +87,7 @@ def test_unklare_buchungen_zuordnen(tmp_path):
     u = c.get("/api/unklar").json()
     assert u["anzahl"] == 4  # REWE erkennt die Händlerliste
     erste = u["gruppen"][0]
-    assert (erste["haendler"], erste["anzahl"], erste["summe"]) == ("PAYPAL *BUMMBUMM", 2, -20)
+    assert (erste["haendler"], erste["anzahl"], erste["summe"]) == ("PAYPAL *BEISPIEL", 2, -20)
     # die einzelnen Buchungen dahinter, neueste zuerst
     assert [(b["datum"], b["betrag"], b["konto_name"]) for b in erste["buchungen"]] == [
         ("2026-09-02", -8, "Karte"), ("2026-09-01", -12, "Karte")]
@@ -96,11 +96,11 @@ def test_unklare_buchungen_zuordnen(tmp_path):
     r = c.post("/api/unklar", json={"ids": erste["ids"], "kategorie": "Freizeit", "merken": True,
                                     "haendler": erste["haendler"]}).json()
     assert (r["zugeordnet"], r["offen"]) == (2, 2)
-    assert categorize("PAYPAL *BUMMBUMM", "") == "Freizeit"
+    assert categorize("PAYPAL *BEISPIEL", "") == "Freizeit"
     # Umbuchung und bewusstes „Sonstiges“ gelten ebenfalls als erledigt
     rest = {g["haendler"]: g for g in c.get("/api/unklar").json()["gruppen"]}
     c.post("/api/unklar", json={"ids": rest["Ich selbst"]["ids"], "umbuchung": True})
-    c.post("/api/unklar", json={"ids": rest["HAPPYHAIR 24"]["ids"], "kategorie": "Sonstiges"})
+    c.post("/api/unklar", json={"ids": rest["LADEN XY 24"]["ids"], "kategorie": "Sonstiges"})
     assert c.get("/api/unklar").json()["anzahl"] == 0
     assert c.post("/api/unklar", json={"ids": [1], "kategorie": "Gibt es nicht"}).status_code == 422
 
@@ -116,12 +116,12 @@ def test_unklare_empfaenger_ausblenden(tmp_path):
             s.add(TransactionRow(account_id=acc, buchungsdatum=date(2026, 9, 1 + i), betrag=betrag, gegenpartei=name,
                                  hash=f"a{i}"))
             s.commit()
-    for i, (name, betrag) in enumerate([("Erika Muster", -10), ("Erika Muster", 5), ("HAPPYHAIR 24", -25), ("Kiosk Xy", -3)]):
+    for i, (name, betrag) in enumerate([("Erika Muster", -10), ("Erika Muster", 5), ("LADEN XY 24", -25), ("Kiosk Xy", -3)]):
         buchen(i, name, betrag)
     assert c.post("/api/unklar/ausblenden", json={"haendler": "Erika Muster"}).status_code == 200
     buchen(5, "ERIKA MUSTER", -7)  # gilt auch für künftige Buchungen, unabhängig von der Schreibweise
     u = c.get("/api/unklar").json()
-    assert u["anzahl"] == 2 and {g["haendler"] for g in u["gruppen"]} == {"HAPPYHAIR 24", "Kiosk Xy"}
+    assert u["anzahl"] == 2 and {g["haendler"] for g in u["gruppen"]} == {"LADEN XY 24", "Kiosk Xy"}
     assert u["ausgeblendet"] == [{"haendler": "Erika Muster", "anzahl": 3}]
     # „offen“ nach dem Zuordnen zählt Ausgeblendete ebenfalls nicht mit
     kiosk = next(g for g in u["gruppen"] if g["haendler"] == "Kiosk Xy")
@@ -184,7 +184,7 @@ def test_eingebaute_regeln_treffen_die_richtige_kategorie():
         "Espresso": "Sonstiges", "Lotto Bayern": "Sonstiges", "OBI": "Haushalt & Möbel", "OTTO GmbH": "Shopping",
         "Friseur": "Friseur & Pflege", "Kfz-Steuer": "Gebühren & Steuern", "Kfz-Werkstatt": "Auto",
         "Stadtkasse Kita Sonnenschein": "Kinder", "Kreditrate": "Kredit & Raten", "Blumen": "Geschenke",
-        "laut Vereinbarung": "Sonstiges", "Sportverein Leipzig": "Mitgliedschaft", "Schwarztee": "Sonstiges",
+        "laut Vereinbarung": "Sonstiges", "Sportverein Musterstadt": "Mitgliedschaft", "Schwarztee": "Sonstiges",
         "Süddeutsche Zeitung": "Zeitungen & Bücher",
     }.items():
         assert categorize(text) == kategorie, text

@@ -47,34 +47,34 @@ def _buchungen(heute: date, rnd: random.Random) -> dict[str, list[Transaction]]:
             m = add_months(m, 1)
 
     monatlich(giro, 27, 2850, "Musterwerk GmbH", "Gehalt", "DE11200400600000000099", text="Gehalt/Rente")
-    monatlich(giro, 1, -890, "Hausverwaltung Lindenhof", "Miete Wohnung 3.OG", "DE88100700000000000001", text="Dauerauftrag")
-    monatlich(giro, 15, lambda t: -58 if t < add_months(heute, -3) else -62, "immergrün! (365 AG)", "Abschlag Strom",
-              "DE44300500000000000002", "DE12ZZZ00000123456", "IMG-77812", text="Lastschrift")
-    monatlich(giro, 5, lambda t: -17 if t < add_months(heute, -1) else -20, "Congstar", "Mobilfunk",
-              "DE55200400000000000003", "DE33ZZZ00000234567", "CS-1029", text="Lastschrift")
-    monatlich(giro, 3, -28.50, "ver.di", "Mitgliedsbeitrag", "DE66500500000000000004", "DE21ZZZ00000345678",
-              "VD-55", text="Lastschrift")
-    monatlich(giro, 9, -21.42, "ANTHROPIC", "Claude Pro", text="Kartenzahlung")
-    monatlich(giro, 2, -150, "Paula Beispiel", "Coworking-Platz", "DE77700500000000000005", text="Dauerauftrag")
+    monatlich(giro, 1, -800, "Hausverwaltung Beispiel", "Miete", "DE88100700000000000001", text="Dauerauftrag")
+    monatlich(giro, 15, lambda t: -50 if t < add_months(heute, -3) else -55, "Stadtwerke Musterstadt", "Abschlag Strom",
+              "DE44300500000000000002", "DE12ZZZ00000123456", "SW-10001", text="Lastschrift")
+    monatlich(giro, 5, lambda t: -15 if t < add_months(heute, -1) else -18, "Vodafone", "Mobilfunk",
+              "DE55200400000000000003", "DE33ZZZ00000234567", "VF-10002", text="Lastschrift")
+    monatlich(giro, 3, -15, "Sportverein Musterstadt e.V.", "Mitgliedsbeitrag", "DE66500500000000000004", "DE21ZZZ00000345678",
+              "SV-10003", text="Lastschrift")
+    monatlich(giro, 9, -9.99, "Disney Plus", "Abo", text="Kartenzahlung")
+    monatlich(giro, 2, -60, "Paula Beispiel", "Musikunterricht", "DE77700500000000000005", text="Dauerauftrag")
     monatlich(giro, 12, -13.99, "PayPal Europe S.a.r.l. et Cie S.C.A", "PP.7712.PP . Netflix, Ihr Einkauf bei Netflix",
               "LU89751000135104200E", "LU96ZZZ0000000000000000058", "4XAJ2", text="Lastschrift")
     monatlich(giro, 20, -10.99, "PayPal Europe S.a.r.l. et Cie S.C.A", "PP.7712.PP . Spotify, Ihr Einkauf bei Spotify",
               "LU89751000135104200E", "LU96ZZZ0000000000000000058", "4XAJ3", text="Lastschrift")
-    monatlich(giro, 4, -200, "Trade Republic Bank GmbH", "Sparplan Dow Jones ETF", "DE99100123450000000006",
+    monatlich(giro, 4, -200, "Trade Republic Bank GmbH", "Sparplan", "DE99100123450000000006",
               text="Überweisung")
     monatlich(giro, 6, -300, "Max Mustermann", "Sparen", EXTRA, text="Dauerauftrag")
     monatlich(extra, 6, 300, "Max Mustermann", "Sparen", GIRO, text="Gutschrift")
-    monatlich(giro, 18, 120, "Jonas Beispiel", "Untermiete Abstellraum", "DE12700100800000000007",
+    monatlich(giro, 18, 25, "Jonas Beispiel", "Anteil Internet", "DE12700100800000000007",
               bis=add_months(heute, -2), text="Gutschrift")
     # Haftpflicht vierteljährlich
     q = start
     while q <= heute:
-        giro.append(Transaction(q.replace(day=10), d(-23.10), "HUK-Coburg", "Haftpflichtversicherung",
-                                "DE33700500000000000008", "DE09ZZZ00000456789", "HUK-3381", buchungstext="Lastschrift"))
+        giro.append(Transaction(q.replace(day=10), d(-25), "Allianz", "Haftpflichtversicherung",
+                                "DE33700500000000000008", "DE09ZZZ00000456789", "AZ-10004", buchungstext="Lastschrift"))
         q = add_months(q, 3)
     # Alltag
     laeden = [("REWE Markt GmbH", 9, 78), ("EDEKA", 6, 55), ("ALDI SUED", 5, 42), ("dm-drogerie markt", 4, 31),
-              ("Lieferando", 14, 38), ("Cafe Kranich", 4, 16), ("AMAZON EU S.A R.L.", 9, 89), ("DB Vertrieb GmbH", 19, 69)]
+              ("Lieferando", 14, 38), ("Cafe Beispiel", 4, 16), ("AMAZON EU S.A R.L.", 9, 89), ("DB Vertrieb GmbH", 19, 69)]
     tag = start
     while tag <= heute:
         for name, lo, hi in laeden:
@@ -104,7 +104,7 @@ def _buchungen(heute: date, rnd: random.Random) -> dict[str, list[Transaction]]:
                                    "title": titel, "subtitle": "", "amount": {"currency": "EUR", "value": wert},
                                    "eventType": typ, "status": "EXECUTED"})
         m = add_months(m, 1)
-    for n, wert, titel in ((2, -18.40, "Edeka"), (6, -42.00, "Decathlon"), (17, -9.80, "Cafe Kranich")):
+    for n, wert, titel in ((2, -18.40, "Edeka"), (6, -42.00, "Decathlon"), (17, -9.80, "Cafe Beispiel")):
         datum = heute - timedelta(days=n)
         ereignisse.append({"id": f"demo-karte-{n}", "timestamp": f"{datum}T12:00:00.000+0000", "title": titel,
                            "subtitle": "Kartenzahlung", "amount": {"currency": "EUR", "value": wert},
@@ -175,7 +175,7 @@ def erzeugen(settings: Settings, heute: date | None = None) -> None:
         tg = konto("Tagesgeldkonto", "consorsbank", "spar", "Sparkonten", TAGESGELD, cons, cons.letzter_erfolg)
         tr_depot = konto("Depot", "trade_republic", "depot", "Sparkonten", None, tr_conn, tr_conn.letzter_erfolg)
         bn = konto("Binance", "binance", "krypto", "Crypto", None, binance, binance.letzter_erfolg)
-        krypto = konto("Exodus + Monero", "manuell", "krypto", "Crypto")
+        krypto = konto("Krypto-Wallet", "manuell", "krypto", "Crypto")
         splitwise = konto("Splitwise", "splitwise", "virtuell", "Virtuell", None, sw_conn, sw_conn.letzter_erfolg)
         kaution = konto("Kautionen & Schulden", "manuell", "virtuell", "Virtuell")
 
@@ -186,7 +186,7 @@ def erzeugen(settings: Settings, heute: date | None = None) -> None:
         speichere_transaktionen(s, bargeld, [Transaction(heute - timedelta(days=9), d(150), "Geldautomat", ""),
                                              Transaction(heute - timedelta(days=4), d(-23.40), "Wochenmarkt", ""),
                                              Transaction(heute - timedelta(days=1), d(-8.90), "Bäckerei", "")], True)
-        speichere_transaktionen(s, krypto, [Transaction(heute - timedelta(days=300), d(3180), "Bestand BTC/XMR", "")], True)
+        speichere_transaktionen(s, krypto, [Transaction(heute - timedelta(days=300), d(3180), "Bestand Bitcoin", "")], True)
         speichere_transaktionen(s, kaution, [Transaction(heute - timedelta(days=400), d(1800), "Mietkaution", "")], True)
 
         saldo_setzen(s, giro, heute, d(2431.77))
@@ -224,11 +224,11 @@ def erzeugen(settings: Settings, heute: date | None = None) -> None:
         markiere_interne_umbuchungen(s)
         s.flush()
         for c in sync_contracts(s, heute).neu:
-            c.bestaetigt = c.name not in ("Netflix", "HUK-Coburg")  # zwei Vorschläge bleiben zum Ausprobieren offen
+            c.bestaetigt = c.name not in ("Netflix", "Allianz")  # zwei Vorschläge bleiben zum Ausprobieren offen
         s.add_all([
-            Notice(art="neuer_vertrag", titel="Neuer Vertrag erkannt: ANTHROPIC", text="21,42 € monatlich",
+            Notice(art="neuer_vertrag", titel="Neuer Vertrag erkannt: Disney Plus", text="9,99 € monatlich",
                    erstellt_am=jetzt - timedelta(days=5)),
-            Notice(art="betrag_gestiegen", titel="Congstar ist teurer geworden", text="17,00 € → 20,00 €",
+            Notice(art="betrag_gestiegen", titel="Vodafone ist teurer geworden", text="15,00 € → 18,00 €",
                    erstellt_am=jetzt - timedelta(days=2)),
             Notice(art="freigabe_noetig", titel="Consorsbank: Abruf pausiert",
                    text="Die Bank verlangt eine Freigabe. Tippe hier und starte den Abruf, wenn du deine Banking-App zur Hand hast.",

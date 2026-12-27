@@ -41,7 +41,7 @@ def app_mit_buchungen(tmp_path, fake):
         for i, (name, zweck, betrag, text, cid) in enumerate([
             ("Kaffeerösterei Bohnenglück GmbH", "Einkauf Filiale 4711 DE12500105170648489890", -12.5, "Kartenzahlung", ""),
             ("Kaffeerösterei Bohnenglück GmbH", "Einkauf", -8.9, "Kartenzahlung", ""),
-            ("Klettermax Leipzig", "Beitrag Oktober", -39, "Lastschrift", "DE11ZZZ00000012345"),
+            ("Klettermax Musterstadt", "Beitrag Oktober", -39, "Lastschrift", "DE11ZZZ00000012345"),
             ("REWE Markt GmbH", "Einkauf", -45.1, "Kartenzahlung", ""),  # erkennt schon die Händlerliste
             ("Anna Beispiel", "Pizza gestern", -15, "Überweisung", ""),  # Privatperson: wird nicht gesendet
         ]):
@@ -53,7 +53,7 @@ def app_mit_buchungen(tmp_path, fake):
 
 
 def test_ki_ordnet_nur_haendler_ein_und_merkt_sich_das(tmp_path):
-    fake = FakeMistral({"Kaffeerösterei Bohnenglück GmbH": "Restaurants", "Klettermax Leipzig": "Fitness"})
+    fake = FakeMistral({"Kaffeerösterei Bohnenglück GmbH": "Restaurants", "Klettermax Musterstadt": "Fitness"})
     client = app_mit_buchungen(tmp_path, fake)
     assert client.post("/api/ki/einordnen").status_code == 409  # ohne Schlüssel
     assert client.put("/api/ki", json={"schluessel": "zu kurz!"}).status_code == 422
@@ -70,8 +70,8 @@ def test_ki_ordnet_nur_haendler_ein_und_merkt_sich_das(tmp_path):
     assert anfrage["modell"] == "mistral-5-nano" and "- Restaurants" in gesendet and "JSON" in anfrage["system"]
 
     buchungen = {b["gegenpartei"]: b for b in client.get("/api/buchungen").json()["buchungen"]}
-    assert buchungen["Klettermax Leipzig"]["kategorie"] == "Fitness"
-    assert buchungen["Klettermax Leipzig"]["kategorie_quelle"] == "ki"
+    assert buchungen["Klettermax Musterstadt"]["kategorie"] == "Fitness"
+    assert buchungen["Klettermax Musterstadt"]["kategorie_quelle"] == "ki"
     assert buchungen["REWE Markt GmbH"]["kategorie_quelle"] == "regel"
     assert buchungen["Anna Beispiel"]["kategorie"] == "Sonstiges"
 
@@ -136,7 +136,7 @@ def test_einzelne_buchung_erkennen(tmp_path):
     assert (r["erkannt"], r["kategorie"], r["kategorie_quelle"]) == ("Restaurants", "Restaurants", "ki")
     assert "Anna Beispiel" in fake.anfragen[-1]["frage"] and "Bohnenglück" not in fake.anfragen[-1]["frage"]
     # nichts Passendes: die Buchung bleibt, wie sie ist
-    rewe = next(b for b in client.get("/api/buchungen").json()["buchungen"] if b["gegenpartei"] == "Klettermax Leipzig")
+    rewe = next(b for b in client.get("/api/buchungen").json()["buchungen"] if b["gegenpartei"] == "Klettermax Musterstadt")
     assert client.post(f"/api/buchungen/{rewe['id']}/erkennen").json()["erkannt"] is None
 
 
@@ -170,7 +170,7 @@ def test_frage_sendet_keine_finanzdaten_und_rechnet_lokal(tmp_path):
     fake.antwort = {"art": "empfaenger", "richtung": "ausgabe", "kategorie": "Gibt es nicht", "von": "2026-09-01",
                     "bis": "2026-09-30", "anzahl": 2}
     r = client.post("/api/ki/frage", json={"frage": "Wo gebe ich am meisten aus?"}).json()
-    assert [(z["label"], z["betrag"]) for z in r["zeilen"]] == [("REWE Markt GmbH", 45.1), ("Klettermax Leipzig", 39)]
+    assert [(z["label"], z["betrag"]) for z in r["zeilen"]] == [("REWE Markt GmbH", 45.1), ("Klettermax Musterstadt", 39)]
     fake.antwort = {"art": "kategorien", "richtung": "ausgabe", "von": "2026-09-01", "bis": "2026-09-30", "anzahl": 2}
     r = client.post("/api/ki/frage", json={"frage": "Wofür gebe ich am meisten aus?"}).json()
     assert [(z["label"], z["betrag"]) for z in r["zeilen"]] == [("Sonstiges", 75.4), ("Lebensmittel", 45.1)]

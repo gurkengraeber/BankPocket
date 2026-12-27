@@ -424,7 +424,7 @@ def test_trade_republic_liefert_kursverlauf_fuer_fremde_depots(umgebung):
                 else:
                     self.fertig.put_nowait((nummer, abo, {"exchangeIds": ["LSX", "TDG"]}))
             else:
-                assert abo == {"type": "aggregateHistoryLight", "range": "1y", "id": "FR0010261198.LSX"}
+                assert abo == {"type": "aggregateHistoryLight", "range": "1y", "id": "FR0000000001.LSX"}
                 tage = [datetime(2026, 9, t, tzinfo=timezone.utc).timestamp() * 1000 for t in (1, 2, 30)]
                 self.fertig.put_nowait((nummer, abo, {"aggregates": [{"time": z, "close": 240 + i}
                                                                     for i, z in enumerate(tage)]}))
@@ -453,15 +453,15 @@ def test_trade_republic_liefert_kursverlauf_fuer_fremde_depots(umgebung):
         ing = Account(quelle="ing", name="ING Direkt-Depot", typ="depot", gruppe="Sparkonten")
         s.add(ing)
         s.flush()
-        for isin in ("FR0010261198", "LU0000000002", "KEINEISIN"):
+        for isin in ("FR0000000001", "LU0000000002", "KEINEISIN"):
             s.add(Holding(account_id=ing.id, datum=date(2026, 9, 30), symbol=isin, name=isin, menge=Decimal("1"),
                           kurs=Decimal("243.7"), wert=Decimal("243.70")))
-        s.add(Price(symbol="FR0010261198", datum=date(2026, 9, 30), kurs=Decimal("243.7")))
+        s.add(Price(symbol="FR0000000001", datum=date(2026, 9, 30), kurs=Decimal("243.7")))
         s.commit()
-        assert wertpapiere_ohne_verlauf(s, cid) == ["FR0010261198", "LU0000000002"]
+        assert wertpapiere_ohne_verlauf(s, cid) == ["FR0000000001", "LU0000000002"]
     assert ctx.manager.ausfuehren(cid, interaktiv=True, erstverbindung=True) == "ok"
     with ctx.session_factory() as s:
-        kurse = dict(s.execute(select(Price.datum, Price.kurs).where(Price.symbol == "FR0010261198")).all())
+        kurse = dict(s.execute(select(Price.datum, Price.kurs).where(Price.symbol == "FR0000000001")).all())
         assert kurse == {date(2026, 9, 1): 240, date(2026, 9, 2): 241, date(2026, 9, 30): Decimal("243.7")}
         assert not s.scalar(select(func.count()).select_from(Price).where(Price.symbol == "LU0000000002"))
 

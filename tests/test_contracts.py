@@ -35,8 +35,8 @@ def test_sepa_monthly_with_price_increase():
 
 
 def test_same_creditor_different_mandates_are_separate():
-    a = series(date(2026, 6, 1), 4, amount=-30, name="Immergrün", cid="DE11ZZZ00000000001", mref="A")
-    b = series(date(2026, 6, 3), 4, amount=-55, name="Immergrün", cid="DE11ZZZ00000000001", mref="B")
+    a = series(date(2026, 6, 1), 4, amount=-30, name="Stromio", cid="DE11ZZZ00000000001", mref="A")
+    b = series(date(2026, 6, 3), 4, amount=-55, name="Stromio", cid="DE11ZZZ00000000001", mref="B")
     assert len(detect_contracts(a + b, TODAY)) == 2
 
 
@@ -123,7 +123,7 @@ def test_unknown_income_is_sonstige_einnahmen():
 def test_savings_plan_not_counted_as_expense():
     cs = detect_contracts(
         series(date(2026, 6, 2), 4, amount=-100, name="Trade Republic", zweck="Sparplan")
-        + series(date(2026, 6, 5), 4, amount=-20, name="Congstar"),
+        + series(date(2026, 6, 5), 4, amount=-20, name="Vodafone"),
         TODAY,
     )
     assert {c.kategorie for c in cs} == {"Sparen", "Internet & Telefon"}
@@ -192,10 +192,10 @@ def test_ausbleibende_zahlung_bleibt_zwei_monate_ueberfaellig():
 
 def test_zufaelliges_jahresmuster_bei_haeufigem_haendler_ist_kein_vertrag():
     # zwei fast gleiche Beträge im Jahresabstand, dazwischen viele andere Besuche
-    txs = [tx(date(2025, 9, 13), -9.8, name="Cafe Kranich"), tx(date(2026, 9, 13), -9.8, name="Cafe Kranich")]
+    txs = [tx(date(2025, 9, 13), -9.8, name="Cafe Beispiel"), tx(date(2026, 9, 13), -9.8, name="Cafe Beispiel")]
     besuche = [(1, 3, 4.5), (2, 19, 11.2), (3, 8, 6.9), (4, 27, 13.4), (5, 14, 5.1), (6, 2, 8.8), (7, 22, 12.0),
                (8, 11, 7.3)]
-    txs += [tx(date(2026, m, t), -b, name="Cafe Kranich") for m, t, b in besuche]
+    txs += [tx(date(2026, m, t), -b, name="Cafe Beispiel") for m, t, b in besuche]
     assert detect_contracts(txs, TODAY) == []
 
 
@@ -227,7 +227,7 @@ def test_kategorien_aus_haendlerliste_und_buchungstext():
 
 def test_zwei_aehnliche_kartenkaeufe_im_halbjahr_sind_kein_vertrag():
     # Fernbus im März und im Oktober, Preise ähnlich – Zufall, kein Abo
-    txs = [tx(date(2026, 3, 28), -30.99, name="BlaBlaCar"), tx(date(2026, 10, 2), -33.49, name="BlaBlaCar")]
+    txs = [tx(date(2026, 3, 28), -26, name="FlixBus"), tx(date(2026, 10, 2), -28, name="FlixBus")]
     assert detect_contracts(txs, date(2026, 10, 3)) == []
     # gleicher Betrag, aber ein Laden: auch kein Vertrag
     laden = series(date(2025, 4, 2), 2, months=12, amount=-59.90, name="Zalando")
@@ -260,13 +260,13 @@ def test_sparplan_am_2_und_16_ist_zweimal_im_monat():
     txs = []
     for m in range(4, 10):  # April bis September, am 2. und 16.
         txs += [sparplan(date(2026, m, 2), -10, "MSCI World"), sparplan(date(2026, m, 16), -10, "MSCI World"),
-                sparplan(date(2026, m, 2), -25, "Dow Jones EU")]
+                sparplan(date(2026, m, 2), -25, "Europa ETF")]
     txs.append(sparplan(date(2026, 10, 1), -10, "MSCI World"))  # laufender Monat, erst eine Ausführung
     # ein Einzelkauf desselben Wertpapiers gehört nicht zum Sparplan
     txs.append(Transaction(date(2026, 7, 20), D("-300"), "MSCI World", "Kauforder", buchungstext="TRADING_TRADE_EXECUTED",
                            kategorie="Sparen"))
     dow, welt = sorted(detect_contracts(txs, date(2026, 10, 3)), key=lambda c: c.erwarteter_betrag)
-    assert (dow.name, dow.turnus, dow.erwarteter_betrag, dow.kategorie) == ("Dow Jones EU", "monatlich", D("-25"), "Sparen")
+    assert (dow.name, dow.turnus, dow.erwarteter_betrag, dow.kategorie) == ("Europa ETF", "monatlich", D("-25"), "Sparen")
     assert (welt.name, welt.turnus, welt.erwarteter_betrag, welt.methode) == (
         "MSCI World", "halbmonatlich", D("-10"), "sparplan")
     assert welt.status == "aktiv" and welt.naechste_faelligkeit == date(2026, 10, 16) and welt.sicherheit >= 90
@@ -303,24 +303,24 @@ def test_sparplan_an_festen_tagen_ist_zweimal_im_monat():
 def test_kategorie_aus_der_haendlerart_der_karte():
     from bankpocket.contracts import categorize
     assert categorize("Irgendein Shuttle", "", buchungstext="Transportation Services, Not elsewhe") == "Mobilität"
-    assert categorize("SUNEXPRESS.", "", buchungstext="Airlines, Air Carriers ( not listed ") == "Reisen"
-    assert categorize("BlaBlaCar", "BlaBlaCar Paris FR") == "Mobilität"
+    assert categorize("Beispiel Air", "", buchungstext="Airlines, Air Carriers ( not listed ") == "Reisen"
+    assert categorize("BlaBlaCar", "") == "Mobilität"
     # der Händlername geht vor: Netflix bleibt Streaming, auch wenn die Karte „digital goods“ meldet
     assert categorize("Netflix", "", buchungstext="DIGITAL GOODS") == "Streaming"
     assert categorize("Unbekannt GmbH", "", buchungstext="Lastschrift") == "Sonstiges"
-    assert categorize("AUTOSERVICE KAISER", "", buchungstext="AUTO SERVICE SHOPS/NON DEALER") == "Auto"
-    assert categorize("Transact GA 7366", "", buchungstext="FINANCIAL INST/AUTO CASH") == "Bargeld"
-    assert categorize("WEINHANDLUNG LINDNER", "", buchungstext="PKG STORES/BEER/WINE/LIQUOR") == "Lebensmittel"
+    assert categorize("AUTOSERVICE BEISPIEL", "", buchungstext="AUTO SERVICE SHOPS/NON DEALER") == "Auto"
+    assert categorize("Automat 1234", "", buchungstext="FINANCIAL INST/AUTO CASH") == "Bargeld"
+    assert categorize("WEINHANDLUNG BEISPIEL", "", buchungstext="PKG STORES/BEER/WINE/LIQUOR") == "Lebensmittel"
 
 
 def test_consors_export_mit_sender_empfaenger_und_buchungstext():
     from bankpocket.csv_import import parse_transactions
     csv = ("Buchung;Valuta;Sender / Empfänger;IBAN;BIC;Buchungstext;Verwendungszweck;Kategorie;Stichwörter;"
            "Umsatz geteilt;Betrag;Währung\n"
-           "02.10.2026;02.10.2026;Telekom Deutschland GmbH;DE55200400000000000003;HYVEDEMM;"
-           "Lastschrift (Einzugsermächtigung);Festnetz Vertragskonto;Kommunikation;n/a;n/a;-44,95;EUR\n").encode()
+           "02.10.2026;02.10.2026;Vodafone GmbH;DE55200400000000000003;HYVEDEMM;"
+           "Lastschrift (Einzugsermächtigung);Festnetz Vertragskonto;Kommunikation;n/a;n/a;-40,00;EUR\n").encode()
     [t] = parse_transactions(csv)
-    assert (t.gegenpartei, t.buchungstext, t.betrag) == ("Telekom Deutschland GmbH", "Lastschrift (Einzugsermächtigung)", D("-44.95"))
+    assert (t.gegenpartei, t.buchungstext, t.betrag) == ("Vodafone GmbH", "Lastschrift (Einzugsermächtigung)", D("-40.00"))
     assert t.iban_gegenpartei == "DE55200400000000000003"
 
 
@@ -340,7 +340,7 @@ def test_logo_nur_fuer_bekannte_anbieter(tmp_path):
 
     from bankpocket.logos import domain_fuer, logo_datei
     assert domain_fuer("congstar - eine Marke der Telekom Deutschland GmbH") == "congstar.de"
-    assert domain_fuer("TIDAL Malmo 752") == "tidal.com" and domain_fuer("Anna Beispiel") is None
+    assert domain_fuer("TIDAL 123") == "tidal.com" and domain_fuer("Anna Beispiel") is None
     # nur am Wortanfang, kurze Stichworte nur als ganzes Wort – Personen bekommen kein Markenlogo
     assert domain_fuer("Jan Bergmann") is None and domain_fuer("Dakota Meier") is None
     assert domain_fuer("REWE Markt GmbH") == "rewe.de" and domain_fuer("O2 Germany") == "o2online.de"
@@ -366,24 +366,24 @@ def test_schwankendes_gehalt_mit_spesen_vom_selben_absender():
     def eingang(tag, betrag, text="Gehalt/Rente"):
         return Transaction(tag, D(str(betrag)), "Firma GmbH", "Lohn", iban, buchungstext=text)
     txs = []
-    for m, gehalt in zip(range(1, 10), [2333.68, 2115.13, 2501.51, 1980.40, 2250.00, 2009.59, 2420.10, 2176.73, 2301.00]):
+    for m, gehalt in zip(range(1, 10), [2300, 2100, 2500, 1950, 2250, 2050, 2400, 2200, 2350]):
         txs.append(eingang(date(2026, m, 26), gehalt))
         txs.append(eingang(date(2026, m, 9), 30 + m * 7, "EURO-Überweisung"))   # Spesen, nicht als Gehalt ausgewiesen
         txs.append(eingang(date(2026, m, 17), 12 + m * 3, "EURO-Überweisung"))
-    txs.append(eingang(date(2026, 6, 15), 544.50))            # Sonderzahlung im selben Monat
+    txs.append(eingang(date(2026, 6, 15), 500))            # Sonderzahlung im selben Monat
     [c] = [c for c in detect_contracts(txs, TODAY) if c.typ == "einnahme"]
     assert (c.turnus, c.kategorie, c.status, c.vorkommen) == ("monatlich", "Lohn / Gehalt", "aktiv", 9)
-    assert c.erwarteter_betrag == D("2301.00") and c.naechste_faelligkeit == date(2026, 10, 26)
+    assert c.erwarteter_betrag == D("2350") and c.naechste_faelligkeit == date(2026, 10, 26)
     assert not c.betrag_gestiegen and c.vorheriger_betrag is None
 
 
 def test_dividende_trotz_verkauf_unter_demselben_namen():
     def eingang(tag, betrag, kategorie):
-        return Transaction(tag, D(str(betrag)), "Dow Jones EU", "", kategorie=kategorie)
-    txs = [eingang(add_months(date(2025, 3, 15), 3 * i), b, "Dividenden") for i, b in enumerate([1.2, 1.44, 0.9, 1.09, 3.03, 1.3, 1.5])]
-    txs.append(eingang(date(2026, 5, 4), 119.46, "Sparen"))  # Verkauf
+        return Transaction(tag, D(str(betrag)), "Europa ETF", "", kategorie=kategorie)
+    txs = [eingang(add_months(date(2025, 3, 15), 3 * i), b, "Dividenden") for i, b in enumerate([1.1, 1.4, 0.9, 1.0, 3.0, 1.2, 1.6])]
+    txs.append(eingang(date(2026, 5, 4), 100, "Sparen"))  # Verkauf
     [c] = detect_contracts(txs, TODAY)
-    assert (c.turnus, c.typ, c.vorkommen, c.erwarteter_betrag) == ("quartalsweise", "einnahme", 7, D("1.37"))  # Mitte der letzten sechs
+    assert (c.turnus, c.typ, c.vorkommen, c.erwarteter_betrag) == ("quartalsweise", "einnahme", 7, D("1.30"))  # Mitte der letzten sechs
 
 
 def _txt(d, amount, name, iban, text):
@@ -392,45 +392,45 @@ def _txt(d, amount, name, iban, text):
 
 def test_quartalsbeitrag_von_hand_ueberwiesen_dann_dauerauftrag():
     """Rundfunkbeitrag: erst eine Nachzahlung, dann zweimal 55,08 – Abstände 74 und 104 Tage."""
-    txs = [_txt(date(2026, 2, 13), -91.80, "Rundfunk ARD, ZDF, DRadio", "DE24", "ECHTZEIT EURO-UEBERW."),
-           _txt(date(2026, 4, 28), -55.08, "Rundfunk ARD, ZDF, DRadio", "DE24", "EURO-Überweisung"),
-           _txt(date(2026, 8, 10), -55.08, "Rundfunk ARD, ZDF, DRadio", "DE24", "Dauerauftrag")]
+    txs = [_txt(date(2026, 2, 16), -110.16, "Rundfunk ARD, ZDF, DRadio", "DE24", "ECHTZEIT EURO-UEBERW."),
+           _txt(date(2026, 5, 1), -55.08, "Rundfunk ARD, ZDF, DRadio", "DE24", "EURO-Überweisung"),
+           _txt(date(2026, 8, 13), -55.08, "Rundfunk ARD, ZDF, DRadio", "DE24", "Dauerauftrag")]
     [c] = detect_contracts(txs, date(2026, 10, 4))
     assert (c.turnus, c.erwarteter_betrag, c.status, c.kategorie) == ("quartalsweise", D("-55.08"), "aktiv", "Gebühren & Steuern")
     # zwei ähnliche Einkäufe im Abstand von drei Monaten sind dagegen kein Vertrag
-    laden = [_txt(date(2026, 4, 28), -18.77, "KONSUM LEIPZIG", "", "Lastschrift"), _txt(date(2026, 8, 1), -18.77, "KONSUM LEIPZIG", "", "Lastschrift")]
+    laden = [_txt(date(2026, 4, 28), -20, "REWE Markt", "", "Lastschrift"), _txt(date(2026, 8, 1), -20, "REWE Markt", "", "Lastschrift")]
     assert detect_contracts(laden, date(2026, 10, 4)) == []
 
 
 def test_quartalsweise_mit_streuenden_abstaenden():
     tage = [date(2025, 1, 6), date(2025, 4, 2), date(2025, 7, 3), date(2025, 10, 1), date(2026, 1, 12), date(2026, 4, 1), date(2026, 7, 2), date(2026, 10, 1)]
-    [c] = detect_contracts([_txt(d, -5, "taz Verlagsgenossenschaft", "DE56", "Lastschrift") for d in tage], date(2026, 10, 4))
+    [c] = detect_contracts([_txt(d, -5, "Beispiel Verlagsgenossenschaft", "DE56", "Lastschrift") for d in tage], date(2026, 10, 4))
     assert (c.turnus, c.vorkommen) == ("quartalsweise", 8)
 
 
 def test_lastschrift_mit_ausreisser_beim_betrag_ist_ein_vertrag():
-    """Festnetz 44,95 – im zweiten Monat einmalig 174,29 (Einrichtung): erwartet wird der übliche Betrag."""
-    txs = [_txt(date(2026, 8, 3), -44.95, "Telekom Deutschland GmbH", "DE68", "Lastschrift (Einzugsermächtigung)"),
-           _txt(date(2026, 9, 2), -174.29, "Telekom Deutschland GmbH", "DE68", "Lastschrift (Einzugsermächtigung)"),
-           _txt(date(2026, 10, 2), -44.95, "Telekom Deutschland GmbH", "DE68", "Lastschrift (Einzugsermächtigung)")]
+    """Festnetz 40 – im zweiten Monat einmalig 150 (Einrichtung): erwartet wird der übliche Betrag."""
+    txs = [_txt(date(2026, 8, 3), -40.00, "Vodafone GmbH", "DE68", "Lastschrift (Einzugsermächtigung)"),
+           _txt(date(2026, 9, 2), -150, "Vodafone GmbH", "DE68", "Lastschrift (Einzugsermächtigung)"),
+           _txt(date(2026, 10, 2), -40.00, "Vodafone GmbH", "DE68", "Lastschrift (Einzugsermächtigung)")]
     [c] = detect_contracts(txs, date(2026, 10, 4))
-    assert (c.turnus, c.erwarteter_betrag, c.vorkommen, c.betrag_gestiegen) == ("monatlich", D("-44.95"), 3, False)
+    assert (c.turnus, c.erwarteter_betrag, c.vorkommen, c.betrag_gestiegen) == ("monatlich", D("-40.00"), 3, False)
 
 
 def test_zwei_abos_beim_selben_anbieter_bleiben_zwei_vertraege():
     """3 € und 3,50 € im selben Monat über dieselbe IBAN: zwei Mitgliedschaften, nicht eine mit wechselndem Betrag."""
-    txs = [_txt(date(2026, m, 8), -3, "Steady Media", "FR76", "Lastschrift") for m in range(3, 10)]
-    txs += [_txt(date(2026, m, 10), -6, "Steady Media", "FR76", "Lastschrift") for m in range(3, 10)]
+    txs = [_txt(date(2026, m, 8), -3, "Beispiel Media", "FR76", "Lastschrift") for m in range(3, 10)]
+    txs += [_txt(date(2026, m, 10), -6, "Beispiel Media", "FR76", "Lastschrift") for m in range(3, 10)]
     vertraege = detect_contracts(txs, date(2026, 10, 1))
     assert sorted(c.erwarteter_betrag for c in vertraege) == [D("-6"), D("-3")]
     assert len({c.schluessel for c in vertraege}) == 2
 
 
 def test_jahresbeitrag_neben_kleinen_nachtraegen():
-    txs = [_txt(date(2025, 3, 16), -609.03, "ERGO Versicherung AG", "DE67", "Lastschrift"),
-           _txt(date(2026, 3, 16), -543.18, "ERGO Versicherung AG", "DE67", "Lastschrift"),
-           _txt(date(2026, 5, 8), -18.67, "ERGO Versicherung AG", "DE67", "Lastschrift"),
-           _txt(date(2026, 5, 28), -13.55, "ERGO Versicherung AG", "DE67", "Lastschrift")]
+    txs = [_txt(date(2025, 3, 16), -600, "Beispiel Versicherung AG", "DE67", "Lastschrift"),
+           _txt(date(2026, 3, 16), -540, "Beispiel Versicherung AG", "DE67", "Lastschrift"),
+           _txt(date(2026, 5, 8), -20, "Beispiel Versicherung AG", "DE67", "Lastschrift"),
+           _txt(date(2026, 5, 28), -15, "Beispiel Versicherung AG", "DE67", "Lastschrift")]
     [c] = detect_contracts(txs, date(2026, 10, 4))
     assert (c.turnus, c.vorkommen, c.kategorie) == ("jaehrlich", 2, "Versicherung")
 
@@ -441,7 +441,7 @@ def test_alle_vier_wochen_mit_ausgefallener_aufladung():
     tage = [date(2026, 1, 5)]
     for abstand in (28, 28, 56, 28, 27, 28, 28):  # einmal ausgesetzt
         tage.append(tage[-1] + timedelta(days=abstand))
-    [c] = detect_contracts([_txt(d, -15, "Alphacomm Solutions B.V.", "NL82", "Lastschrift") for d in tage], tage[-1])
+    [c] = detect_contracts([_txt(d, -15, "Prepaid Beispiel B.V.", "NL82", "Lastschrift") for d in tage], tage[-1])
     assert c.turnus == "vierwoechentlich" and c.monatlich == D("15") * 365 / (12 * 28)
     # ein echter Monatsvertrag am Monatsende (28-Tage-Abstände im Februar) bleibt monatlich
     monat = [_txt(date(2026, m, 28), -9.99, "Musikdienst", "DE99", "Lastschrift") for m in range(1, 8)]
@@ -449,7 +449,7 @@ def test_alle_vier_wochen_mit_ausgefallener_aufladung():
 
 
 def test_bestaetigter_vertrag_bleibt_wenn_die_erkennung_die_gruppe_neu_schneidet():
-    """Spende 15 → 20 → 22,50: Früher zwei Vorschläge je Betrag, jetzt ein Vertrag mit wechselndem Betrag.
+    """Spende 15 → 20 → 25: Früher zwei Vorschläge je Betrag, jetzt ein Vertrag mit wechselndem Betrag.
     Der bestätigte von beiden übernimmt die neue Kennung – er wird nicht inaktiv und kein neuer Vorschlag entsteht."""
     from bankpocket.db import Account, ContractRow, TransactionRow, make_sessionmaker
     from bankpocket.service import contract_status, sync_contracts
@@ -457,21 +457,21 @@ def test_bestaetigter_vertrag_bleibt_wenn_die_erkennung_die_gruppe_neu_schneidet
 
     s = make_sessionmaker("sqlite://")()
     acc = Account(name="Giro", quelle="ing", typ="giro", gruppe="Tägliche Konten")
-    alt = ContractRow(schluessel="gegenpartei|-|IE30|15", name="Spendenverein", kategorie="Spenden", turnus="monatlich",
+    alt = ContractRow(schluessel="gegenpartei|-|DE30|15", name="Spendenverein", kategorie="Spenden", turnus="monatlich",
                       typ="ausgabe", erwarteter_betrag=-15, naechste_faelligkeit=date(2026, 1, 27))
-    neu = ContractRow(schluessel="gegenpartei|-|IE30|21", name="Spendenverein", kategorie="Spenden", turnus="monatlich",
+    neu = ContractRow(schluessel="gegenpartei|-|DE30|21", name="Spendenverein", kategorie="Spenden", turnus="monatlich",
                       typ="ausgabe", erwarteter_betrag=-20, naechste_faelligkeit=date(2026, 10, 27), bestaetigt=True)
     s.add_all([acc, alt, neu])
     s.flush()
     for i, (m, betrag, vertrag) in enumerate([(mo, -15, alt) for mo in range(1, 5)] + [(mo, -20, neu) for mo in range(5, 9)]
-                                              + [(9, -22.5, None)]):
+                                              + [(9, -25, None)]):
         s.add(TransactionRow(account_id=acc.id, buchungsdatum=date(2026, m, 27), betrag=betrag, gegenpartei="Spendenverein",
-                             iban_gegenpartei="IE30", buchungstext="Lastschrift", contract_id=vertrag and vertrag.id, hash=f"s{i}"))
+                             iban_gegenpartei="DE30", buchungstext="Lastschrift", contract_id=vertrag and vertrag.id, hash=f"s{i}"))
     s.flush()
     erg = sync_contracts(s, date(2026, 10, 4))
     assert erg.neu == []
     assert (neu.schluessel, neu.vorkommen, neu.erwarteter_betrag, contract_status(neu, date(2026, 10, 4))[0]) == (
-        "gegenpartei|-|IE30", 9, D("-20.00"), "aktiv")
+        "gegenpartei|-|DE30", 9, D("-20.00"), "aktiv")
     assert alt.nicht_mehr_erkannt and len(list(s.scalars(select(ContractRow)))) == 2
 
 
@@ -505,4 +505,4 @@ def test_juengster_rhythmus_und_aehnlichkeit():
     assert juengster_rhythmus(alt[:2]) is None  # zu wenig Zahlungen
     assert aehnlichkeit("Gym-Club Berlin GmbH", "GymClub Berlin") >= 0.95
     assert aehnlichkeit("Fitness First", "Fitness-First 4711") == 1.0
-    assert aehnlichkeit("Fitness First", "Stadtwerke Leipzig") < 0.5
+    assert aehnlichkeit("Fitness First", "Stadtwerke Musterstadt") < 0.5
