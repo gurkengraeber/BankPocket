@@ -71,7 +71,8 @@ def _extern_speichern(session: Session, account: Account, t: Transaction, existi
 
 def speichere_transaktionen(session: Session, account: Account, txs: list[Transaction],
                             eindeutig: bool = False, abgleich: bool = False) -> int:
-    """Neue Buchungen speichern, Duplikate überspringen. eindeutig=True (manuelle Buchungen): nie Duplikat.
+    """Neue Buchungen speichern, Duplikate überspringen. eindeutig=True (manuelle Buchungen): nie Duplikat
+    und gleich gelesen.
 
     abgleich=True (CSV-Import): Dieselbe Buchung steht im Export einer Bank mit anderem Text als im Abruf. Gibt es
     im Konto schon eine Buchung mit gleichem Datum und Betrag, die noch keiner Zeile des Imports entspricht, gilt
@@ -110,6 +111,7 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
             iban_gegenpartei=t.iban_gegenpartei, verwendungszweck=t.verwendungszweck,
             glaeubiger_id=t.glaeubiger_id, mandatsreferenz=t.mandatsreferenz, hash=h, rohdaten=t.rohdaten,
             buchungstext=t.buchungstext, kategorie=t.kategorie or None, intern=t.intern,
+            gesehen=eindeutig,  # selbst eingetragen: nicht als neu melden
         ))
         neu += 1
     return neu
