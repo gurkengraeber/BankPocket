@@ -139,7 +139,9 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   Einnahme oder Ausgabe.
 - **Unklare Buchungen**: *Analysen → … Buchungen zu klären* (oder Einstellungen) – je Händler eine Kategorie
   wählen, BankPocket merkt sie sich. Ein Tipp auf den Händler zeigt die einzelnen Buchungen dahinter, ein Tipp auf
-  eine Buchung alle Angaben dazu; dort lässt sie sich auch einzeln einordnen. Überweisungen an Privatpersonen gehen bewusst nicht an die KI; im
+  eine Buchung alle Angaben dazu; dort lässt sie sich auch einzeln einordnen. „Ausblenden“ fragt nach
+  einem Empfänger nicht mehr, auch nicht bei künftigen Buchungen; in den Auswertungen zählt er weiter mit, und unten
+  auf der Seite holst du ihn zurück. Überweisungen an Privatpersonen gehen bewusst nicht an die KI; im
   Buchungsdetail fragt „Kategorie erkennen“ sie auf Wunsch für genau diese eine Buchung.
 - **Umbuchungen**: Abgang und Zugang zwischen eigenen Konten (gleicher Betrag, bis fünf Tage Abstand) verbindet
   BankPocket als Gegenbuchungen – sichere Paare von selbst, unsichere fragt es unter „Unklare Buchungen“ ab. Im
