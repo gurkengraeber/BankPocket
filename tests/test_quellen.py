@@ -2,7 +2,7 @@ import functools
 import hashlib
 import hmac
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import httpx
@@ -10,10 +10,10 @@ import pytest
 import requests
 from sqlalchemy import func, select
 
-from bankpocket.analysen import monats_analyse
+from bankpocket.analysen import kontostand_verlauf, monats_analyse
 from bankpocket.config import Settings
 from bankpocket.context import AppContext
-from bankpocket.db import Account, Connection, Holding, PushSubscription, TransactionRow, make_sessionmaker
+from bankpocket.db import Account, Balance, Connection, Holding, PushSubscription, TransactionRow, make_sessionmaker
 from bankpocket.fetchers.binance import BinanceSource
 from bankpocket.fetchers.splitwise import SplitwiseSource
 from bankpocket.fetchers.trade_republic import TradeRepublicSource
@@ -113,6 +113,90 @@ def test_binance_ungueltiger_schluessel_stoppt_automatik(umgebung):
     cid = verbindung(ctx, "binance", KEY, SECRET)
     assert ctx.manager.ausfuehren(cid, interaktiv=False) == "pin_falsch"
     assert "API-Schlüssel" in push[0]["text"]
+
+
+def binance_verlauf_http(anfragen: list, *, ld: bool = False, snapshot_fehler: bool = False) -> httpx.Client:
+    """Spot 0,02 BTC (vor dem 28.9. nur 0,01), dazu 100 USDT im Funding und 1 ETH in flexiblem Earn."""
+    def ms(d: date, stunde: int = 0) -> int:
+        return int(datetime(d.year, d.month, d.day, stunde, tzinfo=timezone.utc).timestamp() * 1000)
+
+    kurse = {"BTCEUR": 50000, "ETHEUR": 2000, "EURUSDT": 1.25}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        pfad, params = req.url.path, dict(req.url.params)
+        anfragen.append(pfad)
+        if pfad == "/api/v3/ticker/price":
+            return httpx.Response(200, json=[{"symbol": s, "price": str(p)} for s, p in kurse.items()])
+        if pfad == "/api/v3/klines":
+            tage = [HEUTE - timedelta(days=n) for n in range(5, -1, -1)]
+            if params["symbol"] == "ETHEUR":
+                tage = tage[1:]  # für den ältesten Tag fehlt der ETH-Kurs
+            faktor = {HEUTE - timedelta(days=1): 2}  # gestern stand alles außer USDT doppelt so hoch
+            return httpx.Response(200, json=[
+                [ms(d), "0", "0", "0", str(kurse[params["symbol"]] * (1 if params["symbol"] == "EURUSDT" else faktor.get(d, 1)))]
+                for d in tage])
+        if pfad == "/sapi/v1/accountSnapshot":
+            if snapshot_fehler:
+                return httpx.Response(401, json={"code": -2015, "msg": "Invalid API-key, IP, or permissions for action."})
+            assert int(params["endTime"]) - int(params["startTime"]) < 30 * 86400 * 1000
+            return httpx.Response(200, json={"code": 200, "msg": "", "snapshotVos": [
+                {"type": "spot", "updateTime": ms(d, 23), "data": {"totalAssetOfBtc": "0", "balances": [
+                    {"asset": "BTC", "free": "0.02" if d >= date(2026, 9, 28) else "0.01", "locked": "0"},
+                    *([{"asset": "LDETH", "free": "0.5", "locked": "0"}] if ld else [])]}}
+                for d in (HEUTE - timedelta(days=n) for n in range(5, 0, -1))]})
+        antworten = {
+            "/api/v3/account": {"balances": [{"asset": "BTC", "free": "0.02", "locked": "0"}]},
+            "/sapi/v1/asset/get-funding-asset": [{"asset": "USDT", "free": "100"}],
+            "/sapi/v1/simple-earn/flexible/position": {"rows": [{"asset": "ETH", "totalAmount": "1"}], "total": 1},
+            "/sapi/v1/simple-earn/locked/position": {"rows": [], "total": 0},
+        }
+        return httpx.Response(200, json=antworten[pfad])
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def staende(ctx) -> dict:
+    with ctx.session_factory() as s:
+        return dict(s.execute(select(Balance.datum, Balance.saldo).order_by(Balance.datum)).all())
+
+
+def test_binance_verlauf_wird_nachgetragen(umgebung):
+    anfragen = []
+    ctx, _ = umgebung({"binance": functools.partial(BinanceSource, http=binance_verlauf_http(anfragen))})
+    cid = verbindung(ctx, "binance", KEY, SECRET)
+    assert ctx.manager.ausfuehren(cid, interaktiv=True, erstverbindung=True) == "ok"
+    # 80 € USDT + ETH + BTC; der 25.9. bleibt mangels ETH-Kurs leer
+    assert staende(ctx) == {date(2026, 9, 26): Decimal(2580), date(2026, 9, 27): Decimal(2580),
+                            date(2026, 9, 28): Decimal(3080), date(2026, 9, 29): Decimal(6080), HEUTE: Decimal(3080)}
+    with ctx.session_factory() as s:
+        v = kontostand_verlauf(s, s.scalar(select(Account)), HEUTE, 365)
+        assert [p["d"] for p in v["punkte"]] == [f"2026-09-{t}" for t in (26, 27, 28, 29, 30)]  # nichts davor erfunden
+        assert (v["veraenderung"], v["veraenderung_prozent"]) == (Decimal(500), 19.4)
+        assert len(kontostand_verlauf(s, s.scalar(select(Account)), HEUTE, 2)["punkte"]) == 3
+
+    # Am selben Tag nicht noch einmal fragen, am nächsten schon – ohne abgerufene Stände zu überschreiben
+    assert ctx.manager.ausfuehren(cid) == "ok"
+    assert anfragen.count("/sapi/v1/accountSnapshot") == 1
+    with ctx.session_factory() as s:
+        s.scalar(select(Balance).where(Balance.datum == date(2026, 9, 28))).saldo = Decimal(1)
+        s.commit()
+    ctx.today = lambda: HEUTE + timedelta(days=1)
+    assert ctx.manager.ausfuehren(cid) == "ok"
+    assert anfragen.count("/sapi/v1/accountSnapshot") == 2
+    assert staende(ctx)[date(2026, 9, 28)] == Decimal(1)
+
+
+def test_binance_verlauf_zaehlt_earn_nicht_doppelt(umgebung):
+    ctx, _ = umgebung({"binance": functools.partial(BinanceSource, http=binance_verlauf_http([], ld=True))})
+    cid = verbindung(ctx, "binance", KEY, SECRET)
+    assert ctx.manager.ausfuehren(cid, interaktiv=True, erstverbindung=True) == "ok"
+    assert staende(ctx)[date(2026, 9, 28)] == Decimal(2080)  # 1000 BTC + 0,5 LDETH + 80 USDT
+
+
+def test_binance_ohne_verlauf_bleibt_der_abruf_gueltig(umgebung):
+    ctx, _ = umgebung({"binance": functools.partial(BinanceSource, http=binance_verlauf_http([], snapshot_fehler=True))})
+    cid = verbindung(ctx, "binance", KEY, SECRET)
+    assert ctx.manager.ausfuehren(cid) == "ok"
+    assert staende(ctx) == {HEUTE: Decimal(3080)}
 
 
 # ---------------- Splitwise ----------------

@@ -3,7 +3,7 @@
   import { ui } from '../lib/store.svelte';
 
   type Punkt = { d: string; w: number };
-  let { punkte, prognose = [], hoehe = 230 }: { punkte: Punkt[]; prognose?: Punkt[]; hoehe?: number } = $props();
+  let { punkte, prognose = [], hoehe = 230, titel = 'Vermögensentwicklung' }: { punkte: Punkt[]; prognose?: Punkt[]; hoehe?: number; titel?: string } = $props();
 
   let breite = $state(340);
   let aktiv = $state<number | null>(null);
@@ -115,7 +115,7 @@
     onpointerleave={() => (aktiv = null)}
     onpointerup={() => setTimeout(() => (aktiv = null), 1500)}
     role="img"
-    aria-label="Vermögensentwicklung"
+    aria-label={titel}
   >
     <defs>
       <linearGradient id="verlauf" x1="0" x2="0" y1="0" y2="1">

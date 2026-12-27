@@ -34,6 +34,7 @@ class FetchedAccount:
     saldo_datum: date | None = None
     transaktionen: list[Transaction] = field(default_factory=list)
     holdings: list[FetchedHolding] | None = None  # None = kein Depot
+    saldo_verlauf: dict[date, Decimal] | None = None  # frühere Tagesstände, falls die Quelle sie nachliefert
 
 
 @dataclass

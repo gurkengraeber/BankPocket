@@ -135,6 +135,10 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
 - **Depot**: Plus/Minus seit Kauf rechnet mit dem durchschnittlichen Kaufkurs, den Trade Republic je Position
   liefert. Der Wertverlauf einer Position rechnet die Stückzahl aus deinen Käufen zurück (Näherung), der
   Depotwert vor dem ersten Abruf wird zum Kaufpreis angesetzt.
+- **Verlauf bei Binance**: Die Kontoseite zeigt, wie sich der Kontostand entwickelt hat (1 Monat bis zum ganzen
+  Zeitraum). Jeder Abruf hält den Stand des Tages fest; Lücken der letzten vier Wochen füllt BankPocket aus den
+  Tagesständen von Binance, weiter zurück gibt Binance keine heraus. Nachgetragene Tage sind eine Näherung: Für
+  Funding- und Earn-Guthaben kennt Binance keine früheren Stände, dort gilt die heutige Menge zum damaligen Kurs.
 - **Kreditkarte**: Der Ausgleich der Karte vom Girokonto gilt auf beiden Seiten als Umbuchung, nicht als
   Einnahme oder Ausgabe.
 - **Unklare Buchungen**: *Analysen → … Buchungen zu klären* (oder Einstellungen) – je Händler eine Kategorie
