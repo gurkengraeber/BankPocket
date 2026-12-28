@@ -1,7 +1,7 @@
 """Enable Banking (Bank Norwegian): JWT, Freigabe, Umsätze – ohne Netzwerk, mit synthetischem Schlüssel."""
 import base64
 import json
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import httpx
@@ -332,3 +332,40 @@ def test_bei_mehreren_treffern_gewinnt_der_genaueste_name(schluessel):
     assert quelle(pem, http, bank="commerzbank")  # die Bank ist wählbar
     from bankpocket.fetchers.enablebanking import BANKEN
     assert {"commerzbank", "santander", "bunq", "wise"} <= set(BANKEN)
+
+
+def test_paypal_ist_ein_guthabenkonto_und_keine_kreditkarte(schluessel):
+    _, pem = schluessel
+    sitzung = json.dumps({"session_id": "s1", "valid_until": "2099-01-01T00:00:00Z", "accounts": [
+        {"uid": "u1", "hash": "h1", "name": "", "iban": None, "currency": "EUR", "typ": None}]}).encode()
+    [konto] = quelle(pem, api(), interaktiv=False, client_data=sitzung, bank="paypal").abrufen().konten
+    assert (konto.name, konto.typ, konto.iban) == ("PayPal", "giro", None)
+    [karte] = quelle(pem, api(), interaktiv=False, client_data=sitzung).abrufen().konten
+    assert karte.typ == "kreditkarte"  # für die anderen Banken bleibt es dabei
+
+
+@pytest.mark.parametrize("partei, tage, erwartet", [
+    ("", 2, "paar"), ("Bankkonto", 5, "paar"), ("Erika Beispiel", 2, "frage"), ("", 6, "nichts")])
+def test_paypal_einzug_vom_bankkonto_zaehlt_nicht_doppelt(tmp_path, partei, tage, erwartet):
+    from bankpocket.db import Account, TransactionRow, make_sessionmaker
+    from bankpocket.models import Transaction
+    from bankpocket.service import markiere_interne_umbuchungen, speichere_transaktionen
+    from bankpocket.umbuchungen import offene_fragen
+
+    with make_sessionmaker(f"sqlite:///{tmp_path / 't.db'}")() as s:
+        giro = Account(quelle="ing", name="Giro", typ="giro", gruppe="Tägliche Konten")
+        paypal = Account(quelle="paypal", name="PayPal", typ="giro", gruppe="Tägliche Konten")
+        s.add_all([giro, paypal])
+        s.flush()
+        tag = date(2026, 9, 10)
+        speichere_transaktionen(s, giro, [Transaction(tag + timedelta(days=tage), Decimal("-13.99"),
+                                "PayPal Europe S.a.r.l. et Cie S.C.A", "PP.7712.PP . Netflix, Ihr Einkauf bei Netflix")])
+        speichere_transaktionen(s, paypal, [Transaction(tag, Decimal("-13.99"), "Netflix", "", extern_id="eb-1"),
+                                            Transaction(tag, Decimal("13.99"), partei, "", extern_id="eb-2")])
+        s.flush()
+        markiere_interne_umbuchungen(s)
+        s.flush()
+        ausgaben = [t for t in s.query(TransactionRow) if t.betrag < 0 and not t.intern]
+        assert [t.gegenpartei for t in ausgaben][-1] == "Netflix"
+        assert len(ausgaben) == (1 if erwartet == "paar" else 2)
+        assert len(offene_fragen(s)) == (1 if erwartet == "frage" else 0)

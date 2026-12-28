@@ -1,4 +1,4 @@
-"""Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise (und weitere Banken) über Enable Banking, die PSD2-Schnittstelle für Privatpersonen.
+"""Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal (und weitere Banken) über Enable Banking, die PSD2-Schnittstelle für Privatpersonen.
 
 Einrichtung bei Enable Banking (kostenlos, nur eigene Konten): eine Anwendung für „Production“ registrieren,
 Application-ID und privaten Schlüssel (PEM) in BankPocket eintragen, die Adresse von BankPocket als Redirect-URL
@@ -43,7 +43,9 @@ SITZUNG_VORBEI = ("SESSION", "EXPIRED", "CONSENT", "REVOKED", "CLOSED", "ACCESS"
 
 # Banken, die BankPocket über Enable Banking anbietet (Kürzel der Verbindung → Name bei Enable Banking)
 BANKEN = {"norwegian": "Bank Norwegian", "consorsbank": "Consorsbank", "n26": "N26", "revolut": "Revolut",
-          "commerzbank": "Commerzbank", "santander": "Santander", "bunq": "bunq", "wise": "Wise"}
+          "commerzbank": "Commerzbank", "santander": "Santander", "bunq": "bunq", "wise": "Wise",
+          "paypal": "PayPal"}
+OHNE_IBAN = {"paypal"}  # Guthabenkonten ohne IBAN – sonst gilt ein Konto ohne IBAN als Kreditkarte
 
 
 def _b64(daten: bytes) -> str:
@@ -128,6 +130,7 @@ class EnableBankingSource:
         self.verbindung_id = verbindung_id
         self.http = http or httpx.Client(timeout=30)
         self.uhr = uhr
+        self.bank = bank
         self.bank_name, self.land = bank_name or BANKEN.get(bank, BANKEN["norwegian"]), land
         self.neu_freigegeben = False
         self.zugriff_tage = ZUGRIFF_TAGE
@@ -293,7 +296,8 @@ class EnableBankingSource:
         konten = []
         for i, a in enumerate(self.sitzung["accounts"], 1):
             self.ia.melden("abruf", f"Lade Konto {i} von {len(self.sitzung['accounts'])} …")
-            kreditkarte = (a.get("typ") or "").upper() == "CARD" or not a.get("iban")
+            kreditkarte = (a.get("typ") or "").upper() == "CARD" or (
+                not a.get("iban") and self.bank not in OHNE_IBAN)
             nummer = f"eb-{a['hash']}"
             saldo, saldo_tag = self._saldo(a["uid"])
             tx = [t for t in (umsatz(e, kreditkarte) for e in self._umsaetze(a["uid"], nummer)) if t]

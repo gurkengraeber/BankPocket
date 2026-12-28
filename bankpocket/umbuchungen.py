@@ -22,6 +22,24 @@ _QUELLE_NAME = {"trade_republic": "trade republic", "norwegian": "norwegian", "c
                 "paypal": "paypal", "binance": "binance", "n26": "n26", "revolut": "revolut", "commerzbank": "commerzbank",
                 "santander": "santander", "bunq": "bunq", "wise": "wise"}
 
+# So sieht im PayPal-Konto die Gegenseite einer Abbuchung oder Auszahlung aus (kein Händler, keine Person)
+_PAYPAL_AUSGLEICH = ("paypal", "bank", "lastschrift", "guthaben", "aufladung", "abbuchung", "withdrawal", "deposit", *_HINWEISE)
+
+
+def _paypal_ausgleich(a: TransactionRow, b: TransactionRow, konten: dict[int, Account], abstand: int) -> int:
+    """PayPal zieht einen Einkauf vom Bankkonto ein: Dort steht „PayPal … Ihr Einkauf bei X“, im PayPal-Konto der
+    Einkauf selbst und eine Gutschrift in gleicher Höhe. Abbuchung und Gutschrift gehören zusammen, sonst zählt der
+    Einkauf doppelt – auch wenn die Abbuchung einen Händler nennt. Ebenso Auszahlungen aufs Bankkonto."""
+    if konten[a.account_id].quelle == "paypal":
+        a, b = b, a
+    if (konten[b.account_id].quelle != "paypal" or konten[a.account_id].quelle == "paypal"
+            or "paypal" not in (a.gegenpartei or "").lower()):
+        return 0
+    partei = (b.gegenpartei or "").strip().lower()
+    if not partei or any(w in partei for w in _PAYPAL_AUSGLEICH):
+        return SICHER + 2 * (FENSTER_TAGE - abstand)
+    return FRAGEN  # Geld von einer Person oder Erstattung eines Händlers in gleicher Höhe? Lieber nachfragen
+
 
 def _abgelehnt(t: TransactionRow) -> set[int]:
     return {int(x) for x in (t.paar_nein or "").split(",") if x}
@@ -50,7 +68,7 @@ def bewerten(a: TransactionRow, b: TransactionRow, konten: dict[int, Account]) -
             kategorie = t.kategorie or categorize(t.gegenpartei, t.verwendungszweck, typ, buchungstext=t.buchungstext)
             if kategorie not in NEUTRAL:
                 punkte -= 30  # erkannter Händler oder Vertrag – eher ein Zufall gleicher Beträge
-    return max(punkte, 0)
+    return max(punkte, _paypal_ausgleich(a, b, konten, abstand), 0)
 
 
 def kandidaten(s: Session, t: TransactionRow, konten: dict[int, Account] | None = None) -> list[tuple[int, TransactionRow]]:
