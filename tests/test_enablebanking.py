@@ -369,3 +369,39 @@ def test_paypal_einzug_vom_bankkonto_zaehlt_nicht_doppelt(tmp_path, partei, tage
         assert [t.gegenpartei for t in ausgaben][-1] == "Netflix"
         assert len(ausgaben) == (1 if erwartet == "paar" else 2)
         assert len(offene_fragen(s)) == (1 if erwartet == "frage" else 0)
+
+
+def _sitzung_api(erst: dict, nachfrage: dict) -> httpx.Client:
+    def handler(req: httpx.Request) -> httpx.Response:
+        p = req.url.path
+        antworten = {"/application": {}, "/aspsps": {"aspsps": [{"name": "PayPal", "country": "DE"}]},
+                     "/auth": {"url": "https://auth.example/start"}, "/sessions": {"session_id": "s9", **erst},
+                     "/sessions/s9": {"status": "AUTHORIZED", **nachfrage}}
+        if p.endswith("/balances"):
+            return httpx.Response(200, json={"balances": []})
+        if p.endswith("/transactions"):
+            return httpx.Response(200, json={"transactions": []})
+        return httpx.Response(200, json=antworten[p])
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+@pytest.mark.parametrize("accounts", [["u7"], []])
+def test_nachgefragte_konten_behalten_ihre_dauerhafte_kennung(schluessel, accounts):
+    """Die uid gilt nur für eine Sitzung – ohne den Hash entstünde nach jeder Freigabe ein neues Konto."""
+    http = _sitzung_api({"accounts": []}, {"accounts": accounts,
+                                           "accounts_data": [{"uid": "u7", "identification_hash": "h7"}]})
+    q = quelle(schluessel[1], http, bank="paypal")
+    q.ia.eingabe({"code": f"{REDIRECT}?code=ABC"})
+    [konto] = q.abrufen().konten
+    assert (konto.kontonummer, konto.typ) == ("eb-h7", "giro")
+
+
+@pytest.mark.parametrize("erst, text", [
+    ([], "keine Konten geliefert"), ([{"identification_hash": "geheim"}], "keinen Abruf")])
+def test_leere_liste_und_konto_ohne_kennung_werden_unterschieden(schluessel, erst, text):
+    q = quelle(schluessel[1], _sitzung_api({"accounts": erst}, {"accounts": [], "accounts_data": []}), bank="paypal")
+    q.ia.eingabe({"code": f"{REDIRECT}?code=ABC"})
+    with pytest.raises(FetchError) as e:
+        q.abrufen()
+    assert text in str(e.value) and f"Konten: {len(erst)}, Status: AUTHORIZED" in str(e.value)
+    assert "geheim" not in str(e.value) and "s9" not in str(e.value)

@@ -222,20 +222,26 @@ class EnableBankingSource:
             raise FetchError("Die Bank hat die Freigabe nicht bestätigt (der Code ist ungültig oder abgelaufen). "
                              f"Meldung von {e}") from e
         konten = self._konten_der_sitzung(s)
+        gemeldet = len(s.get("accounts") or [])
         if not konten and s.get("session_id"):  # manche Banken nennen die Konten erst auf Nachfrage
             try:
                 s = {**s, **self._anfrage("GET", f"/sessions/{s['session_id']}")}
                 konten = self._konten_der_sitzung(s)
+                gemeldet = max(gemeldet, len(s.get("accounts") or []), len(s.get("accounts_data") or []))
             except FehlerAntwort as e:
                 log.warning("Enable Banking: Sitzung nicht abrufbar (%s)", e.status)
         if not konten:
             # nur die Form der Antwort nennen, nie Inhalte – die Meldung erscheint in der App
             log.warning("Enable Banking: %s lieferte keine Konten (Felder: %s)", self.bank_name, ", ".join(sorted(s)))
+            stand = f"(Konten: {gemeldet}, Status: {s.get('status') or 'unbekannt'}.)"
+            if gemeldet:  # Konto ohne Kennung: laut Enable Banking sind Stand und Umsätze dafür nicht abrufbar
+                raise FetchError(f"Enable Banking nennt bei {self.bank_name} zwar ein Konto, gibt dafür aber keinen Abruf "
+                                 f"frei – etwa weil es bei der Bank gesperrt oder geschlossen ist. {stand}")
             raise FetchError(
                 f"Enable Banking hat nach der Freigabe bei {self.bank_name} keine Konten geliefert. Prüfe: "
                 f"Hast du bei der Bank mindestens ein Konto ausgewählt? Ist dein {self.bank_name}-Konto bei "
                 "Enable Banking verknüpft („Activate by linking accounts“)? Ist es ein Privatkonto? "
-                f"(Antwort enthielt: {', '.join(sorted(s)) or 'nichts'}.)")
+                f"{stand}")
         self.neu_freigegeben = True
         return {"session_id": s.get("session_id"), "accounts": konten,
                 "valid_until": (s.get("access") or {}).get("valid_until")}
@@ -243,9 +249,11 @@ class EnableBankingSource:
     @staticmethod
     def _konten_der_sitzung(s: dict) -> list[dict]:
         konten = []
-        for a in s.get("accounts") or []:
-            if isinstance(a, str):  # nur die Kennung
-                a = {"uid": a}
+        # Beim Nachfragen nennt „accounts“ nur Kennungen; die dauerhafte Kontokennung (Hash) steht in „accounts_data“
+        daten = {d["uid"]: d for d in s.get("accounts_data") or [] if isinstance(d, dict) and d.get("uid")}
+        for a in s.get("accounts") or list(daten.values()):
+            if isinstance(a, str):
+                a = daten.get(a, {"uid": a})
             if not a.get("uid"):
                 continue
             konten.append({"uid": a["uid"], "hash": a.get("identification_hash") or a["uid"], "name": a.get("name") or "",
