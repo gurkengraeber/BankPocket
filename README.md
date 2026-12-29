@@ -25,10 +25,11 @@ Banken über Enable Banking), speichert sie nur bei dir und zeigt, was vom Gehal
 es nach außen gibt, steht unter [Was deinen Server verlässt](#was-deinen-server-verlässt).
 
 <p align="center">
-  <img src="docs/bilder/uebersicht.png" alt="Übersicht mit frei verfügbarem Betrag, Budgets und Konten" width="165">
-  <img src="docs/bilder/vertraege-dunkel.png" alt="Erkannte Verträge zum Bestätigen" width="165">
-  <img src="docs/bilder/analysen.png" alt="Vermögensverlauf mit Prognose" width="165">
-  <img src="docs/bilder/unklar-dunkel.png" alt="Unklare Buchungen mit Kategorie-Vorschlägen" width="165">
+  <img src="docs/bilder/uebersicht.png" alt="Übersicht mit frei verfügbarem Betrag, Budgets und Konten" width="155">
+  <img src="docs/bilder/buchungen-dunkel.png" alt="Buchungen eines Girokontos mit Kategorien" width="155">
+  <img src="docs/bilder/vertraege.png" alt="Erkannte Verträge zum Bestätigen" width="155">
+  <img src="docs/bilder/analysen-dunkel.png" alt="Vermögensverlauf mit Prognose" width="155">
+  <img src="docs/bilder/unklar.png" alt="Unklare Buchungen mit Kategorie-Vorschlägen" width="155">
 </p>
 
 <table>

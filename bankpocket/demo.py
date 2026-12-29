@@ -11,11 +11,11 @@ import random
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from .config import Settings
 from .contracts import add_months
-from .db import Account, Budget, Connection, Notice, make_sessionmaker
+from .db import Account, Budget, Connection, Notice, TransactionRow, make_sessionmaker
 from .fetchers.base import FetchedHolding
 from .models import Transaction
 from .service import (holdings_setzen, markiere_interne_umbuchungen, saldo_setzen, speichere_transaktionen,
@@ -175,6 +175,10 @@ def erzeugen(settings: Settings, heute: date | None = None) -> None:
                    text="Die Bank verlangt eine Freigabe. Tippe hier und starte den Abruf, wenn du deine Banking-App zur Hand hast.",
                    link=f"#/verbindung/{dkb.id}", erstellt_am=jetzt - timedelta(hours=20)),
         ])
+        # Als neu markiert bleiben nur die letzten Buchungen eines Kontos
+        s.execute(update(TransactionRow).where((TransactionRow.account_id != n26_konto.id)
+                                               | (TransactionRow.buchungsdatum < heute - timedelta(days=7)))
+                  .values(gesehen=True))
         s.commit()
     print(f"Demo-Daten angelegt in {settings.data_dir}")
 
