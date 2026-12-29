@@ -402,8 +402,8 @@ the content of the bank dialogs are not in there.
 - Banks via FinTS need the product ID (see requirements); without it the sync fails.
 - Bank Norwegian via Enable Banking only works for your own accounts linked there in the free tier.
 - PayPal via Enable Banking: When PayPal collects a purchase from your bank
-  account, BankPocket links the debit to the PayPal purchase of the same amount so it counts once. This does not work if the
-  amounts differ, for example when part was paid from the PayPal balance or in a foreign currency.
+  account, BankPocket links the debit to the PayPal purchase so it counts once. If part was paid from the PayPal
+  balance, both entries must name the same merchant. Amounts in foreign currencies are not converted.
   An earlier PayPal account from the CSV import can be merged into the new one when editing the account.
 - Consorsbank cannot be linked via Enable Banking (as of October 2026); it runs via FinTS.
 - ING and Consorsbank only return 90 days via sync; older data comes via CSV import.

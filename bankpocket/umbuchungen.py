@@ -86,7 +86,8 @@ def paypal_zuordnen(s: Session) -> int:
 
     PayPal bucht oft erst Tage später ab und liefert die Gutschrift dazu nicht immer mit. Maßgeblich ist darum der
     gleich hohe Einkauf kurz davor. Steht eine Gutschrift daneben, bildet sie mit der Abbuchung das Paar; sonst zeigt
-    die Abbuchung direkt auf den Einkauf, der selbst weiter als Ausgabe zählt."""
+    die Abbuchung direkt auf den Einkauf, der selbst weiter als Ausgabe zählt. Ist die Abbuchung kleiner als der Einkauf,
+    kam der Rest aus dem PayPal-Guthaben; dann muss der Händler derselbe sein."""
     paypal = set(s.scalars(select(Account.id).where(Account.quelle == "paypal")))
     if not paypal:
         return 0
@@ -122,23 +123,52 @@ def paypal_zuordnen(s: Session) -> int:
             vergeben.update((t.id, r.id))
             paare.append((t, r))
 
-    def daneben(r: TransactionRow) -> list[TransactionRow]:
-        return [g for g in gutschriften.get((r.account_id, -r.betrag), [])
+    # Teilbeträge: Was vom Einkauf noch nicht abgebucht ist, begrenzt weitere Abbuchungen beim selben Händler
+    rest = {r.id: -r.betrag for liste in einkaeufe.values() for r in liste}
+    for _, r in paare:
+        rest[r.id] = 0
+    for t in abbuchungen:
+        if t.gegenbuchung_id in direkt:
+            rest[t.gegenbuchung_id] += t.betrag
+    zugeordnet = {t.id for t, _ in paare}
+    teile = []
+    for t in abbuchungen:
+        haendler = paypal_merchant(t)
+        if t.id in zugeordnet or t.gegenbuchung_id in direkt or not haendler:
+            continue
+        for liste in einkaeufe.values():
+            for r in liste:
+                tage = (t.buchungsdatum - r.buchungsdatum).days
+                if (-1 <= tage <= PAYPAL_EINZUG_TAGE and r.betrag < t.betrag and rest[r.id] >= -t.betrag
+                        and r.id not in _abgelehnt(t) and t.id not in _abgelehnt(r)
+                        and _gleicher_name(haendler, r.gegenpartei)):
+                    teile.append((abs(tage), t.id, r.id, t, r))
+    for *_, t, r in sorted(teile, key=lambda m: m[:3]):
+        if t.id not in zugeordnet and rest[r.id] >= -t.betrag:
+            zugeordnet.add(t.id)
+            rest[r.id] += t.betrag
+            paare.append((t, r))
+
+    def daneben(t: TransactionRow, r: TransactionRow) -> list[TransactionRow]:
+        return [g for g in gutschriften.get((r.account_id, -t.betrag), [])
                 if abs((g.buchungsdatum - r.buchungsdatum).days) <= 1]
 
     # Steht derselbe Name immer wieder an der Gutschrift neben einem Einkauf, ist es der eigene
-    namen = Counter(n for _, r in paare for n in {(g.gegenpartei or "").strip().lower() for g in daneben(r)})
+    namen = Counter(n for t, r in paare for n in {(g.gegenpartei or "").strip().lower() for g in daneben(t, r)})
     konten = {a.id: a for a in s.scalars(select(Account))}
     neu = 0
     for t, r in paare:
         if t.gegenbuchung_id:
             continue
-        frei = [g for g in daneben(r) if g.gegenbuchung_id is None and g.id not in _abgelehnt(t) and t.id not in _abgelehnt(g)]
+        frei = [g for g in daneben(t, r) if g.gegenbuchung_id is None and g.id not in _abgelehnt(t) and t.id not in _abgelehnt(g)]
         sicher = [g for g in frei if g.intern or (not g.intern_fix and (
             _ist_ausgleich(g) or _gleicher_name(g.gegenpartei, r.gegenpartei)
             or namen[(g.gegenpartei or "").strip().lower()] >= 3))]
-        if sicher:
-            paaren(t, min(sicher, key=lambda g: (abs((g.buchungsdatum - r.buchungsdatum).days), g.id)))
+        gutschrift = min(sicher, default=None, key=lambda g: (abs((g.buchungsdatum - r.buchungsdatum).days), g.id))
+        if gutschrift is not None:
+            paaren(t, gutschrift)
+            if t.betrag != r.betrag:  # Teilbetrag: der Einkauf ist nur über die Abbuchung zu finden
+                t.gegenbuchung_id = r.id
         elif any(bewerten(t, g, konten) >= FRAGEN for g in frei):
             continue  # Gutschrift mit fremdem Namen: nachfragen
         else:

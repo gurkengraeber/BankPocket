@@ -430,8 +430,9 @@ PINs und der Inhalt der Bankdialoge stehen dort nicht.
 - Bank Norwegian über Enable Banking funktioniert im kostenlosen Zugang nur für die eigenen, dort verknüpften
   Konten. Für fremde Nutzer bräuchte es je eine eigene Enable-Banking-App oder einen Vertrag mit Enable Banking.
 - PayPal über Enable Banking: Zieht PayPal einen Einkauf vom Bankkonto ein,
-  verbindet BankPocket die Abbuchung mit dem gleich hohen Einkauf bei PayPal, damit er nur einmal zählt. Das klappt nicht,
-  wenn die Beträge abweichen, etwa weil ein Teil aus PayPal-Guthaben oder in fremder Währung bezahlt wurde. Ein früheres PayPal-Konto aus dem CSV-Import lässt sich beim Bearbeiten des Kontos mit dem neuen zusammenführen.
+  verbindet BankPocket die Abbuchung mit dem Einkauf bei PayPal, damit er nur einmal zählt. Kam ein Teil aus dem
+  PayPal-Guthaben, muss der Händler in beiden Buchungen derselbe sein. Beträge in fremder Währung rechnet BankPocket nicht um.
+  Ein früheres PayPal-Konto aus dem CSV-Import lässt sich beim Bearbeiten des Kontos mit dem neuen zusammenführen.
 - Die Consorsbank lässt sich über Enable Banking nicht verknüpfen (Stand Oktober 2026); sie läuft über FinTS.
 - ING und Consorsbank geben per Abruf nur 90 Tage heraus; Älteres kommt per CSV-Import.
 - Binance liefert nur Guthaben, keine einzelnen Umsätze.
