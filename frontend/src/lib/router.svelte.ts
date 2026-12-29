@@ -9,9 +9,23 @@ function parse(): Route {
 export const route = $state(parse());
 
 window.addEventListener('hashchange', () => {
+  const vorher = route.pfad;
   Object.assign(route, parse());
-  window.scrollTo(0, 0);
+  if (route.pfad !== vorher) window.scrollTo(0, 0);
 });
+
+/** Reiter und Filter in der Adresse merken: übersteht Neuladen und Zurück, ohne einen Eintrag im Verlauf anzulegen. */
+export function querySetzen(werte: Record<string, string | null>) {
+  const q = new URLSearchParams(route.query);
+  for (const [k, w] of Object.entries(werte)) {
+    if (w) q.set(k, w);
+    else q.delete(k);
+  }
+  route.query = q;
+  const text = q.toString();
+  const pfad = location.hash.replace(/^#\/?/, '').split('?')[0];
+  history.replaceState(history.state, '', `#/${pfad}${text ? `?${text}` : ''}`);
+}
 
 export function gehe(ziel: string) {
   location.hash = ziel.startsWith('#') ? ziel : `#${ziel}`;

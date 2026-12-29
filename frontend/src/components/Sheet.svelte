@@ -6,7 +6,7 @@
 
   $effect(() => {
     if (!offen) return;
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (offen = false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector(':popover-open') && (offen = false);
     window.addEventListener('keydown', esc);
     document.documentElement.style.overflow = 'hidden';
     return () => {

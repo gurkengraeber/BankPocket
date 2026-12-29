@@ -54,7 +54,7 @@
     <Laden form="liste" />
   {:else}
     <p class="mb-2 mt-3 text-[15px] text-muted">
-      Zieh ein Konto am Griff nach oben oder unten. Die Reihenfolge gilt in der Übersicht und wird sofort gespeichert.
+      Zieh ein Konto am Griff an die gewünschte Stelle.
     </p>
     {#each gruppen as g (g.name)}
       <h2 class="abschnitt">{g.name}</h2>
@@ -74,8 +74,8 @@
         {/each}
       </div>
     {/each}
-    <p class="mt-4 px-1 text-[13px] text-faint">
-      In eine andere Gruppe verschiebst du ein Konto über den Stift auf seiner Kontoseite. Geschlossene Konten stehen immer am Ende.
+    <p class="mt-4 px-1 text-[13px] text-muted">
+      Die Gruppe änderst du auf der Seite des Kontos über den Stift.
     </p>
   {/if}
 </div>

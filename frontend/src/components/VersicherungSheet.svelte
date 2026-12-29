@@ -40,7 +40,6 @@
       <div>
         <div class="label">Was ist versichert?</div>
         <ArtenWahl {arten} gewaehlt={f.art} vorschlag={vertrag?.art ? '' : (vertrag?.art_vorschlag ?? '')} onaendern={(liste) => (f.art = liste)} />
-        <p class="mt-1.5 text-[13px] text-muted">Mehrere wählen, wenn der Vertrag mehrere Versicherungen bündelt.</p>
       </div>
     {/if}
     <div>
@@ -68,7 +67,6 @@
     <div>
       <label class="label" for="vs-kontakt">Schaden melden</label>
       <input id="vs-kontakt" class="feld" placeholder="Telefonnummer oder Internetadresse" autocapitalize="off" bind:value={f.kontakt} />
-      <p class="mt-1.5 text-[13px] text-muted">Steht dann als Knopf in der Übersicht – im Schadensfall ein Tipp.</p>
     </div>
     <button class="knopf-primaer w-full">Speichern</button>
   </form>

@@ -4,6 +4,7 @@
   import Amount from '../components/Amount.svelte';
   import BuchungDetail from '../components/BuchungDetail.svelte';
   import Header from '../components/Header.svelte';
+  import Info from '../components/Info.svelte';
   import KategorieWahl from '../components/KategorieWahl.svelte';
   import Laden from '../components/Laden.svelte';
   import { api } from '../lib/api';
@@ -103,11 +104,7 @@
     </div>
   {:else}
     {#if daten.umbuchungen.length}
-      <h2 class="abschnitt !pt-3">Gehört das zusammen? <span class="font-semibold text-muted">({daten.umbuchungen.length})</span></h2>
-      <p class="px-1 pb-3 text-[14px] text-muted">
-        Gleicher Betrag, einmal raus und einmal rein auf zwei deiner Konten. Ist das eine Umbuchung, zählt sie weder als
-        Ausgabe noch als Einnahme.
-      </p>
+      <h2 class="abschnitt !pt-3">Mögliche Umbuchungen<Info text="Gleicher Betrag, einmal raus und einmal rein auf zwei deiner Konten. Eine Umbuchung zählt weder als Ausgabe noch als Einnahme." /></h2>
       <div class="mb-6 space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
         {#each daten.umbuchungen as p (p.abgang.id)}
           <div class="karte p-4">
@@ -115,7 +112,7 @@
               <button class="flex w-full items-center gap-3 py-1.5 text-left" onclick={() => detail(t.id)}>
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-[16px]">{t.konto_name}</span>
-                  <span class="block truncate text-[13px] text-muted">{datum(t.datum)}{t.gegenpartei ? ` · ${t.gegenpartei}` : ''}</span>
+                  <span class="block truncate text-[13px] text-muted">{datum(t.datum)}{t.gegenpartei ? `, ${t.gegenpartei}` : ''}</span>
                 </span>
                 <Amount wert={t.betrag} vorzeichen farbig klasse="text-[16px] font-medium" />
                 <ChevronRight size={18} class="shrink-0 text-faint" />
@@ -123,7 +120,7 @@
             {/each}
             <div class="mt-3 grid grid-cols-2 gap-2">
               <button class="knopf-sekundaer !py-2.5" onclick={() => paarAntwort(p, false)}>Nein</button>
-              <button class="knopf-primaer !py-2.5" onclick={() => paarAntwort(p, true)}><ArrowRightLeft size={16} /> Ja, Umbuchung</button>
+              <button class="knopf-akzent !py-2.5" onclick={() => paarAntwort(p, true)}>Ja, Umbuchung</button>
             </div>
           </div>
         {/each}
@@ -131,10 +128,7 @@
     {/if}
 
     {#if daten.gruppen.length}
-    <p class="mb-4 mt-3 text-[15px] text-muted">
-      {daten.anzahl - daten.umbuchungen.length} {daten.anzahl - daten.umbuchungen.length === 1 ? 'Buchung konnte' : 'Buchungen konnten'} weder die Regeln noch die KI einordnen.
-      Wähle je Händler eine Kategorie – BankPocket merkt sie sich für künftige Buchungen.
-    </p>
+    <p class="mb-4 mt-3 text-[15px] text-muted">Wähle je Händler eine Kategorie.</p>
     <div class="space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
       {#each daten.gruppen as g (schluessel(g))}
         <div class="karte p-4">
@@ -142,9 +136,9 @@
             <span class="min-w-0 flex-1">
               <span class="block truncate text-[17px] font-semibold">{g.haendler || 'Ohne Namen'}</span>
               <span class="mt-0.5 block text-[13px] text-muted">
-                {g.anzahl} {g.anzahl === 1 ? 'Buchung' : 'Buchungen'} · zuletzt {datum(g.letzte)} · {g.konto}
+                {g.anzahl === 1 ? datum(g.letzte) : `${g.anzahl} Buchungen, zuletzt ${datum(g.letzte)}`}
               </span>
-              {#if g.zweck || g.art}<span class="mt-0.5 block truncate text-[13px] text-faint">{g.zweck || g.art}</span>{/if}
+              {#if g.zweck || g.art}<span class="mt-0.5 block truncate text-[13px] text-muted">{g.zweck || g.art}</span>{/if}
             </span>
             <Amount wert={g.summe} vorzeichen farbig klasse="text-[17px] font-semibold" />
             {#if g.anzahl === 1}
@@ -158,7 +152,7 @@
               {#each g.buchungen as b (b.id)}
                 <button class="flex w-full items-center gap-3 px-3 py-2.5 text-left" onclick={() => detail(b.id)}>
                   <span class="min-w-0 flex-1">
-                    <span class="block truncate text-[15px]">{datum(b.datum)} · {b.konto_name}</span>
+                    <span class="angaben text-[15px]"><span>{datum(b.datum)}</span><span class="text-muted">{b.konto_name}</span></span>
                     {#if b.text}<span class="block truncate text-[13px] text-muted">{b.text}</span>{/if}
                   </span>
                   <Amount wert={b.betrag} vorzeichen farbig klasse="shrink-0 text-[15px] font-medium" />
@@ -169,7 +163,7 @@
           {/if}
           <div class="mt-3 flex flex-wrap gap-1.5">
             {#each daten.haeufig[g.typ] as k (k)}
-              <button class="pill border border-line bg-card active:bg-card-hi" onclick={() => zuordnen(g, { kategorie: k }, `${g.haendler || 'Buchung'} → ${k}`)}>
+              <button class="pill bg-card-hi active:brightness-95" onclick={() => zuordnen(g, { kategorie: k }, `${g.haendler || 'Buchung'} → ${k}`)}>
                 {emoji(k)} {k}
               </button>
             {/each}
@@ -179,7 +173,7 @@
               id="k-{schluessel(g)}"
               wert={null}
               optionen={kategorien[g.typ as 'ausgabe' | 'einnahme']}
-              platzhalter="Andere Kategorie suchen oder anlegen"
+              platzhalter="Andere Kategorie"
               onwahl={(k) => zuordnen(g, { kategorie: k }, `${g.haendler || 'Buchung'} → ${k}`)}
               onneu={(name) => neueKategorie(g, name)}
             />

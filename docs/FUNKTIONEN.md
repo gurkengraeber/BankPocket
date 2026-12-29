@@ -8,8 +8,8 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   anzeigen“ ganz unten in der Übersicht. Löschen dagegen nimmt alle Buchungen des Kontos mit – und damit die
   Verträge, die daran hingen.
 - **Was kostet ein Vertrag im Jahr?** In der Vertragsliste steht unter dem Betrag der aufs Jahr gerechnete Wert.
-  Die Vertragsseite zeigt beides: „aufs Jahr gerechnet“ (aktueller Betrag) und „letzte 12 Monate“ (tatsächlich
-  gebucht); hinter „Zahlungen“ steht die Summe aller zugeordneten Zahlungen.
+  Die Vertragsseite zeigt beides: „Im Jahr“ (aktueller Betrag, hochgerechnet) und „Gezahlt in 12 Monaten“
+  (tatsächlich gebucht); neben „Zahlungen“ steht die Summe aller zugeordneten Zahlungen.
 - **Kursverlauf im Depot**: ING und Consorsbank nennen nur den heutigen Kurs. Ist Trade Republic verbunden, holt
   dessen Abruf den Jahresverlauf für die Wertpapiere der anderen Depots mit – soweit Trade Republic sie kennt.
 - **Wenn die Bank ablehnt**: Bei Banken über FinTS steht hinter der Fehlermeldung die „Meldung der Bank“ mit deren
@@ -21,20 +21,20 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   Gehalt in vier Zeilen – Einnahmen, Verträge, Sparen, sonstige Ausgaben – und was frei verfügbar bleibt. Bei
   Verträgen und Sparplänen zählt auch, was bis zum Gehalt noch abgeht; jede Zeile führt zu den Buchungen. Das
   durchgestrichene Auge nimmt eine Buchung aus der Rechnung („nicht berücksichtigt“, z. B. Auslagen). Darunter
-  „Dein Verlauf“: was in den Gehaltsmonaten davor übrig blieb.
-- **„Übrig am …“**: Frei verfügbar minus dein übliches Tempo bis zum nächsten Gehalt. Das Tempo sind die
+  „Übrig in früheren Monaten“: was in den Gehaltsmonaten davor übrig blieb.
+- **„Prognose für …“**: Frei verfügbar minus dein übliches Tempo bis zum nächsten Gehalt. Das Tempo sind die
   Ausgaben der letzten 90 Tage ohne Verträge und Sparen, abzüglich dessen, was nebenbei hereinkam (Erstattungen,
   Rückzahlungen von Freunden). Ein Minus heißt: Im üblichen Tempo reicht das Gehalt nicht bis zum nächsten.
 - **Vertragsdaten und Kündigen**: Auf der Seite eines Vertrags trägst du Art, Laufzeit, Kündigungsfrist,
   Verlängerung, Vertragsnummer und eine Notiz ein. BankPocket rechnet daraus den letzten Kündigungstermin (ist er
-  verpasst und der Vertrag verlängert sich, den der nächsten Runde). Mit „Will ich kündigen“ kommt 30, 7 und 1 Tag
+  verpasst und der Vertrag verlängert sich, den der nächsten Runde). Mit „An die Kündigung erinnern“ kommt 30, 7 und 1 Tag
   vorher ein Hinweis; ohne Laufzeit (jederzeit kündbar) sofort.
 - **Versicherungen** (Schild-Symbol auf der Vertragsseite): alle bestätigten Verträge der Kategorie „Versicherung“
   in einer Liste, jede mit ihren Kosten **pro Monat** – egal ob monatlich oder jährlich abgebucht wird. Oben die
-  Summe, ein Balken mit dem Kostenanteil je Vertrag und der nächste Kündigungstermin. Je Vertrag: die Art (aus den
+  Summe und der nächste Kündigungstermin. Je Vertrag: die Art (aus den
   30 verbreitetsten, auch mehrere), **verwaltet über** (direkt, Makler, App wie Clark oder Getsafe, Vergleichsportal,
-  Arbeitgeber, Bank, Verband – mit Namen), wer versichert ist, Selbstbeteiligung und ein Knopf „Schaden melden“
-  (Telefon oder Adresse). Filtern nach Verwaltungsweg; darunter „Wo liegen deine Verträge?“ und die Merkliste
+  Arbeitgeber, Bank, Verband – mit Namen), wer versichert ist, Selbstbeteiligung und ein Link „Schaden melden“
+  (Telefon oder Adresse). Filtern nach Verwaltungsweg; darunter die Merkliste
   üblicher Versicherungen, die nicht erfasst sind.
 - **Geteilte Verträge**: In den Vertragsdaten unter „Wer zahlt?“ deinen Anteil wählen (WG-Miete, Familien-Abo).
   Dann zählt überall nur dein Teil: Vertragsübersicht, Versicherungen, Analysen, Budgets, Sparquote und „frei
@@ -44,34 +44,37 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   Splitwise führt, trägt dort nichts doppelt ein.
 - **Eigene Kategorien** gelten für Einnahmen und Ausgaben – „Anna“ für Geld von Anna lässt sich auch einer Zahlung
   an Anna geben.
-- **Was kostet …?** (Analysen, oben): Lebensbereiche wie „Wohnung“ oder „Auto“ bündeln Kategorien und einzelne
+- **Kosten nach Bereich** (Analysen): Lebensbereiche wie „Wohnung“ oder „Auto“ bündeln Kategorien und einzelne
   Verträge – Miete, Strom, Internet, Rundfunkbeitrag, Hausrat. Die Seite zeigt den Schnitt pro Monat über die letzten 6 Monate – per Knopf auf 3 oder 12 umstellbar – (jährliche
   und vierteljährliche Zahlungen umgelegt, bei geteilten Verträgen dein Anteil), die festen Verträge darin, zwölf
   Monatsbalken bis zu den Buchungen und woraus sich die Summe zusammensetzt. Einnahmen in einer gewählten Kategorie
   (Untermiete) mindern die Kosten. Vorschläge zum Antippen; eigene Bereiche frei zusammenstellbar.
 - **Laden**: Das Gerüst einer Seite (Titel, Reiter, Karten) steht sofort; wo Zahlen noch fehlen, liegen graue
-  Platzhalter mit einem durchlaufenden Schimmer. Ist am Gerät „Bewegung reduzieren“ eingeschaltet, stehen die
+  Platzhalter, die leicht pulsieren. Ist am Gerät „Bewegung reduzieren“ eingeschaltet, stehen die
   Platzhalter still.
+- **Erklärungen**: Ein kleines i neben einer Überschrift oder Zahl erklärt, wie sie zustande kommt.
+- **Reiter und Filter** (Sparen, Analysen, Versicherungen, Buchungen) stehen in der Adresse: Sie bleiben beim Neuladen
+  und beim Zurückgehen erhalten.
 - **Fenster schließen**: Die von unten kommenden Fenster lassen sich am Griff nach unten wegwischen (im Inhalt
   auch, sobald er ganz oben steht) – oder Griff bzw. Hintergrund antippen.
 - **Kategorie beim Eintippen**: Beim Anlegen einer Buchung oder eines Vertrags schlägt BankPocket die Kategorie aus
   dem Text vor („Therapie“ → Gesundheit, „Kaffee“ → Restaurants). Die Kategorieauswahl findet Kategorien auch über Stichworte wie „Arzt“.
-- **Kategorien verwalten** (*Einstellungen → Kategorien & Regeln*): Symbol für jede Kategorie per Antippen ändern
+- **Kategorien verwalten** (*Einstellungen → Kategorien und Regeln*): Symbol für jede Kategorie per Antippen ändern
   (auch für eingebaute), eigene umbenennen oder löschen, Regeln pflegen und **Unterkategorien** anlegen (eine Ebene,
-  z. B. „Bäcker“ unter „Lebensmittel“). In Analysen, Budgets und bei „Frag deine Zahlen“ zählt eine Unterkategorie
+  z. B. „Bäcker“ unter „Lebensmittel“). In Analysen, Budgets und bei „Frage zu deinen Buchungen“ zählt eine Unterkategorie
   bei ihrer Oberkategorie mit und steht darunter einzeln; in der Auswahl steht sie eingerückt dahinter.
 - **Rückzahlung** (Schalter an jedem Geldeingang): Geld kam zurück – eine Erstattung, oder jemand zahlt seinen
   Teil. Der Eingang zählt dann nicht als Einnahme, sondern mindert die Ausgaben der Kategorie, die du dazu wählst
   (in Analysen, Budgets, Bereichen und bei „frei verfügbar“). Gehört das Geld zu einem Vertrag (Erstattung des
   Anbieters), geht es auch von dort: auf der Vertragsseite **„Rückzahlung eintragen“** und den Geldeingang antippen.
-  Er steht dann bei den Zahlungen des Vertrags und mindert dessen Kosten („letzte 12 Monate“, gesamt, „vom Gehalt
+  Er steht dann bei den Zahlungen des Vertrags und mindert dessen Kosten („Gezahlt in 12 Monaten“, gesamt, „vom Gehalt
   verfügbar“). Der Betrag des Vertrags ist dann, was nach der letzten Zahlung unterm Strich gezahlt wurde (72 € minus
   42,10 € Erstattung = 29,90 €); die nächste Zahlung ohne Rückzahlung setzt ihn wieder auf ihren eigenen Betrag.
   Termin und Rhythmus bleiben unberührt.
 - **Betrag von Hand ändern**: Auf der Vertragsseite den Betrag antippen (Stift). Vorschläge zum Antippen: zuletzt
   gezahlt, nach Rückzahlung. Ein eigener Betrag bleibt, auch wenn sich die Abbuchung ändert, bis man ihn über
   „Wieder automatisch erkennen“ zurückgibt. Er zählt überall (Monats- und Jahreskosten, Kalender, Analysen).
-- **Rhythmus von Hand ändern**: Auf der Vertragsseite „Alle 2 Wochen · …“ antippen (Stift) und den Rhythmus wählen.
+- **Rhythmus von Hand ändern**: Auf der Vertragsseite die Zeile „Rhythmus“ antippen und den Rhythmus wählen.
   Er bleibt, auch wenn die Erkennung etwas anderes sieht, bis man ihn über „Wieder automatisch erkennen“ zurückgibt;
   der nächste Termin und die Hochrechnung aufs Jahr richten sich sofort danach.
 - **Rhythmuswechsel erkennen**: Kommen die jüngsten Zahlungen sauber in einem anderen Takt (bei Sparplänen reichen
@@ -86,8 +89,8 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   Regeln bei jedem Abgleich mit, ganz ohne KI.
 - **Nicht berücksichtigen** (Schalter an jeder Buchung): Die Buchung zählt nirgends mit – weder bei „frei
   verfügbar“ noch in Analysen und Budgets (z. B. Auslagen, die du zurückbekommst).
-- **Gekündigt**: Auf der Vertragsseite „Ist gekündigt“ antippen – der Vertrag endet zum berechneten Termin, es wird
-  nicht mehr erinnert, und danach plant BankPocket keine Abbuchung mehr ein. „Will ich kündigen“ erinnert bei
+- **Gekündigt**: Auf der Vertragsseite bei „Schon gekündigt?“ auf „Eintragen“ tippen – der Vertrag endet zum berechneten Termin, es wird
+  nicht mehr erinnert, und danach plant BankPocket keine Abbuchung mehr ein. „An die Kündigung erinnern“ meldet sich bei
   Verträgen ohne feste Laufzeit eine Woche vor der nächsten Abbuchung.
 - **Eingaben per Knopf**: Vertragsdaten (Art, Anteil, Frist, Laufzeit, Verlängerung) und der Turnus neuer Verträge
   werden angetippt statt getippt; jedes Datumsfeld hat ein Kalendersymbol.
@@ -103,7 +106,7 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   Zahlungen und bleibt aktiv.
 - **Verträge** sind immer nach Zeitraum gruppiert (monatlich, vierteljährlich, jährlich …); sortiert wird innerhalb
   der Gruppe nach Betrag oder Fälligkeit.
-- **Sparen** (eigener Reiter): vier Kacheln mit der jeweils wichtigsten Zahl, antippen wechselt den Bereich –
+- **Sparen** (eigener Reiter): vier Reiter, jeder mit seiner wichtigsten Zahl oben –
   *Sparquote* (was vom Einkommen übrig bleibt, Schnitt über 3, 6 oder 11 Monate), *Sparpläne* (mit „angelegt je
   Monat“), *Erspartes* (Depots, Sparkonten, Krypto) und *Steuern*. Jede Zahl und jeder Balken führt zu den Buchungen.
 - **Jahresansicht**: In den Analysen zwischen „Monat“ und „Jahr“ umschalten – zwölf Monatsbalken, Vergleich zum
@@ -114,14 +117,14 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   laufende und das letzte Jahr, antippbar bis zur Buchung (zum Nachschlagen, keine Steuerberatung).
 - **Verlauf je Kategorie**: In den Analysen unter den Kategorien – Kategorie wählen, zwölf Monate als Balken mit
   Durchschnitt.
-- **Frag deine Zahlen** (Analysen, braucht den Mistral-Schlüssel): Fragen wie „Wie viel für Restaurants im
+- **Frage zu deinen Buchungen** (Analysen, braucht den Mistral-Schlüssel): Fragen wie „Wie viel für Restaurants im
   Sommer?“. An die KI gehen nur die Frage, das Datum und die Namen deiner Kategorien; sie übersetzt das in einen
   Auftrag (Summe, Durchschnitt, Verlauf, Rangliste, Vergleich), gerechnet und geantwortet wird auf deinem Server.
   Beträge, Buchungen und Empfänger werden nie gesendet – nenne in der Frage selbst nur, was du preisgeben willst.
 - **Analysen**: Die sechs Monatsbalken bleiben beim Wechseln stehen. Ein Stück der Torte antippen zeigt Kategorie
   und Summe in der Mitte, „Buchungen“ darunter öffnet die Liste.
 - **Logos**: Buchungen bekannter Anbieter und Läden zeigen deren Logo, alle anderen das Symbol der Kategorie.
-- **Verträge**: Die Erkennung schlägt nur vor. Unter *Verträge → Stimmt das?* bestätigst du oder lehnst ab; ein
+- **Verträge**: Die Erkennung schlägt nur vor. Unter *Verträge → Erkannte Verträge bestätigen* bestätigst du oder lehnst ab; ein
   abgelehnter Vertrag wird nicht erneut vorgeschlagen. Aus jeder Buchung lässt sich ein eigener Vertrag anlegen,
   der alle Zahlungen derselben Art einsammelt.
 - **Überfällig oder doch gezahlt?** Bei einem bestätigten Vertrag zählt jede Zahlung an denselben Empfänger rund
@@ -141,17 +144,17 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   Funding- und Earn-Guthaben kennt Binance keine früheren Stände, dort gilt die heutige Menge zum damaligen Kurs.
 - **Kreditkarte**: Der Ausgleich der Karte vom Girokonto gilt auf beiden Seiten als Umbuchung, nicht als
   Einnahme oder Ausgabe.
-- **Unklare Buchungen**: *Analysen → … Buchungen zu klären* (oder Einstellungen) – je Händler eine Kategorie
+- **Unklare Buchungen**: *Analysen → … Buchungen zuordnen* (oder Einstellungen) – je Händler eine Kategorie
   wählen, BankPocket merkt sie sich. Ein Tipp auf den Händler zeigt die einzelnen Buchungen dahinter, ein Tipp auf
   eine Buchung alle Angaben dazu; dort lässt sie sich auch einzeln einordnen. „Ausblenden“ fragt nach
   einem Empfänger nicht mehr, auch nicht bei künftigen Buchungen; in den Auswertungen zählt er weiter mit, und unten
   auf der Seite holst du ihn zurück. Überweisungen an Privatpersonen gehen bewusst nicht an die KI; im
-  Buchungsdetail fragt „Kategorie erkennen“ sie auf Wunsch für genau diese eine Buchung.
+  Buchungsdetail fragt „Von der KI erkennen lassen“ sie auf Wunsch für genau diese eine Buchung.
 - **Umbuchungen**: Abgang und Zugang zwischen eigenen Konten (gleicher Betrag, bis fünf Tage Abstand) verbindet
   BankPocket als Gegenbuchungen – sichere Paare von selbst, unsichere fragt es unter „Unklare Buchungen“ ab. Im
   Buchungsdetail lässt sich die Gegenbuchung von Hand wählen oder lösen. Erkannte Händler und Verträge gelten nie
   automatisch als Umbuchung.
-- **Verträge im Überblick**: Ein Klick auf die Monatssumme öffnet die Analyse: durchschnittliche Einnahmen,
+- **Verträge im Überblick**: Ein Klick auf die Monatssumme öffnet die Aufteilung: durchschnittliche Einnahmen,
   Verträge und Sparen pro Monat (mit Anteil am Einkommen), was frei verfügbar bleibt, und die Aufteilung nach
   Kategorie als Tortendiagramm. Sparpläne stehen in einem eigenen Abschnitt; steigt oder fällt ein Beitrag gegenüber einem
   zuvor stabilen Betrag, steht das am Vertrag.

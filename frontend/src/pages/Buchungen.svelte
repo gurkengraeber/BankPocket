@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { ArrowRightLeft, CheckCheck, PenLine, Pencil, Plus, Search, X } from '@lucide/svelte';
+  import { CheckCheck, PenLine, Pencil, Plus, Search, X } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import Amount from '../components/Amount.svelte';
   import BuchungDetail from '../components/BuchungDetail.svelte';
   import BuchungNeu from '../components/BuchungNeu.svelte';
   import Header from '../components/Header.svelte';
   import IconKnopf from '../components/IconKnopf.svelte';
+  import Info from '../components/Info.svelte';
   import KategorieAvatar from '../components/KategorieAvatar.svelte';
   import KontoBearbeiten from '../components/KontoBearbeiten.svelte';
   import Laden from '../components/Laden.svelte';
@@ -15,7 +16,7 @@
   import { api } from '../lib/api';
   import { emoji } from '../lib/kategorien';
   import { datum, datumKurz, euro, tagUeberschrift, zeitpunkt } from '../lib/format';
-  import { route } from '../lib/router.svelte';
+  import { querySetzen, route } from '../lib/router.svelte';
   import { fehler, merker, toast } from '../lib/store.svelte';
 
   let { konto = null, gruppe = null }: { konto?: number | null; gruppe?: string | null } = $props();
@@ -24,7 +25,7 @@
   let buchungen = $state<any[]>([]);
   let weitere = $state(false);
   let geladen = $state(false);
-  let suche = $state('');
+  let suche = $state(route.query.get('suche') ?? '');
   let detailId = $state<number | null>(null);
   let detailOffen = $state(false);
   let neuOffen = $state(false);
@@ -70,8 +71,8 @@
   // Auswahl unter dem Suchfeld: Kategorien und Tags, die in dieser Ansicht vorkommen
   let filterOffen = $state(false);
   let auswahl = $state<{ kategorien: any[]; tags: any[] } | null>(null);
-  let katFilter = $state<string | null>(null);
-  let tagFilter = $state<string | null>(null);
+  let katFilter = $state<string | null>(route.query.get('kategorie'));
+  let tagFilter = $state<string | null>(route.query.get('tag'));
 
   function filterZeigen() {
     filterOffen = true;
@@ -81,6 +82,7 @@
   function filtern(kategorie: string | null, tag: string | null) {
     katFilter = kategorie;
     tagFilter = tag;
+    querySetzen({ kategorie, tag });
     laden(true);
   }
 
@@ -138,7 +140,10 @@
 
   function suchen() {
     clearTimeout(suchTimer);
-    suchTimer = setTimeout(() => laden(true), 300);
+    suchTimer = setTimeout(() => {
+      querySetzen({ suche: suche.trim() || null });
+      laden(true);
+    }, 300);
   }
 
   const tage = $derived.by(() => {
@@ -166,10 +171,10 @@
   </Header>
 
   <div class="flex flex-col items-center pb-6 pt-4 text-center">
-    <Amount wert={info?.saldo} farbig klasse="text-[36px] font-bold tracking-tight" />
-    <div class="mt-1 text-[14px] text-muted">
+    <Amount wert={info?.saldo} klasse="text-[36px] font-bold tracking-tight" />
+    <div class="mt-1 flex gap-3 text-[14px] text-muted">
       {#if info?.istGruppe}Summe aller Konten{:else if info?.stand}Stand: {zeitpunkt(info.stand)}{:else if info}&nbsp;{/if}
-      {#if info?.iban_ende} · ••• {info.iban_ende}{/if}
+      {#if info?.iban_ende}<span>IBAN endet auf {info.iban_ende}</span>{/if}
     </div>
     {#if info?.stand_setzbar}
       <div class="mt-4 flex flex-wrap justify-center gap-2">
@@ -184,25 +189,25 @@
       </div>
       {#if !info.manuell && info.saldo == null && info.typ !== 'depot'}
         <p class="mt-3 max-w-xs text-[13px] text-muted">
-          Der Auszug enthält keinen Kontostand. Trag den aktuellen Stand ein – BankPocket rechnet den Verlauf aus den Buchungen zurück.
+          Der Auszug enthält keinen Kontostand. Trag den aktuellen Stand ein.
         </p>
       {/if}
     {/if}
   </div>
 
   {#if mitVerlauf && verlauf}
-    <h3 class="px-1 pb-2 text-[14px] font-semibold text-muted">Verlauf</h3>
+    <h3 class="px-1 pb-2 text-[14px] font-semibold text-muted">Verlauf<Info text="Ein- und Auszahlungen zählen mit. Die Veränderung ist also nicht dein Gewinn." /></h3>
     <section class="karte mb-6 p-4">
       {#if verlauf.punkte.length > 1}
         <div class="mb-5 text-[14px]">
           <span class="font-semibold {Number(verlauf.veraenderung) < 0 ? 'text-neg' : 'text-pos'}">
-            <Amount wert={verlauf.veraenderung} vorzeichen />{#if verlauf.veraenderung_prozent != null}{' · '}{prozent(verlauf.veraenderung_prozent)}{/if}
+            <Amount wert={verlauf.veraenderung} vorzeichen />{#if verlauf.veraenderung_prozent != null}{' '}({prozent(verlauf.veraenderung_prozent)}){/if}
           </span>
           <span class="text-muted">seit {datum(verlauf.punkte[0].d)}</span>
         </div>
         <VermoegenChart punkte={verlauf.punkte} hoehe={200} titel="Entwicklung des Kontostands" />
       {:else}
-        <p class="py-8 text-center text-[14px] text-muted">Noch zu wenig Daten – der Verlauf füllt sich mit jedem Abruf.</p>
+        <p class="py-8 text-center text-[14px] text-muted">Der Verlauf entsteht mit den nächsten Abrufen.</p>
       {/if}
       <div class="mt-4 grid grid-cols-4 gap-1 rounded-2xl bg-bg p-1">
         {#each ZEITRAEUME as [t, label] (t)}
@@ -213,16 +218,15 @@
           >
         {/each}
       </div>
-      <p class="mt-3 text-[12px] text-faint">Ein- und Auszahlungen zählen mit – die Veränderung ist nicht dein Gewinn.</p>
     </section>
   {/if}
 
   {#if positionen.length}
     <div class="flex items-baseline justify-between px-1 pb-2 text-[14px] font-semibold text-muted">
-      <h3>Bestand ({positionen.length})</h3>
+      <h3>Bestand</h3>
       {#if bestand?.gewinn != null}
         <span class={Number(bestand.gewinn) < 0 ? 'text-neg' : 'text-pos'}>
-          <Amount wert={bestand.gewinn} vorzeichen /> · {prozent(bestand.gewinn_prozent)} seit Kauf
+          <Amount wert={bestand.gewinn} vorzeichen /> ({prozent(bestand.gewinn_prozent)}) seit Kauf
         </span>
       {/if}
     </div>
@@ -232,19 +236,14 @@
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[16px]">{p.name}</span>
             <span class="block truncate text-[13px] text-muted">
-              {Number(p.menge).toLocaleString('de-DE', { maximumFractionDigits: 6 })} Stück{#if Number(p.kurs)} · {euro(p.kurs)}{/if}
+              {Number(p.menge).toLocaleString('de-DE', { maximumFractionDigits: 6 })} Stück{#if Number(p.kurs)} zu {euro(p.kurs)}{/if}
             </span>
           </span>
           <span class="text-right">
             <Amount wert={p.wert} klasse="block text-[16px] font-medium" />
             {#if p.gewinn != null}
               <span class="block text-[13px] {Number(p.gewinn) < 0 ? 'text-neg' : 'text-pos'}">
-                <Amount wert={p.gewinn} vorzeichen /> · {prozent(p.gewinn_prozent)}
-              </span>
-            {/if}
-            {#if p.kurs_prozent != null}
-              <span class="block text-[12px] {p.kurs_prozent < 0 ? 'text-neg' : p.kurs_prozent > 0 ? 'text-pos' : 'text-muted'}">
-                {prozent(p.kurs_prozent)} seit {datumKurz(bestand.davor)}
+                <Amount wert={p.gewinn} vorzeichen /> ({prozent(p.gewinn_prozent)})
               </span>
             {/if}
           </span>
@@ -274,11 +273,11 @@
   {:else if filterOffen && auswahl}
     <div class="-mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4 pb-1">
       {#each auswahl.tags as t (t.name)}
-        <button class="pill shrink-0 bg-accent-soft text-accent" onclick={() => filtern(null, t.name)}>#{t.name}</button>
+        <button class="pill shrink-0 bg-card" onclick={() => filtern(null, t.name)}>#{t.name}</button>
       {/each}
       {#each auswahl.kategorien as k (k.name)}
-        <button class="pill shrink-0 border border-line bg-card" onclick={() => filtern(k.name, null)}>
-          {emoji(k.name)} {k.name} <span class="text-faint">{k.anzahl}</span>
+        <button class="pill shrink-0 bg-card" onclick={() => filtern(k.name, null)}>
+          {emoji(k.name)} {k.name}
         </button>
       {/each}
     </div>
@@ -300,10 +299,10 @@
             </span>
             <span class="min-w-0 flex-1">
               <span class="block truncate text-[16px]">{b.gegenpartei || b.buchungstext || 'Buchung'}</span>
-              <span class="flex items-center gap-1 truncate text-[13px] text-muted">
-                {#if b.intern}<ArrowRightLeft size={12} class="shrink-0" /> Umbuchung{:else}{b.kategorie}{/if}
-                {#if b.tags?.length}<span class="shrink-0 text-accent"> · {b.tags.map((t: string) => `#${t}`).join(' ')}</span>{/if}
-                {#if info?.istGruppe} · {b.konto_name}{:else if b.verwendungszweck} · {b.verwendungszweck}{/if}
+              <span class="angaben text-[13px] text-muted">
+                <span>{b.intern ? 'Umbuchung' : b.kategorie}</span>
+                {#if b.tags?.length}<span class="text-accent">{b.tags.map((t: string) => `#${t}`).join(' ')}</span>{/if}
+                {#if info?.istGruppe}<span>{b.konto_name}</span>{:else if b.verwendungszweck}<span>{b.verwendungszweck}</span>{/if}
               </span>
             </span>
             <Amount wert={b.betrag} vorzeichen farbig klasse="text-[16px] font-medium {b.intern ? 'opacity-60' : ''}" />
@@ -324,7 +323,7 @@
     onclick={alleGelesen}
     aria-label="Alle {info.ungesehen} neuen Buchungen als gelesen markieren"
   >
-    <CheckCheck size={19} /> Alle gelesen <span class="rounded-full bg-accent-ink/15 px-1.5 text-[13px]">{info.ungesehen}</span>
+    <CheckCheck size={19} /> {info.ungesehen} als gelesen markieren
   </button>
 {/if}
 
@@ -343,27 +342,26 @@
       <Amount wert={position.wert} klasse="text-[32px] font-bold tracking-tight" />
       {#if position.gewinn != null}
         <div class="text-[15px] {Number(position.gewinn) < 0 ? 'text-neg' : 'text-pos'}">
-          <Amount wert={position.gewinn} vorzeichen /> · {prozent(position.gewinn_prozent)} seit Kauf
+          <Amount wert={position.gewinn} vorzeichen /> ({prozent(position.gewinn_prozent)}) seit Kauf
         </div>
       {/if}
       <div class="mt-1 text-[13px] text-muted">
-        {Number(position.menge).toLocaleString('de-DE', { maximumFractionDigits: 6 })} Stück · Kurs {euro(position.kurs)}{#if position.einstand} · Kaufkurs Ø {euro(position.einstand)}{/if}
+        {Number(position.menge).toLocaleString('de-DE', { maximumFractionDigits: 6 })} Stück zu {euro(position.kurs)}{#if position.einstand}, gekauft zu {euro(position.einstand)}{/if}
       </div>
     </div>
     {#if !position.punkte}
       <Laden form="liste" />
     {:else if position.punkte.length > 1}
       <div class="karte mt-4 p-4">
-        <div class="mb-1 text-[13px] text-muted">Wert deiner Position</div>
         <VermoegenChart punkte={position.punkte.map((p: any) => ({ d: p.d, w: Number(p.w) }))} hoehe={200} />
       </div>
     {:else}
       <p class="karte mt-4 p-4 text-[14px] text-muted">
-        Für diese Position gibt es noch keinen Kursverlauf. Er entsteht mit den nächsten Abrufen.
+        Der Kursverlauf entsteht mit den nächsten Abrufen.
       </p>
     {/if}
     {#if position.kaeufe?.length}
-      <h3 class="px-1 pb-2 pt-5 text-[14px] font-semibold text-muted">Käufe und Verkäufe ({position.kaeufe.length})</h3>
+      <h3 class="px-1 pb-2 pt-5 text-[14px] font-semibold text-muted">Käufe und Verkäufe</h3>
       <div class="karte overflow-hidden">
         {#each position.kaeufe.slice(0, 40) as k (k.id)}
           <div class="zeile">

@@ -129,8 +129,7 @@
     <Laden form="liste" />
   {:else}
     <p class="-mt-2 text-[14px] leading-relaxed text-muted">
-      Antippen, um Symbol, Unterkategorien und Regeln zu ändern. Regeln ordnen Buchungen anhand eines Stichworts in
-      Empfänger oder Verwendungszweck ein – deine haben Vorrang vor den eingebauten.
+      Regeln ordnen Buchungen anhand eines Stichworts ein. Deine haben Vorrang vor den eingebauten.
     </p>
     {#each [['ausgabe', 'Ausgaben'], ['einnahme', 'Einnahmen']] as [typ, titel] (typ)}
       <h2 class="abschnitt">{titel}</h2>
@@ -143,15 +142,13 @@
               {#if ober[n]}<CornerDownRight size={16} class="shrink-0 text-faint" />{/if}
               <KategorieAvatar kategorie={n} groesse={ober[n] ? 32 : 38} />
               <span class="min-w-0 flex-1 truncate {ober[n] ? 'text-[15px]' : 'text-[16px]'}">{n}</span>
-              {#if anzahl}<span class="text-[13px] text-accent">{anzahl} {anzahl === 1 ? 'Regel' : 'Regeln'}</span>{/if}
-              {#if eigene.has(n)}<span class="rounded-md bg-card-hi px-1.5 py-0.5 text-[11px] text-muted">eigene</span>{/if}
+              {#if anzahl}<span class="text-[13px] text-muted">{anzahl} {anzahl === 1 ? 'Regel' : 'Regeln'}</span>{/if}
               <ChevronRight size={18} class="shrink-0 text-faint" />
             </button>
           {/key}
         {/each}
       </div>
     {/each}
-    <button class="knopf-sekundaer mt-6 w-full" onclick={() => neuOeffnen()}><Plus size={18} /> Kategorie anlegen</button>
   {/if}
 </div>
 
@@ -185,7 +182,7 @@
       {#if k.ober}
         <button class="mt-2 text-[14px] font-medium text-accent" onclick={() => aendern({ ober: '' }, 'Wieder eigenständig')}>Eigenständig machen</button>
       {:else}
-        <p class="mt-1.5 text-[13px] text-muted">In den Analysen und Budgets zählt eine Unterkategorie bei ihrer Oberkategorie mit und steht darunter einzeln.</p>
+        <p class="mt-1.5 text-[13px] text-muted">Eine Unterkategorie zählt bei ihrer Oberkategorie mit.</p>
       {/if}
     {/if}
 
@@ -204,7 +201,7 @@
       <input class="feld flex-1" placeholder="Stichwort, z. B. rewe" bind:value={stichwort} autocapitalize="off" />
       <button class="knopf-primaer !px-4" disabled={stichwort.trim().length < 2}>Hinzufügen</button>
     </form>
-    <p class="mt-2 px-1 text-[12px] text-faint">Gilt auch für vorhandene Buchungen.</p>
+    <p class="mt-2 px-1 text-[12px] text-muted">Gilt auch für vorhandene Buchungen.</p>
 
     {#if regelnVon(gewaehlt.name).length}
       <h3 class="mb-2 mt-5 text-[14px] font-semibold text-muted">Deine Regeln</h3>
@@ -219,7 +216,7 @@
     {/if}
     {#if daten.eingebaut[gewaehlt.name]?.length}
       <h3 class="mb-2 mt-5 text-[14px] font-semibold text-muted">Eingebaute Stichworte</h3>
-      <p class="text-[13px] leading-relaxed text-faint">{daten.eingebaut[gewaehlt.name].join(', ')}</p>
+      <p class="text-[13px] leading-relaxed text-muted">{daten.eingebaut[gewaehlt.name].join(', ')}</p>
     {/if}
     {#if k}
       <button class="knopf-gefahr mt-6 w-full" onclick={kategorieLoeschen}>Kategorie löschen</button>

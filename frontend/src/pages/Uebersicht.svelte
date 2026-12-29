@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Bell, ChevronDown, ChevronRight, Eye, EyeOff, Inbox, Landmark, Layers, PenLine, Plus, RefreshCw, Settings, TriangleAlert } from '@lucide/svelte';
+  import { Bell, ChevronDown, ChevronRight, Eye, EyeOff, Inbox, Landmark, PenLine, Plus, RefreshCw, Settings, TriangleAlert } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import { slide } from 'svelte/transition';
   import AbrufStatus from '../components/AbrufStatus.svelte';
@@ -35,21 +35,20 @@
   let standOffen = $state(false);
   let timer: ReturnType<typeof setInterval> | undefined;
 
-  // Am PC wird die Übersicht zum Dashboard: Kennzahlen, Vermögensverlauf und die nächsten Zahlungen kommen dazu
+  // Am PC wird die Übersicht ausführlicher: Vermögensverlauf und die nächsten Zahlungen kommen dazu
   const breitMedia = window.matchMedia('(min-width: 1024px)');
   let breit = $state(breitMedia.matches);
   let kennzahlen = $state<any>(null);
 
+  const mitVerlauf = $derived(breit && kennzahlen?.vermoegen.punkte.length > 1);
+
   async function kennzahlenLaden() {
     if (!breit) return;
     try {
-      const [vermoegen, monat, vertraege, kalender] = await Promise.all([
-        api('/analysen/vermoegen?tage=30'), api('/analysen/monat'), api('/contracts'), api('/kalender?tage=21'),
-      ]);
-      const termine = kalender.tage.flatMap((t: any) => t.eintraege).slice(0, 6);
-      kennzahlen = { vermoegen, monat, vertraege, termine, vormonat: monat.verlauf.at(-2) };
+      const [vermoegen, kalender] = await Promise.all([api('/analysen/vermoegen?tage=30'), api('/kalender?tage=21')]);
+      kennzahlen = { vermoegen, termine: kalender.tage.flatMap((t: any) => t.eintraege).slice(0, 6) };
     } catch {
-      kennzahlen = null; // das Dashboard ist Beiwerk – die Übersicht funktioniert auch ohne
+      kennzahlen = null; // Beiwerk – die Übersicht funktioniert auch ohne
     }
   }
 
@@ -149,45 +148,10 @@
           : 'bg-neg-soft text-neg'}"
       >
         <TriangleAlert size={20} class="shrink-0" />
-        <span class="flex-1 text-[14px] leading-snug"><b class="font-semibold">{b.titel}</b> · {b.text}</span>
+        <span class="flex-1 text-[14px] leading-snug"><b class="block font-semibold">{b.titel}</b>{b.text}</span>
         <ChevronRight size={18} class="shrink-0" />
       </a>
     {/each}
-
-    {#if breit && kennzahlen}
-      {@const k = kennzahlen}
-      <div class="mb-6 grid grid-cols-4 gap-4">
-        <a href="#/analysen" class="karte block p-5">
-          <div class="text-[13px] font-semibold text-muted">Vermögen</div>
-          <Amount wert={daten.gesamtsumme} klasse="mt-2 block text-[26px] font-bold tracking-tight" />
-          <div class="mt-1 text-[13px] {Number(k.vermoegen.veraenderung) < 0 ? 'text-neg' : 'text-pos'}">
-            <Amount wert={k.vermoegen.veraenderung} vorzeichen /> in 30 Tagen
-          </div>
-        </a>
-        <a href="#/analysen" class="karte block p-5">
-          <div class="text-[13px] font-semibold text-muted">Ausgaben im {monatName(k.monat.monat).split(' ')[0]}</div>
-          <Amount wert={k.monat.ausgaben} klasse="mt-2 block text-[26px] font-bold tracking-tight" />
-          <div class="mt-1 text-[13px] text-muted">{#if k.vormonat}Vormonat <Amount wert={k.vormonat.ausgaben} />{:else}&nbsp;{/if}</div>
-        </a>
-        <a href="#/analysen" class="karte block p-5">
-          <div class="text-[13px] font-semibold text-muted">Einnahmen im {monatName(k.monat.monat).split(' ')[0]}</div>
-          <Amount wert={k.monat.einnahmen} klasse="mt-2 block text-[26px] font-bold tracking-tight" />
-          <div class="mt-1 text-[13px] text-muted">{#if k.vormonat}Vormonat <Amount wert={k.vormonat.einnahmen} />{:else}&nbsp;{/if}</div>
-        </a>
-        <a href="#/vertraege" class="karte block p-5">
-          <div class="text-[13px] font-semibold text-muted">Verträge pro Monat</div>
-          <Amount
-            wert={Number(k.vertraege.ausgaben_monatlich) + Number(k.vertraege.sparen_monatlich)}
-            klasse="mt-2 block text-[26px] font-bold tracking-tight"
-          />
-          <div class="mt-1 text-[13px] text-muted">
-            {#if k.vertraege.vorschlaege.length}<span class="text-warn">{k.vertraege.vorschlaege.length} zu bestätigen</span>
-            {:else if Number(k.vertraege.sparen_monatlich) > 0}davon <Amount wert={k.vertraege.sparen_monatlich} /> Sparpläne
-            {:else}&nbsp;{/if}
-          </div>
-        </a>
-      </div>
-    {/if}
 
     <!-- Am PC: Konten links, Gehalt und Budgets rechts. Auf dem Handy untereinander wie gehabt. -->
     <div class="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
@@ -196,39 +160,31 @@
       {@const g = daten.gehalt}
       <a class="karte block w-full p-5 text-left" href="#/gehalt">
         <div class="flex items-center justify-between text-[15px]">
-          <span class="font-semibold">Gehalt</span>
+          <span class="font-semibold">Frei verfügbar</span>
           <span class="flex items-center gap-1 {g.verspaetet ? 'text-warn' : 'text-muted'}">
-            {g.verspaetet ? 'Gehalt noch nicht da' : g.tage === 0 ? 'Gehalt heute erwartet' : `${g.tage} ${g.tage === 1 ? 'Tag' : 'Tage'} bis zum Gehalt`}
+            {g.verspaetet ? 'Gehalt überfällig' : g.tage === 0 ? 'Gehalt heute erwartet' : `${g.tage} ${g.tage === 1 ? 'Tag' : 'Tage'} bis zum Gehalt`}
             <ChevronRight size={18} />
           </span>
         </div>
-        <div class="mt-4 flex flex-wrap items-baseline gap-x-2.5">
-          <Amount wert={g.verfuegbar} klasse="text-[30px] font-bold tracking-tight" />
-          <span class="text-[15px] text-muted">frei verfügbar</span>
-        </div>
+        <Amount wert={g.verfuegbar} klasse="mt-3 block text-[34px] font-bold tracking-tight" />
         <div class="mt-4 h-2 overflow-hidden rounded-full bg-spur">
           <div class="h-full rounded-full bg-accent transition-[width] duration-700" style="width: {Math.round(g.anteil * 100)}%"></div>
         </div>
         {#if g.pro_tag || g.prognose !== null}
           <div class="mt-4 grid grid-cols-2 gap-3">
             {#if g.pro_tag}
-              <div class="rounded-2xl bg-card-hi px-3.5 py-3">
-                <div class="text-[13px] text-muted">pro Tag</div>
+              <div>
+                <div class="text-[13px] text-muted">Pro Tag</div>
                 <div class="mt-0.5 text-[17px] font-semibold"><Amount wert={g.pro_tag} /></div>
               </div>
             {/if}
             {#if g.prognose !== null}
-              <div class="rounded-2xl bg-card-hi px-3.5 py-3">
-                <div class="text-[13px] text-muted">übrig am {datumKurz(g.datum)}</div>
-                <div class="mt-0.5 text-[17px] font-semibold {Number(g.prognose) < 0 ? 'text-neg' : 'text-pos'}">≈ <Amount wert={g.prognose} vorzeichen /></div>
+              <div>
+                <div class="text-[13px] text-muted">Prognose für {datumKurz(g.datum)}</div>
+                <div class="mt-0.5 text-[17px] font-semibold {Number(g.prognose) < 0 ? 'text-neg' : ''}"><Amount wert={g.prognose} /></div>
               </div>
             {/if}
           </div>
-        {/if}
-        {#if Number(g.ausstehend) > 0}
-          <p class="mt-3 text-[13px] text-muted">
-            Nach Abzug von <Amount wert={g.ausstehend} /> Fixkosten bis {datumKurz(g.datum)}
-          </p>
         {/if}
       </a>
     {:else if !daten.verbindungen.length}
@@ -237,7 +193,7 @@
           <span class="grid size-12 shrink-0 place-items-center rounded-2xl bg-accent-soft text-accent"><Landmark size={24} /></span>
           <div class="flex-1">
             <div class="text-[17px] font-semibold">Bank verbinden</div>
-            <div class="mt-0.5 text-[14px] text-muted">ING, Consorsbank & Co. – Umsätze kommen dann automatisch.</div>
+            <div class="mt-0.5 text-[14px] text-muted">Umsätze und Kontostände kommen danach automatisch.</div>
           </div>
           <ChevronRight size={20} class="text-accent" />
         </div>
@@ -264,13 +220,17 @@
     {/if}
 
     {#if breit && kennzahlen}
-      {#if kennzahlen.vermoegen.punkte.length > 1}
+      {#if mitVerlauf}
         <a href="#/analysen" class="karte mt-3 block p-5">
           <div class="flex items-center justify-between">
-            <span class="text-[17px] font-semibold">Vermögen · 30 Tage</span>
-            <span class="flex items-center gap-0.5 text-[15px] font-medium text-accent">Analysen<ChevronRight size={18} /></span>
+            <span class="text-[17px] font-semibold">Vermögen</span>
+            <ChevronRight size={18} class="text-accent" />
           </div>
-          <div class="mt-2"><VermoegenChart punkte={kennzahlen.vermoegen.punkte} hoehe={170} /></div>
+          <div class="mt-1 flex flex-wrap items-baseline gap-x-3">
+            <Amount wert={daten.gesamtsumme} klasse="text-[26px] font-bold tracking-tight" />
+            <span class="text-[14px] {Number(kennzahlen.vermoegen.veraenderung) < 0 ? 'text-neg' : 'text-pos'}"><Amount wert={kennzahlen.vermoegen.veraenderung} vorzeichen /> in 30 Tagen</span>
+          </div>
+          <div class="mt-3"><VermoegenChart punkte={kennzahlen.vermoegen.punkte} hoehe={170} /></div>
         </a>
       {/if}
       {#if kennzahlen.termine.length}
@@ -299,7 +259,7 @@
         <button class="abschnitt flex w-full items-center justify-between" onclick={() => umschalten(g.name)} aria-expanded={!zu[g.name]}>
           <span>{g.name}</span>
           <span class="flex items-center gap-2">
-            {#if zu[g.name]}<Amount wert={g.summe} farbig klasse="text-[17px] font-medium" />{/if}
+            {#if zu[g.name]}<Amount wert={g.summe} klasse="text-[17px] font-medium" />{/if}
             <ChevronDown size={24} class="text-accent transition-transform duration-200 {zu[g.name] ? '-rotate-90' : ''}" />
           </span>
         </button>
@@ -308,10 +268,9 @@
             <a class="zeile" href="#/gruppe/{encodeURIComponent(g.name)}">
               <span class="relative grid size-11 shrink-0 place-items-center rounded-[14px] bg-card-hi text-text">
                 <Inbox size={22} />
-                {#if g.ungesehen}<Badge n={g.ungesehen} />{/if}
               </span>
               <span class="flex-1 text-[17px]">Alle Buchungen</span>
-              <Amount wert={g.summe} farbig klasse="text-[17px] font-medium" />
+              <Amount wert={g.summe} klasse="text-[17px] font-medium" />
             </a>
             {#each sichtbar(g) as k (k.id)}
               <div
@@ -327,8 +286,8 @@
                 </span>
                 <div class="min-w-0 flex-1">
                   <div class="truncate text-[17px] {k.aktiv ? '' : 'text-muted'}">{k.name}</div>
-                  {#if k.stand}
-                    <div class="truncate text-[12px] {!k.manuell && veraltet(k) ? 'text-warn' : 'text-faint'}">Stand: {zeitpunkt(k.stand)}</div>
+                  {#if k.aktiv && !k.manuell && veraltet(k)}
+                    <div class="truncate text-[13px] text-warn">Stand: {zeitpunkt(k.stand)}</div>
                   {/if}
                   {#if k.manuell && k.aktiv && k.typ === 'virtuell'}
                     <button
@@ -351,9 +310,9 @@
                   {/if}
                 </div>
                 {#if !k.aktiv}
-                  <span class="rounded-lg bg-card-hi px-2.5 py-1 text-[14px] text-muted">Ausgeblendet</span>
+                  <span class="text-[14px] text-muted">Ausgeblendet</span>
                 {:else}
-                  <Amount wert={k.saldo} farbig klasse="text-[17px] font-medium" />
+                  <Amount wert={k.saldo} klasse="text-[17px] font-medium" />
                 {/if}
               </div>
             {/each}
@@ -362,12 +321,11 @@
       </section>
     {/each}
 
-    {#if daten.gruppen.some((g: any) => g.konten.length)}
+    {#if !mitVerlauf && daten.gruppen.some((g: any) => g.konten.length)}
       <div class="karte mt-7 overflow-hidden">
         <div class="zeile">
-          <span class="grid size-11 shrink-0 place-items-center rounded-[14px] bg-card-hi text-text"><Layers size={22} /></span>
           <span class="flex-1 text-[17px] font-semibold">Gesamtsumme</span>
-          <Amount wert={daten.gesamtsumme} farbig klasse="text-[17px] font-semibold" />
+          <Amount wert={daten.gesamtsumme} klasse="text-[17px] font-semibold" />
         </div>
       </div>
     {/if}
@@ -387,8 +345,7 @@
 
     <button class="mx-auto mt-6 flex items-center gap-2 py-2 text-[15px] text-muted" onclick={aktualisieren} disabled={laeuft}>
       <RefreshCw size={17} class={laeuft ? 'animate-spin text-accent' : ''} />
-      {#if laeuft}Aktualisiere …{:else}{zeitpunkt(daten.letzte_aktualisierung)} <span class="text-faint">|</span>
-        <b class="font-semibold text-text">Aktualisieren</b>{/if}
+      {#if laeuft}Aktualisiere …{:else}<b class="font-semibold text-text">Aktualisieren</b> {zeitpunkt(daten.letzte_aktualisierung)}{/if}
     </button>
   {/if}
 </div>

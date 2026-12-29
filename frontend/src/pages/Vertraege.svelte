@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { ArrowUpDown, CalendarDays, Check, ChevronRight, Hourglass, Plus, TrendingDown, TrendingUp, X } from '@lucide/svelte';
+  import { ArrowUpDown, CalendarDays, ChevronRight, Hourglass, Plus, TrendingDown, TrendingUp, X } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import { slide } from 'svelte/transition';
   import Amount from '../components/Amount.svelte';
   import Header from '../components/Header.svelte';
   import IconKnopf from '../components/IconKnopf.svelte';
+  import Info from '../components/Info.svelte';
   import KategorieAvatar from '../components/KategorieAvatar.svelte';
   import KategorieTorte from '../components/KategorieTorte.svelte';
   import Sheet from '../components/Sheet.svelte';
@@ -12,7 +13,7 @@
   import Laden from '../components/Laden.svelte';
   import VertragNeu from '../components/VertragNeu.svelte';
   import { api } from '../lib/api';
-  import { euro, inTagen, monatName, TURNUS } from '../lib/format';
+  import { euro, inTagen, TURNUS } from '../lib/format';
   import { gehe } from '../lib/router.svelte';
   import { fehler, merker, toast } from '../lib/store.svelte';
 
@@ -126,13 +127,13 @@
       <div class="min-w-0 flex-1">
         <div class="truncate text-[17px]">{c.name}</div>
         <div class="truncate text-[14px] text-muted">
-          {c.kategorie}{#if c.anteil_prozent < 100} · dein Anteil {c.anteil_prozent} %{/if}{#if sortierung === 'faelligkeit'} · {inTagen(c.naechste_faelligkeit)}{/if}
+          {sortierung === 'faelligkeit' ? inTagen(c.naechste_faelligkeit) : c.anteil_prozent < 100 ? `Dein Anteil ${c.anteil_prozent} %` : c.kategorie}
         </div>
       </div>
       <div class="text-right">
         <Amount wert={Math.abs(Number(c.mein_betrag))} farbig={c.typ === 'einnahme'} klasse="text-[17px] font-medium" />
         {#if c.turnus !== 'jaehrlich'}
-          <div class="text-[12px] text-muted"><Amount wert={Math.abs(Number(c.jaehrlich))} /> / Jahr</div>
+          <div class="text-[13px] text-muted"><Amount wert={Math.abs(Number(c.jaehrlich))} /> im Jahr</div>
         {/if}
       </div>
     </div>
@@ -144,7 +145,7 @@
           {#if c.betrag_gestiegen}<TrendingUp size={13} />{:else}<TrendingDown size={13} />{/if}
           {c.typ === 'einnahme' || c.sparen
             ? (c.betrag_gestiegen ? 'Gestiegen' : 'Gesunken')
-            : (c.betrag_gestiegen ? 'Teurer geworden' : 'Günstiger geworden')} · vorher {euro(Math.abs(Number(c.vorheriger_betrag)))}
+            : (c.betrag_gestiegen ? 'Teurer geworden' : 'Günstiger geworden')}, vorher {euro(Math.abs(Number(c.vorheriger_betrag)))}
         </span>
       </div>
     {/if}
@@ -164,14 +165,11 @@
   </div>
 {/snippet}
 
-{#snippet sektionen(liste: any[], typ: string)}
+{#snippet sektionen(liste: any[])}
   {#each liste as s (s.turnus)}
-    <div class="flex items-center gap-3 px-1 pb-2.5 pt-6">
-      <h2 class="text-[13px] font-bold uppercase tracking-[0.08em] text-accent">{TURNUS[s.turnus]}</h2>
-      <span class="h-px flex-1 bg-line"></span>
-      <span class="text-[13px] text-muted">
-        {s.anzahl} {s.anzahl === 1 ? 'Vertrag' : 'Verträge'} · zusammen <Amount wert={s.summe} farbig={typ === 'einnahme'} />
-      </span>
+    <div class="flex items-baseline justify-between gap-3 px-1 pb-2.5 pt-6 text-[15px] text-muted">
+      <h3 class="font-semibold">{TURNUS[s.turnus]}</h3>
+      <Amount wert={s.summe} />
     </div>
     <div class="karte overflow-hidden">
       {#each sortiert(s.vertraege) as c (c.id)}{@render zeile(c)}{/each}
@@ -191,35 +189,21 @@
     <Laden />
   {:else}
     {@const fest = Number(daten.ausgaben_monatlich) + Number(daten.sparen_monatlich)}
-    <button class="block w-full text-left" onclick={() => (aufteilungOffen = true)} disabled={!aufteilung.length}>
-      <div class="flex items-center justify-between px-1 pb-2 text-[15px] font-semibold text-muted">
-        Was regelmäßig abgeht
+    <button class="karte block w-full p-5 text-left active:bg-card-hi" onclick={() => (aufteilungOffen = true)} disabled={!aufteilung.length}>
+      <div class="flex items-center justify-between text-[15px]">
+        <span class="font-semibold">Feste Ausgaben im Monat</span>
         {#if aufteilung.length}<span class="flex items-center gap-0.5 font-medium text-accent">Aufteilung<ChevronRight size={18} /></span>{/if}
       </div>
-      <div class="grid grid-cols-2 gap-2.5">
-        <div class="karte px-4 py-3.5">
-          <div class="text-[13px] text-muted">im Monat</div>
-          <Amount wert={fest} klasse="text-[24px] font-bold tracking-tight" />
-        </div>
-        <div class="karte px-4 py-3.5">
-          <div class="text-[13px] text-muted">im Jahr</div>
-          <Amount wert={fest * 12} klasse="text-[24px] font-bold tracking-tight" />
-        </div>
+      <Amount wert={fest} klasse="mt-2 block text-[34px] font-bold tracking-tight" />
+      <div class="mt-1 flex flex-wrap gap-x-4 text-[14px] text-muted">
+        <span><Amount wert={fest * 12} /> im Jahr</span>
+        {#if Number(daten.sparen_monatlich) > 0}<span>davon <Amount wert={daten.sparen_monatlich} /> Sparpläne im Monat</span>{/if}
       </div>
-      {#if Number(daten.sparen_monatlich) > 0}
-        <div class="px-1 pt-2 text-[14px] text-muted">
-          Auf den Monat umgerechnet, auch jährliche Verträge. Darin <Amount wert={daten.sparen_monatlich} /> für Sparpläne.
-        </div>
-      {/if}
     </button>
 
     {#if daten.vorschlaege.length}
-      <h2 class="abschnitt flex items-center gap-2.5 !pb-1">Stimmt das?
-        <span class="rounded-full bg-accent-soft px-2.5 py-0.5 text-[13px] font-semibold text-accent">{daten.vorschlaege.length} offen</span>
-      </h2>
-      <p class="px-1 pb-3 text-[14px] text-muted">
-        BankPocket hat wiederkehrende Zahlungen gefunden. Sie zählen erst mit, wenn du sie als Vertrag bestätigst.
-      </p>
+      <h2 class="abschnitt !pb-1">Erkannte Verträge bestätigen</h2>
+      <p class="px-1 pb-3 text-[14px] text-muted">Sie zählen erst mit, wenn du sie bestätigst.</p>
       <div class="karte overflow-hidden lg:grid lg:grid-cols-2">
         {#each daten.vorschlaege as c (c.id)}
           <div class="zeile !flex-col !items-stretch !gap-3 lg:!border-t-0">
@@ -227,18 +211,16 @@
               <KategorieAvatar kategorie={c.kategorie} logo={c.logo} />
               <div class="min-w-0 flex-1">
                 <div class="truncate text-[17px]">{c.name}</div>
-                <div class="truncate text-[14px] text-muted">
-                  {TURNUS[c.turnus]} · {c.vorkommen} Zahlungen ·
-                  <span class={c.sicherheit >= 75 ? 'text-pos' : c.sicherheit >= 55 ? '' : 'text-warn'}>
-                    {c.sicherheit >= 75 ? 'ziemlich sicher' : c.sicherheit >= 55 ? 'wahrscheinlich' : 'unsicher'}
-                  </span>
+                <div class="angaben text-[14px] text-muted">
+                  <span>{TURNUS[c.turnus]}</span><span>{c.vorkommen} Zahlungen</span>
+                  {#if c.sicherheit < 55}<span class="text-warn">unsicher</span>{/if}
                 </div>
               </div>
               <Amount wert={Math.abs(Number(c.mein_betrag))} farbig={c.typ === 'einnahme'} klasse="text-[17px] font-medium" />
             </a>
             <div class="grid grid-cols-2 gap-2">
-              <button class="knopf-sekundaer !py-2.5" onclick={() => antworten(c, false)}><X size={17} /> Nein</button>
-              <button class="knopf-primaer !py-2.5" onclick={() => antworten(c, true)}><Check size={17} /> Ja, Vertrag</button>
+              <button class="knopf-sekundaer !py-2.5" onclick={() => antworten(c, false)}>Nein</button>
+              <button class="knopf-akzent !py-2.5" onclick={() => antworten(c, true)}>Ja, Vertrag</button>
             </div>
           </div>
         {/each}
@@ -246,32 +228,29 @@
     {/if}
 
     {#if ausgaben.length || einnahmen.length || daten.sparen.length}
-      <button class="karte mt-3 flex w-full items-center justify-center gap-2 py-3.5 text-[16px] active:bg-card-hi" onclick={sortWechseln}>
-        Sortieren nach <b class="font-semibold">{SORT_TEXT[sortierung]}</b><ArrowUpDown size={17} />
+      <button class="ml-auto mt-5 flex items-center gap-1.5 px-1 py-1 text-[14px] text-muted" onclick={sortWechseln}>
+        Sortiert nach <b class="font-semibold text-accent">{SORT_TEXT[sortierung]}</b><ArrowUpDown size={15} class="text-accent" />
       </button>
       <!-- Am PC: links alles, was abgeht (Verträge, darunter Sparpläne), rechts nur das Einkommen -->
       <div class="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
         <div>
-          {@render sektionen(daten.ausgaben, 'ausgabe')}
+          {@render sektionen(daten.ausgaben)}
           {#if daten.sparen.length}
-            <div class="mt-4 flex items-baseline justify-between px-1">
-              <h2 class="abschnitt !px-0 !pb-0 !pt-3">Sparen</h2>
-              <span class="text-[15px] text-muted">Ø <Amount wert={daten.sparen_monatlich} /> / Monat</span>
-            </div>
-            {@render sektionen(daten.sparen, 'ausgabe')}
+            <h2 class="abschnitt mt-4 !pb-0">Sparen</h2>
+            {@render sektionen(daten.sparen)}
           {/if}
         </div>
         {#if einnahmen.length}
           <div>
             <h2 class="abschnitt mt-4 !pb-0 lg:mt-0">Einnahmen</h2>
-            {@render sektionen(daten.einnahmen, 'einnahme')}
+            {@render sektionen(daten.einnahmen)}
           </div>
         {/if}
       </div>
     {:else}
       <div class="karte mt-4 p-6 text-center text-[15px] text-muted">
-        Noch keine Verträge. BankPocket findet wiederkehrende Zahlungen automatisch – Abos, Miete, Versicherungen und
-        dein Gehalt – und fragt dich dann, ob es wirklich Verträge sind.
+        Noch keine Verträge. BankPocket erkennt Abos, Miete, Versicherungen und Gehalt aus deinen Buchungen und legt sie
+        dir hier zur Bestätigung vor.
       </div>
     {/if}
 
@@ -279,10 +258,12 @@
       <button class="zeile" onclick={() => (neuOffen = true)}>
         <span class="flex-1 text-[17px] text-accent">Vertrag hinzufügen</span><ChevronRight size={20} class="text-accent" />
       </button>
-      <button class="zeile" onclick={() => (inaktivOffen = !inaktivOffen)} aria-expanded={inaktivOffen}>
-        <span class="flex-1 text-[17px] text-accent">Inaktive Verträge ({daten.inaktiv.length})</span>
-        <ChevronRight size={20} class="text-accent transition-transform {inaktivOffen ? 'rotate-90' : ''}" />
-      </button>
+      {#if daten.inaktiv.length}
+        <button class="zeile" onclick={() => (inaktivOffen = !inaktivOffen)} aria-expanded={inaktivOffen}>
+          <span class="flex-1 text-[17px] text-accent">Inaktive Verträge ({daten.inaktiv.length})</span>
+          <ChevronRight size={20} class="text-accent transition-transform {inaktivOffen ? 'rotate-90' : ''}" />
+        </button>
+      {/if}
       {#if inaktivOffen}
         <div transition:slide={{ duration: 180 }}>
           {#each daten.inaktiv as c (c.id)}
@@ -291,13 +272,8 @@
               <span class="flex-1 truncate text-[16px]">{c.name}</span>
               <Amount wert={Math.abs(Number(c.mein_betrag))} klasse="text-[15px]" />
             </a>
-          {:else}
-            <div class="zeile text-[15px] text-muted">Keine inaktiven Verträge.</div>
           {/each}
         </div>
-      {/if}
-      {#if daten.basierend_seit}
-        <div class="zeile text-[15px] text-muted">Basierend auf Buchungen seit {monatName(daten.basierend_seit.slice(0, 7))}</div>
       {/if}
     </div>
   {/if}
@@ -305,22 +281,21 @@
 
 <VertragNeu bind:offen={neuOffen} ongespeichert={laden} />
 
-<Sheet bind:offen={aufteilungOffen} titel="Analyse der Verträge">
+<Sheet bind:offen={aufteilungOffen} titel="Aufteilung im Monat">
   {#if daten && bilanz && aufteilung.length}
     <div class="karte divide-y divide-line text-[16px]">
-      <div class="px-4 pb-2 pt-3.5 text-[15px] font-semibold text-muted">Durchschnittlich pro Monat</div>
       <div class="flex items-center justify-between px-4 py-3">
         <span>Einnahmen</span><Amount wert={bilanz.einnahmen} farbig klasse="font-medium" />
       </div>
       <div class="flex items-center justify-between gap-2 px-4 py-3">
         <span class="flex items-center gap-2">Verträge
-          {#if bilanz.anteilVertraege !== null}<span class="rounded-lg bg-card-hi px-2 py-0.5 text-[13px] text-muted">{bilanz.anteilVertraege} %</span>{/if}
+          {#if bilanz.anteilVertraege !== null}<span class="text-[13px] text-muted">{bilanz.anteilVertraege} %</span>{/if}
         </span>
         <Amount wert={-bilanz.vertraege} vorzeichen klasse="font-medium" />
       </div>
       <div class="flex items-center justify-between gap-2 px-4 py-3">
         <span class="flex items-center gap-2">Sparen
-          {#if bilanz.anteilSparen !== null}<span class="rounded-lg bg-card-hi px-2 py-0.5 text-[13px] text-muted">{bilanz.anteilSparen} %</span>{/if}
+          {#if bilanz.anteilSparen !== null}<span class="text-[13px] text-muted">{bilanz.anteilSparen} %</span>{/if}
         </span>
         <Amount wert={-bilanz.sparen} vorzeichen klasse="font-medium" />
       </div>
@@ -330,34 +305,24 @@
       </div>
     </div>
     {#if !bilanz.einnahmen}
-      <p class="mt-2 px-1 text-[13px] text-muted">Noch kein regelmäßiges Einkommen bestätigt – darum fehlt der Vergleich mit den Einnahmen.</p>
+      <p class="mt-2 px-1 text-[13px] text-muted">Bestätige deinen Gehaltseingang, um zu sehen, was frei bleibt.</p>
     {/if}
 
-    <h3 class="px-1 pb-3 pt-6 text-[17px] font-semibold">Verträge pro Kategorie</h3>
+    <h3 class="px-1 pb-3 pt-6 text-[17px] font-semibold">Verträge nach Kategorie<Info text="Jährliche, vierteljährliche und wöchentliche Verträge sind auf den Monat umgerechnet." /></h3>
     <KategorieTorte
       stuecke={aufteilung}
-      titel={bilanz.frei > 0 ? FREI : 'gebunden pro Monat'}
+      titel={bilanz.frei > 0 ? FREI : 'Verträge'}
       gesamt={bilanz.frei > 0 ? bilanz.frei : bilanz.vertraege + bilanz.sparen}
       bind:wahl={offeneKategorie}
     />
-    <p class="mt-2 text-center text-[13px] text-muted">Jährliche, vierteljährliche und wöchentliche Verträge sind auf den Monat umgerechnet</p>
     <div class="karte mt-4 overflow-hidden">
-      <div class="flex justify-between px-4 pb-1 pt-3 text-[13px] font-semibold text-muted"><span>Kategorie</span><span>Monatlich</span></div>
-      {#if bilanz.einnahmen > 0}
-        <div class="zeile">
-          <span class="h-8 w-1 shrink-0 rounded-full bg-pos"></span>
-          <span class="min-w-0 flex-1 text-[16px]">Einkommen</span>
-          <Amount wert={bilanz.einnahmen} farbig klasse="text-[16px] font-medium" />
-          <span class="w-[18px] shrink-0"></span>
-        </div>
-      {/if}
       {#each aufteilung as k (k.kategorie)}
         <button class="zeile" disabled={!k.vertraege.length} onclick={() => (offeneKategorie = offeneKategorie === k.kategorie ? null : k.kategorie)} aria-expanded={offeneKategorie === k.kategorie}>
-          <span class="h-8 w-1 shrink-0 rounded-full" style="background: {k.farbe}"></span>
+          <span class="size-3 shrink-0" style="background: {k.farbe}"></span>
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[16px]">{k.kategorie}</span>
             <span class="block text-[12px] text-muted">
-              {#if k.vertraege.length}{k.vertraege.length} {k.vertraege.length === 1 ? 'Vertrag' : 'Verträge'} · {/if}{Math.round(k.anteil * 100)} %{bilanz.frei > 0 ? ' vom Einkommen' : ''}
+              {Math.round(k.anteil * 100)} %{bilanz.frei > 0 ? ' vom Einkommen' : ''}
             </span>
           </span>
           <Amount wert={k.kategorie === FREI ? k.summe : -k.summe} vorzeichen={k.kategorie !== FREI} klasse="text-[16px] font-medium" />
@@ -366,7 +331,7 @@
           {:else}<span class="w-[18px] shrink-0"></span>{/if}
         </button>
         {#if offeneKategorie === k.kategorie && k.vertraege.length}
-          <div class="border-t border-line bg-card-hi/50" transition:slide={{ duration: 160 }}>
+          <div class="bg-card-hi/50" transition:slide={{ duration: 160 }}>
             {#each k.vertraege as c (c.id)}
               <a class="flex items-center gap-3 px-4 py-2.5 pl-8" href="#/vertrag/{c.id}" onclick={() => (aufteilungOffen = false)}>
                 <span class="min-w-0 flex-1 truncate text-[14px]">{c.name}</span>

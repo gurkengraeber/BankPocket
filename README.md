@@ -328,7 +328,7 @@ Es gibt keinen BankPocket-Dienst und keine Nutzungsstatistik. Verbindungen nach 
 | Trade Republic | zusätzlich die ISINs aus deinen anderen Depots, um deren Kursverlauf zu holen | nur wenn Trade Republic verbunden ist |
 | Enable Banking | Umsätze und Salden laufen über diesen Zwischendienst | nur für Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal |
 | Google, ersatzweise DuckDuckGo | Internetadresse bekannter Anbieter (z. B. `netflix.com`), um das Logo zu holen – daraus lässt sich ablesen, welche Anbieter bei dir vorkommen, aber keine Beträge oder Buchungen | je Anbieter einmal; derzeit nicht abschaltbar |
-| Mistral | Händlername und gekürzter Verwendungszweck; bei „Frag deine Zahlen“ die Frage und deine Kategorien | nur mit eigenem API-Schlüssel |
+| Mistral | Händlername und gekürzter Verwendungszweck; bei „Frage zu deinen Buchungen“ die Frage und deine Kategorien | nur mit eigenem API-Schlüssel |
 | Push-Dienst des Browsers | Ende-zu-Ende verschlüsselte Hinweise | nur mit eingeschaltetem Push |
 | Dein Sicherungsziel | verschlüsselte Sicherung | nur wenn eingerichtet |
 
