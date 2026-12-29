@@ -1,7 +1,7 @@
 """Enable Banking (Bank Norwegian): JWT, Freigabe, Umsätze – ohne Netzwerk, mit synthetischem Schlüssel."""
 import base64
 import json
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import httpx
@@ -332,3 +332,196 @@ def test_bei_mehreren_treffern_gewinnt_der_genaueste_name(schluessel):
     assert quelle(pem, http, bank="commerzbank")  # die Bank ist wählbar
     from bankpocket.fetchers.enablebanking import BANKEN
     assert {"commerzbank", "santander", "bunq", "wise"} <= set(BANKEN)
+
+
+def test_paypal_ist_ein_guthabenkonto_und_keine_kreditkarte(schluessel):
+    _, pem = schluessel
+    sitzung = json.dumps({"session_id": "s1", "valid_until": "2099-01-01T00:00:00Z", "accounts": [
+        {"uid": "u1", "hash": "h1", "name": "", "iban": None, "currency": "EUR", "typ": None}]}).encode()
+    [konto] = quelle(pem, api(), interaktiv=False, client_data=sitzung, bank="paypal").abrufen().konten
+    assert (konto.name, konto.typ, konto.iban) == ("PayPal", "giro", None)
+    [karte] = quelle(pem, api(), interaktiv=False, client_data=sitzung).abrufen().konten
+    assert karte.typ == "kreditkarte"  # für die anderen Banken bleibt es dabei
+
+
+@pytest.mark.parametrize("partei, tage, erwartet", [
+    ("", 2, "paar"), ("Bankkonto", 5, "paar"), ("Erika Beispiel", 2, "frage"), ("", 6, "nichts")])
+def test_paypal_einzug_vom_bankkonto_zaehlt_nicht_doppelt(tmp_path, partei, tage, erwartet):
+    from bankpocket.db import Account, TransactionRow, make_sessionmaker
+    from bankpocket.models import Transaction
+    from bankpocket.service import markiere_interne_umbuchungen, speichere_transaktionen
+    from bankpocket.umbuchungen import offene_fragen
+
+    with make_sessionmaker(f"sqlite:///{tmp_path / 't.db'}")() as s:
+        giro = Account(quelle="ing", name="Giro", typ="giro", gruppe="Tägliche Konten")
+        paypal = Account(quelle="paypal", name="PayPal", typ="giro", gruppe="Tägliche Konten")
+        s.add_all([giro, paypal])
+        s.flush()
+        tag = date(2026, 9, 10)
+        speichere_transaktionen(s, giro, [Transaction(tag + timedelta(days=tage), Decimal("-13.99"),
+                                "PayPal Europe S.a.r.l. et Cie S.C.A", "PP.7712.PP . Netflix, Ihr Einkauf bei Netflix")])
+        speichere_transaktionen(s, paypal, [Transaction(tag, Decimal("-13.99"), "Netflix", "", extern_id="eb-1"),
+                                            Transaction(tag, Decimal("13.99"), partei, "", extern_id="eb-2")])
+        s.flush()
+        markiere_interne_umbuchungen(s)
+        s.flush()
+        ausgaben = [t for t in s.query(TransactionRow) if t.betrag < 0 and not t.intern]
+        assert [t.gegenpartei for t in ausgaben][-1] == "Netflix"
+        assert len(ausgaben) == (1 if erwartet == "paar" else 2)
+        assert len(offene_fragen(s)) == (1 if erwartet == "frage" else 0)
+
+
+def _sitzung_api(erst: dict, nachfrage: dict) -> httpx.Client:
+    def handler(req: httpx.Request) -> httpx.Response:
+        p = req.url.path
+        antworten = {"/application": {}, "/aspsps": {"aspsps": [{"name": "PayPal", "country": "DE"}]},
+                     "/auth": {"url": "https://auth.example/start"}, "/sessions": {"session_id": "s9", **erst},
+                     "/sessions/s9": {"status": "AUTHORIZED", **nachfrage}}
+        if p.endswith("/balances"):
+            return httpx.Response(200, json={"balances": []})
+        if p.endswith("/transactions"):
+            return httpx.Response(200, json={"transactions": []})
+        return httpx.Response(200, json=antworten[p])
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+@pytest.mark.parametrize("accounts", [["u7"], []])
+def test_nachgefragte_konten_behalten_ihre_dauerhafte_kennung(schluessel, accounts):
+    """Die uid gilt nur für eine Sitzung – ohne den Hash entstünde nach jeder Freigabe ein neues Konto."""
+    http = _sitzung_api({"accounts": []}, {"accounts": accounts,
+                                           "accounts_data": [{"uid": "u7", "identification_hash": "h7"}]})
+    q = quelle(schluessel[1], http, bank="paypal")
+    q.ia.eingabe({"code": f"{REDIRECT}?code=ABC"})
+    [konto] = q.abrufen().konten
+    assert (konto.kontonummer, konto.typ) == ("eb-h7", "giro")
+
+
+@pytest.mark.parametrize("erst, text", [
+    ([], "keine Konten geliefert"), ([{"identification_hash": "geheim"}], "keinen Abruf")])
+def test_leere_liste_und_konto_ohne_kennung_werden_unterschieden(schluessel, erst, text):
+    q = quelle(schluessel[1], _sitzung_api({"accounts": erst}, {"accounts": [], "accounts_data": []}), bank="paypal")
+    q.ia.eingabe({"code": f"{REDIRECT}?code=ABC"})
+    with pytest.raises(FetchError) as e:
+        q.abrufen()
+    assert text in str(e.value) and f"Konten: {len(erst)}, Status: AUTHORIZED" in str(e.value)
+    assert "geheim" not in str(e.value) and "s9" not in str(e.value)
+
+
+def _giro_und_paypal(s):
+    from bankpocket.db import Account
+    giro = Account(quelle="ing", name="Giro", typ="giro", gruppe="Tägliche Konten")
+    paypal = Account(quelle="paypal", name="PayPal", typ="giro", gruppe="Tägliche Konten")
+    s.add_all([giro, paypal])
+    s.flush()
+    return giro, paypal
+
+
+@pytest.mark.parametrize("partei, zweck, einkauf, verbunden", [
+    ("Bankole Muster", "", True, False), ("Beispielbank Shop", "", True, False), ("", "Danke fürs Essen", True, False),
+    ("", "", False, False), ("", "", True, True), ("Bankgutschrift auf PayPal-Konto", "", False, True),
+    ("PayPal Europe S.a.r.l. et Cie S.C.A", "", False, True)])
+def test_paypal_eingang_von_personen_wird_nicht_ungefragt_verbunden(tmp_path, partei, zweck, einkauf, verbunden):
+    from bankpocket.db import TransactionRow, make_sessionmaker
+    from bankpocket.models import Transaction
+    from bankpocket.service import markiere_interne_umbuchungen, speichere_transaktionen
+    from bankpocket.umbuchungen import offene_fragen
+
+    with make_sessionmaker(f"sqlite:///{tmp_path / 't.db'}")() as s:
+        giro, paypal = _giro_und_paypal(s)
+        tag = date(2026, 9, 10)
+        speichere_transaktionen(s, giro, [Transaction(tag, Decimal("-20"), "PayPal Europe", "Ihr Einkauf bei Beispielshop")])
+        speichere_transaktionen(s, paypal, [Transaction(tag, Decimal("20"), partei, zweck, extern_id="eb-1")] + (
+            [Transaction(tag, Decimal("-20"), "Beispielshop", "", extern_id="eb-2")] if einkauf else []))
+        markiere_interne_umbuchungen(s)
+        s.flush()
+        [eingang] = [t for t in s.query(TransactionRow) if t.betrag > 0]
+        assert eingang.intern is verbunden
+        assert len(offene_fragen(s)) == (0 if verbunden else 1)
+
+
+@pytest.mark.parametrize("quelle_", ["auto", "manuell"])
+@pytest.mark.parametrize("monate", [1, 3, 4, 9])
+def test_bestaetigter_vertrag_laeuft_im_paypal_konto_weiter(tmp_path, monate, quelle_):
+    """Zählt statt der Abbuchung vom Bankkonto der Einkauf bei PayPal, bleibt es derselbe Vertrag."""
+    from bankpocket.contracts import muster
+    from bankpocket.db import ContractRow, TransactionRow, make_sessionmaker
+    from bankpocket.models import Transaction
+    from bankpocket.service import (_to_dataclass, contract_status, markiere_interne_umbuchungen, speichere_transaktionen,
+                                    sync_contracts)
+
+    with make_sessionmaker(f"sqlite:///{tmp_path / 't.db'}")() as s:
+        giro, paypal = _giro_und_paypal(s)
+        tage = [date(2026, m, 10) for m in range(1, 11)]
+
+        def abbuchung(tag):
+            speichere_transaktionen(s, giro, [Transaction(tag + timedelta(days=2), Decimal("-13.99"),
+                                    "PayPal Europe S.a.r.l. et Cie S.C.A", "PP.7712.PP . Netflix, Ihr Einkauf bei Netflix")])
+
+        def einkauf(tag):
+            speichere_transaktionen(s, paypal, [Transaction(tag, Decimal("-13.99"), "Netflix", "", extern_id=f"eb-{tag}a"),
+                                                Transaction(tag, Decimal("13.99"), "", "", extern_id=f"eb-{tag}b")])
+
+        def abgleich(heute):
+            s.flush()
+            markiere_interne_umbuchungen(s)
+            s.flush()
+            sync_contracts(s, heute)
+            s.flush()
+
+        for tag in tage[:9]:
+            abbuchung(tag)
+        abgleich(date(2026, 9, 20))
+        [vertrag] = s.query(ContractRow)
+        vertrag.bestaetigt = True
+        if quelle_ == "manuell":
+            vertrag.quelle, vertrag.schluessel = "manuell", "manuell|test"
+            vertrag.muster = muster(_to_dataclass(s.query(TransactionRow).first()))
+        for tag in tage[9 - monate:9]:
+            einkauf(tag)
+        abgleich(date(2026, 9, 20))
+        einkauf(tage[9])  # der nächste Einkauf ist schon da, die Abbuchung folgt später
+        abgleich(date(2026, 10, 10))
+        abbuchung(tage[9])
+        abgleich(date(2026, 10, 20))
+
+        assert [c.id for c in s.query(ContractRow)] == [vertrag.id]
+        assert vertrag.letzte_zahlung == tage[9] and not vertrag.nicht_mehr_erkannt
+        assert contract_status(vertrag, date(2026, 10, 20))[0] == "aktiv"
+        zaehlen = [t for t in s.query(TransactionRow) if t.betrag < 0 and not t.intern]
+        assert len(zaehlen) == 10 and all(t.contract_id == vertrag.id for t in zaehlen)
+        assert not any(t.contract_id for t in s.query(TransactionRow) if t.intern)
+
+
+def test_spaet_bestaetigtes_paar_fuehrt_den_vertrag_fort(tmp_path):
+    """Nennt die Gutschrift den Händler, fragt BankPocket nach – bis zur Antwort gibt es schon einen zweiten Vorschlag."""
+    from bankpocket.db import ContractRow, TransactionRow, make_sessionmaker
+    from bankpocket.models import Transaction
+    from bankpocket.service import markiere_interne_umbuchungen, speichere_transaktionen, sync_contracts
+    from bankpocket.umbuchungen import offene_fragen, paaren
+
+    heute = date(2026, 9, 20)
+    with make_sessionmaker(f"sqlite:///{tmp_path / 't.db'}")() as s:
+        giro, paypal = _giro_und_paypal(s)
+        tage = [date(2026, m, 10) for m in range(1, 10)]
+        speichere_transaktionen(s, giro, [Transaction(tag + timedelta(days=2), Decimal("-13.99"), "PayPal Europe",
+                                                      "PP.7712.PP . Netflix, Ihr Einkauf bei Netflix") for tag in tage])
+        s.flush()
+        sync_contracts(s, heute)
+        [vertrag] = s.query(ContractRow)
+        vertrag.bestaetigt = True
+        for tag in tage:
+            speichere_transaktionen(s, paypal, [Transaction(tag, Decimal("-13.99"), "Netflix", "", extern_id=f"eb-{tag}a"),
+                                                Transaction(tag, Decimal("13.99"), "Netflix", "", extern_id=f"eb-{tag}b")])
+        s.flush()
+        markiere_interne_umbuchungen(s)
+        s.flush()
+        sync_contracts(s, heute)
+        assert s.query(ContractRow).filter_by(typ="ausgabe").count() == 2
+        for _, a, b in offene_fragen(s):
+            paaren(a, b)
+        s.flush()
+        sync_contracts(s, heute)
+        s.flush()
+        assert [c.id for c in s.query(ContractRow).filter_by(typ="ausgabe")] == [vertrag.id]
+        assert vertrag.letzte_zahlung == tage[-1] and not vertrag.nicht_mehr_erkannt
+        assert all(t.contract_id == vertrag.id for t in s.query(TransactionRow) if t.betrag < 0 and not t.intern)

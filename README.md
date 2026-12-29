@@ -47,7 +47,7 @@ es nach außen gibt, steht unter [Was deinen Server verlässt](#was-deinen-serve
 <p align="center"><i>Alle Bilder zeigen die mitgelieferten Demo-Daten (alles erfunden).</i></p>
 
 **Unterstützt:** FinTS-Banken · Trade Republic · Binance · Splitwise · über Enable Banking auch Bank Norwegian, N26,
-Revolut, Commerzbank, Santander, bunq und Wise · alles andere per [CSV-Import oder von Hand](#konten-ohne-bankanbindung)
+Revolut, Commerzbank, Santander, bunq, Wise und PayPal · alles andere per [CSV-Import oder von Hand](#konten-ohne-bankanbindung)
 
 > [!NOTE]
 > **Stand und Haftung:** BankPocket ist ein privates Projekt ohne Gewähr und steht in keiner Verbindung zu den
@@ -62,7 +62,7 @@ Revolut, Commerzbank, Santander, bunq und Wise · alles andere per [CSV-Import o
   comdirect und rund 2.000 weitere deutsche Banken), 4× täglich
 - **Freigabe per Banking-App** (ING-App, SecurePlus-App) – etwa alle 90 Tage einmal bestätigen
 - **Trade Republic** (Verrechnungskonto + Depot mit Plus/Minus seit Kauf und Wertverlauf je Position),
-  **Bank Norwegian** (Kreditkarte), **N26**, **Revolut**, **Commerzbank**, **Santander**, **bunq** und **Wise** (alle über Enable Banking), **Binance** (Krypto in Euro) und **Splitwise**
+  **Bank Norwegian** (Kreditkarte), **N26**, **Revolut**, **Commerzbank**, **Santander**, **bunq**, **Wise** und **PayPal** (alle über Enable Banking), **Binance** (Krypto in Euro) und **Splitwise**
 - **Budgets** je Kategorie mit Warnung bei 80 % und Hochrechnung bis Monatsende
 - **Übersicht** mit Kontogruppen, Salden, Gesamtsumme und **„vom Gehalt verfügbar“**: erkennt, wann dein Gehalt
   kommt (fester Tag oder z. B. letzter Bankarbeitstag, mit Wochenenden und Feiertagen), zeigt was pro Tag
@@ -174,7 +174,7 @@ wie die Quelle hergibt.
 | **ING, Consorsbank** | Zugangsdaten eingeben → in der ING- bzw. SecurePlus-App bestätigen, falls die Bank danach fragt. Consorsbank: als Login die Kontonummer mit `001` am Ende. Beide liefern nur die letzten 90 Tage |
 | **Sparkasse, Volksbank, DKB & Co.** | Bank per Name, Ort, BLZ oder IBAN suchen → Zugangsdaten eingeben → in der Banking-App (S-pushTAN, SecureGo plus, DKB-App …) bestätigen |
 | **Trade Republic** | Handynummer mit Ländervorwahl (+49 …) + PIN → Anmeldung in der Trade-Republic-App bestätigen; ist dort die Zwei-Faktor-Anmeldung per Authenticator eingerichtet, erst den Code eingeben, dann in der App bestätigen. Inoffizielle Schnittstelle (pytr) – kann brechen, wenn Trade Republic etwas ändert |
-| **Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise** | Auf enablebanking.com kostenlos eine App für „Production“ registrieren, als Redirect-URL die in BankPocket angezeigte Adresse eintragen, das eigene Konto über „Activate by linking accounts“ freischalten, dann Application-ID und Inhalt der `.pem`-Datei in BankPocket einfügen. Ohne HTTPS landest du nach der Freigabe auf einer Fehlerseite – deren Adresse kopierst du in BankPocket. Freigabe etwa alle 90 bis 180 Tage. Die Anwendung gilt für alle Banken: Application-ID und Schlüssel müssen nur einmal eingegeben werden. Alle außer Bank Norwegian sind noch nicht mit echten Konten erprobt – wird eine Bank von Enable Banking nicht angeboten, bleibt der CSV-Export (siehe unten) |
+| **Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal** | Auf enablebanking.com kostenlos eine App für „Production“ registrieren, als Redirect-URL die in BankPocket angezeigte Adresse eintragen, das eigene Konto über „Activate by linking accounts“ freischalten, dann Application-ID und Inhalt der `.pem`-Datei in BankPocket einfügen. Ohne HTTPS landest du nach der Freigabe auf einer Fehlerseite – deren Adresse kopierst du in BankPocket. Freigabe etwa alle 90 bis 180 Tage. Die Anwendung gilt für alle Banken: Application-ID und Schlüssel müssen nur einmal eingegeben werden. Alle außer Bank Norwegian und PayPal sind noch nicht mit echten Konten erprobt – wird eine Bank von Enable Banking nicht angeboten, bleibt der CSV-Export (siehe unten) |
 | **Binance** | Lese-Schlüssel anlegen (Profil → API-Verwaltung, nur „Lesen“), Key + Secret einfügen |
 | **Splitwise** | Ohne Pro: als Konto anlegen und über „Stand eintragen“ den aktuellen Stand eintippen. Mit Splitwise Pro: auf secure.splitwise.com/apps eine App registrieren, den „API key“ einfügen |
 
@@ -326,7 +326,7 @@ Es gibt keinen BankPocket-Dienst und keine Nutzungsstatistik. Verbindungen nach 
 |---|---|---|
 | Deine Bank (FinTS), Trade Republic, Binance, Splitwise | Zugangsdaten und Abfragen, direkt | nur für verbundene Konten |
 | Trade Republic | zusätzlich die ISINs aus deinen anderen Depots, um deren Kursverlauf zu holen | nur wenn Trade Republic verbunden ist |
-| Enable Banking | Umsätze und Salden laufen über diesen Zwischendienst | nur für Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise |
+| Enable Banking | Umsätze und Salden laufen über diesen Zwischendienst | nur für Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal |
 | Google, ersatzweise DuckDuckGo | Internetadresse bekannter Anbieter (z. B. `netflix.com`), um das Logo zu holen – daraus lässt sich ablesen, welche Anbieter bei dir vorkommen, aber keine Beträge oder Buchungen | je Anbieter einmal; derzeit nicht abschaltbar |
 | Mistral | Händlername und gekürzter Verwendungszweck; bei „Frag deine Zahlen“ die Frage und deine Kategorien | nur mit eigenem API-Schlüssel |
 | Push-Dienst des Browsers | Ende-zu-Ende verschlüsselte Hinweise | nur mit eingeschaltetem Push |
@@ -376,6 +376,9 @@ PINs und der Inhalt der Bankdialoge stehen dort nicht.
 - Banken über FinTS brauchen die Produkt-ID (siehe Voraussetzungen); ohne sie schlägt der Abruf fehl.
 - Bank Norwegian über Enable Banking funktioniert im kostenlosen Zugang nur für die eigenen, dort verknüpften
   Konten. Für fremde Nutzer bräuchte es je eine eigene Enable-Banking-App oder einen Vertrag mit Enable Banking.
+- PayPal über Enable Banking: Zieht PayPal einen Einkauf vom Bankkonto ein,
+  verbindet BankPocket Abbuchung und PayPal-Gutschrift, damit er nur einmal zählt; das klappt nur, wenn PayPal die Gutschrift
+  mitliefert. Ein früheres PayPal-Konto aus dem CSV-Import lässt sich beim Bearbeiten des Kontos mit dem neuen zusammenführen.
 - Die Consorsbank lässt sich über Enable Banking nicht verknüpfen (Stand Oktober 2026); sie läuft über FinTS.
 - ING und Consorsbank geben per Abruf nur 90 Tage heraus; Älteres kommt per CSV-Import.
 - Binance liefert nur Guthaben, keine einzelnen Umsätze.

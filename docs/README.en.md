@@ -47,7 +47,7 @@ connection is listed under [What leaves your server](#what-leaves-your-server).
 <p align="center"><i>All screenshots show the bundled demo data (all made up).</i></p>
 
 **Supported:** FinTS banks · Trade Republic · Binance · Splitwise · via Enable Banking also Bank Norwegian, N26,
-Revolut, Commerzbank, Santander, bunq and Wise · everything else by
+Revolut, Commerzbank, Santander, bunq, Wise and PayPal · everything else by
 [CSV import or by hand](#accounts-without-a-bank-connection)
 
 > [!NOTE]
@@ -66,7 +66,7 @@ Revolut, Commerzbank, Santander, bunq and Wise · everything else by
   and around 2,000 more German banks), four times a day
 - **Approval in your banking app** (ING app, SecurePlus app) – confirm once roughly every 90 days
 - **Trade Republic** (cash account + portfolio with gain/loss since purchase and value history per position),
-  **Bank Norwegian** (credit card), **N26**, **Revolut**, **Commerzbank**, **Santander**, **bunq** and **Wise** (all via Enable Banking), **Binance** (crypto in euros) and **Splitwise**
+  **Bank Norwegian** (credit card), **N26**, **Revolut**, **Commerzbank**, **Santander**, **bunq**, **Wise** and **PayPal** (all via Enable Banking), **Binance** (crypto in euros) and **Splitwise**
 - **Budgets** per category with a warning at 80 % and a projection to the end of the month
 - **Overview** with account groups, balances, total and **“available from your salary”**: detects when your
   salary arrives (fixed day or e.g. last banking day, with weekends and public holidays), shows what is left per
@@ -179,7 +179,7 @@ history as the source provides.
 | **ING, Consorsbank** | Enter credentials → confirm in the ING or SecurePlus app if the bank asks. Consorsbank: the login is the account number followed by `001`. Both only return the last 90 days |
 | **Sparkasse, Volksbank, DKB & co.** | Search the bank by name, city, BLZ or IBAN → enter credentials → confirm in the banking app (S-pushTAN, SecureGo plus, DKB app …) |
 | **Trade Republic** | Phone number with country code (+49 …) + PIN → confirm the login in the Trade Republic app; if two-factor login with an authenticator is set up there, enter the code first, then confirm in the app. Unofficial interface (pytr) – may break when Trade Republic changes something |
-| **Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise** | Register a free app for “Production” on enablebanking.com, enter the address shown in BankPocket as redirect URL, activate your own account via “Activate by linking accounts”, then paste the application ID and the content of the `.pem` file into BankPocket. Without HTTPS you end up on an error page after approval – copy its address into BankPocket. Approval roughly every 90 to 180 days. The same application covers all banks, so the application ID and key are entered once. All except Bank Norwegian have not been tried with real accounts yet – if Enable Banking does not offer a bank, use the CSV export (see below) |
+| **Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal** | Register a free app for “Production” on enablebanking.com, enter the address shown in BankPocket as redirect URL, activate your own account via “Activate by linking accounts”, then paste the application ID and the content of the `.pem` file into BankPocket. Without HTTPS you end up on an error page after approval – copy its address into BankPocket. Approval roughly every 90 to 180 days. The same application covers all banks, so the application ID and key are entered once. All except Bank Norwegian and PayPal have not been tried with real accounts yet – if Enable Banking does not offer a bank, use the CSV export (see below) |
 | **Binance** | Create a read-only key (Profile → API Management, “Reading” only), paste key + secret |
 | **Splitwise** | Without Pro: create it as an account and type in the current balance via “Stand eintragen”. With Splitwise Pro: register an app on secure.splitwise.com/apps and paste the “API key” |
 
@@ -332,7 +332,7 @@ There is no BankPocket service and no usage tracking. Outgoing connections only 
 |---|---|---|
 | Your bank (FinTS), Trade Republic, Binance, Splitwise | credentials and requests, directly | only for connected accounts |
 | Trade Republic | additionally the ISINs in your other portfolios, to fetch their price history | only if Trade Republic is connected |
-| Enable Banking | transactions and balances pass through this intermediary | only for Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise |
+| Enable Banking | transactions and balances pass through this intermediary | only for Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal |
 | Google, DuckDuckGo as fallback | web address of known merchants (e.g. `netflix.com`) to fetch the logo – this reveals which merchants you use, but no amounts or transactions | once per merchant; cannot be switched off yet |
 | Mistral | merchant name and shortened payment reference; for “Frag deine Zahlen” the question and your categories | only with your own API key |
 | Your browser's push service | end-to-end encrypted notifications | only with push enabled |
@@ -376,6 +376,9 @@ the content of the bank dialogs are not in there.
 
 - Banks via FinTS need the product ID (see requirements); without it the sync fails.
 - Bank Norwegian via Enable Banking only works for your own accounts linked there in the free tier.
+- PayPal via Enable Banking: When PayPal collects a purchase from your bank
+  account, BankPocket pairs the debit with the PayPal credit so it counts once; this only works if PayPal reports the credit.
+  An earlier PayPal account from the CSV import can be merged into the new one when editing the account.
 - Consorsbank cannot be linked via Enable Banking (as of October 2026); it runs via FinTS.
 - ING and Consorsbank only return 90 days via sync; older data comes via CSV import.
 - Binance only provides balances, no individual transactions.

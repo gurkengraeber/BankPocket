@@ -31,6 +31,7 @@
     ['santander', 'Santander', '?quelle=enablebanking&bank=santander'],
     ['bunq', 'bunq', '?quelle=enablebanking&bank=bunq'],
     ['wise', 'Wise', '?quelle=enablebanking&bank=wise'],
+    ['paypal', 'PayPal', '?quelle=enablebanking&bank=paypal'],
     ['binance', 'Binance', '?quelle=binance'],
   ];
 
@@ -70,7 +71,7 @@
     }
   }
 
-  // PayPal hat keinen Abruf für Privatkonten – der Weg führt über den CSV-Export der Aktivitäten
+  // PayPal ohne Enable Banking: CSV-Export der Aktivitäten importieren
   function paypalOeffnen() {
     const da = konten.find((k) => k.quelle === 'paypal');
     csvKonto = da?.id ?? 'neu';
@@ -156,8 +157,8 @@
     <button class="zeile" onclick={paypalOeffnen}>
       <BankAvatar quelle="paypal" name="PayPal" />
       <span class="flex-1">
-        <span class="block text-[17px] font-medium">PayPal</span>
-        <span class="text-[13px] text-muted">Aktivitäten bei PayPal als CSV herunterladen und hier importieren</span>
+        <span class="block text-[17px] font-medium">PayPal per CSV</span>
+        <span class="text-[13px] text-muted">Ohne Enable Banking: Aktivitäten bei PayPal herunterladen und hier importieren</span>
       </span>
       <ChevronRight size={20} class="text-faint" />
     </button>

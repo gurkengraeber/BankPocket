@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import delete, func, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from .contracts import (FALLBACK, KEINE_IBAN, PRICE_CHANGE_THRESHOLD, SCHWANKENDE_ERTRAEGE, SCHWANKUNG_MAX, TURNI,
                         aehnlichkeit, compute_status, add_months, detect_contracts, juengster_rhythmus, muster,
@@ -334,10 +334,42 @@ class SyncErgebnis:
         return {"neu": [c.name for c in self.neu], "aktualisiert": self.aktualisiert}
 
 
+def _vertraege_zu_paypal(session: Session) -> None:
+    """Ist die PayPal-Abbuchung auf dem Bankkonto mit ihrer Gutschrift im PayPal-Konto verbunden, zählt nur noch der
+    Einkauf dort. Er übernimmt den Vertrag der Abbuchung – sonst gälte ein bestätigter Vertrag als eingestellt und
+    daneben entstünde ein neuer."""
+    from .umbuchungen import paypal_einkauf
+    session.flush()
+    gegen = aliased(TransactionRow)
+    paare = session.execute(select(TransactionRow, gegen).join(gegen, TransactionRow.gegenbuchung_id == gegen.id)
+                            .join(Account, Account.id == gegen.account_id)
+                            .where(Account.quelle == "paypal", TransactionRow.betrag < 0, TransactionRow.intern.is_(True),
+                                   TransactionRow.contract_id.is_not(None))
+                            .order_by(TransactionRow.buchungsdatum, TransactionRow.id)).all()
+    for abbuchung, gutschrift in paare:
+        einkauf = paypal_einkauf(session, abbuchung, gutschrift)
+        if einkauf is None:
+            continue
+        if einkauf.contract_id:  # inzwischen selbst vorgeschlagen: der Vorschlag geht im bestätigten Vertrag auf
+            vorschlag = einkauf.contract_id
+            session.execute(update(TransactionRow).where(TransactionRow.contract_id == vorschlag,
+                                                         TransactionRow.vertrag_fix.is_(False))
+                            .values(contract_id=abbuchung.contract_id))
+            session.delete(session.get(ContractRow, vorschlag))
+        einkauf.contract_id, einkauf.vertrag_fix = abbuchung.contract_id, abbuchung.vertrag_fix
+        einkauf.kategorie = einkauf.kategorie or abbuchung.kategorie
+        abbuchung.contract_id, abbuchung.vertrag_fix = None, False
+        c = session.get(ContractRow, einkauf.contract_id)
+        if c is not None and c.quelle == "manuell":  # selbst angelegt: künftige Zahlungen am Einkauf erkennen
+            c.muster = muster(_to_dataclass(einkauf)) or c.muster
+        session.flush()
+
+
 def sync_contracts(session: Session, today: date | None = None) -> SyncErgebnis:
     """Erkennung über alle Buchungen laufen lassen und mit der DB abgleichen.
     Nutzeränderungen (Name/Kategorie, Entfernen) bleiben erhalten."""
     today = today or date.today()
+    _vertraege_zu_paypal(session)
     rows = list(session.scalars(
         select(TransactionRow).join(Account).where(
             TransactionRow.intern.is_(False), Account.typ.in_(VERTRAGS_KONTOTYPEN), Account.quelle != "manuell")))
@@ -354,7 +386,8 @@ def sync_contracts(session: Session, today: date | None = None) -> SyncErgebnis:
     eigene_muster = _eigene_vertraege_fuellen(session, eigene, by_obj, txs)
     ergebnis, found = SyncErgebnis(), set()
     # was zu einem selbst angelegten Vertrag gehört, braucht keine Erkennung mehr
-    erkannt = detect_contracts([t for t in txs if muster(t) not in eigene_muster] if eigene_muster else txs, today,
+    erkannt = detect_contracts([t for t in txs if muster(t) not in eigene_muster
+                                and by_obj[id(t)].contract_id not in manuelle] if eigene_muster else txs, today,
                                bestaetigt={k for k, c in existing.items() if c.gilt and not c.entfernt},
                                entfernt={k for k, c in existing.items() if c.entfernt})
     schluessel_erkannt = {d.schluessel for d in erkannt}
