@@ -178,9 +178,15 @@
     </div>
     <button class="mt-5 text-[15px] font-medium text-muted" onclick={abbrechen}>Abbrechen</button>
   {:else if live.phase === 'fertig'}
-    <span class="mb-5 mt-4 grid size-20 place-items-center rounded-full bg-accent-soft text-accent"><CircleCheck size={44} /></span>
-    <h2 class="text-[24px] font-bold tracking-tight">Alles aktuell</h2>
-    <p class="mt-2 text-[15px] text-muted">{live.text}</p>
+    {#if live.status === 'unvollstaendig'}
+      <span class="mb-5 mt-4 grid size-20 place-items-center rounded-full bg-warn-soft text-warn"><CircleAlert size={44} /></span>
+      <h2 class="text-[24px] font-bold tracking-tight">Nicht alles geladen</h2>
+      <p class="mt-2 max-w-sm text-[15px] text-muted">{live.text} Der nächste Abruf versucht es wieder.</p>
+    {:else}
+      <span class="mb-5 mt-4 grid size-20 place-items-center rounded-full bg-accent-soft text-accent"><CircleCheck size={44} /></span>
+      <h2 class="text-[24px] font-bold tracking-tight">Alles aktuell</h2>
+      <p class="mt-2 text-[15px] text-muted">{live.text}</p>
+    {/if}
     {#if live.konten?.length}
       <div class="karte mt-6 w-full overflow-hidden text-left">
         {#each live.konten as k (k.id)}

@@ -21,6 +21,7 @@
     ok: ['Aktiv', 'text-muted'],
     neu: ['Bereit', 'text-muted'],
     laeuft: ['Aktualisiert …', 'text-muted'],
+    unvollstaendig: ['Abruf unvollständig', 'text-warn'],
     fehler: ['Fehler', 'text-neg'],
     freigabe_noetig: ['Freigabe nötig', 'text-warn'],
     auswahl_noetig: ['Auswahl nötig', 'text-warn'],

@@ -63,7 +63,7 @@ class Connection(Base):
     tan_verfahren: Mapped[str | None] = mapped_column(String(10))
     tan_verfahren_name: Mapped[str | None] = mapped_column(String(80))
     tan_medium: Mapped[str | None] = mapped_column(String(80))
-    # neu | laeuft | ok | fehler | freigabe_noetig | auswahl_noetig | pin_falsch | gesperrt
+    # neu | laeuft | ok | unvollstaendig | fehler | freigabe_noetig | auswahl_noetig | pin_falsch | gesperrt
     status: Mapped[str] = mapped_column(String(20), default="neu")
     meldung: Mapped[str] = mapped_column(Text, default="")
     letzter_versuch: Mapped[datetime | None] = mapped_column(DateTime)
@@ -89,6 +89,8 @@ class Account(Base):
     iban: Mapped[str | None] = mapped_column(String(40))
     kontonummer: Mapped[str | None] = mapped_column(String(40))
     unterkonto: Mapped[str | None] = mapped_column(String(10))
+    # Der Erstabruf ist gescheitert oder lief ohne Freigabe: beim nächsten Abruf in der App die ganze Historie holen
+    historie_offen: Mapped[bool] = mapped_column(Boolean, default=False)
     balances: Mapped[list[Balance]] = relationship(back_populates="account", cascade="all, delete-orphan")
 
 

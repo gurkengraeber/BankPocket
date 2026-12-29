@@ -2,6 +2,20 @@
 
 Die wichtigsten Änderungen, neueste zuerst.
 
+## 30.12.2026
+
+**Behoben**
+
+- Kann eine Bank über FinTS den Kontostand liefern, die Umsätze aber nicht (oder umgekehrt), galt die Verbindung trotzdem
+  als aktuell. Jetzt steht dort „Abruf unvollständig“ und was fehlt. BankPocket versucht es beim nächsten Abruf wieder.
+- Scheitert der allererste Abruf der Umsätze, holt der nächste Abruf in der App die ganze Historie nach. Bisher blieb es
+  bei rund 90 Tagen.
+- CSV-Import: Verschiedene Buchungen mit gleichem Datum und Betrag gingen verloren, wenn sie in getrennten Dateien standen.
+  Jetzt werden sie übernommen. Ist unklar, ob eine Buchung schon da ist, fragt der Import nach („Schon vorhanden?“).
+  Fehlt dir eine Buchung aus einem früheren Import, importiere die Datei noch einmal.
+- Ältere Umsätze lassen sich per CSV auch in ein Konto mit Bankanbindung laden. Die README beschrieb das schon, in der
+  Auswahl fehlten diese Konten.
+
 ## 29.12.2026
 
 **Sicherheit – bitte aktualisieren**

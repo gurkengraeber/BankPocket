@@ -29,7 +29,22 @@ MANUELL_UEBERSPRINGEN = {"pin_falsch", "gesperrt", "laeuft"}
 STATUS_FUER_FEHLER = {PinFalsch: "pin_falsch", ZugangGesperrt: "gesperrt", FreigabeNoetig: "freigabe_noetig",
                       AuswahlNoetig: "auswahl_noetig", Abgebrochen: "abgebrochen"}
 FEHLER_BIS_HINWEIS = 3
+NICHT_GELADEN = {"Umsätze": "Umsätze konnten nicht geladen werden", "Kontostand": "Der Kontostand konnte nicht geladen werden",
+                 "Depotbestand": "Der Depotbestand konnte nicht geladen werden"}
 VERLAUF_TAGE = 28  # so weit zurück werden Lücken im Verlauf gesucht (Binance liefert knapp 30 Tage)
+
+
+def fehlt_text(fehlt: list[tuple[str, str]]) -> str:
+    """[(Konto, was fehlt)] → „Umsätze konnten nicht geladen werden (Girokonto, Tagesgeld).“"""
+    konten: dict[str, list[str]] = {}
+    for konto, was in fehlt:
+        konten.setdefault(was, []).append(konto)
+    return " ".join(f"{NICHT_GELADEN[was]} ({', '.join(namen)})." for was, namen in konten.items())
+
+
+def erste_historie(fa: FetchedAccount) -> bool:
+    """Kommen die Umsätze dieses Kontos zum ersten Mal (oder nachgeholt)? Dann ist nichts davon eine Neuigkeit."""
+    return fa.historie_offen is not None and bool(fa.transaktionen)
 
 
 @dataclass
@@ -174,6 +189,8 @@ class SyncManager:
         juengste = lambda db, konto: db.scalar(  # noqa: E731
             select(func.max(TransactionRow.buchungsdatum)).where(TransactionRow.account_id == konto))
         for acc in s.scalars(select(Account).where(Account.connection_id == conn.id)):
+            if acc.historie_offen and ia.interaktiv:
+                continue  # wie beim Erstabruf die ganze Historie anfragen
             if acc.id in ziele:  # die Umsätze liegen in der gemeinsamen Kasse
                 andere, konto, _ = ziele[acc.id]
                 with andere.session_factory() as s2:
@@ -254,6 +271,9 @@ class SyncManager:
         elif status == "fehler" and conn.fehler_in_folge == FEHLER_BIS_HINWEIS:
             self.ctx.notifier.hinweis(s, "fehler", f"{conn.name}: Abruf schlägt fehl", meldung, link=link,
                                       schluessel=f"fehler|{conn.id}|{heute}")
+        elif status == "unvollstaendig" and conn.fehler_in_folge == FEHLER_BIS_HINWEIS:
+            self.ctx.notifier.hinweis(s, "fehler", f"{conn.name}: Abruf unvollständig", meldung, link=link,
+                                      schluessel=f"unvollstaendig|{conn.id}|{heute}")
 
     def _speichern(self, conn_id: int, erg: FetchResult, ia: Interaktion, erstverbindung: bool) -> None:
         heute, jetzt = self.ctx.today(), self.ctx.now()
@@ -262,7 +282,7 @@ class SyncManager:
         neues_konto = False
         with self.schreiben, self.ctx.session_factory() as s:
             conn = s.get(Connection, conn_id)
-            konten_info, neue_umsaetze = [], 0
+            konten_info, neue_umsaetze, fehlt = [], 0, []
             for fa in erg.konten:
                 acc = self._konto_finden(s, conn, fa)
                 neu = acc is None
@@ -273,7 +293,13 @@ class SyncManager:
                     s.add(acc)
                     s.flush()
                 neues_konto |= neu
-                acc.connection_id, acc.zuletzt_aktualisiert = conn.id, jetzt
+                acc.connection_id = conn.id
+                if fa.fehlt:
+                    fehlt += [(acc.name, was) for was in fa.fehlt]
+                else:
+                    acc.zuletzt_aktualisiert = jetzt
+                if fa.historie_offen is not None:
+                    acc.historie_offen = fa.historie_offen
                 if acc.id in ziele:
                     andere, konto, liefert = ziele[acc.id]
                     if liefert:
@@ -300,15 +326,22 @@ class SyncManager:
             conn.tan_verfahren = erg.tan_verfahren or conn.tan_verfahren
             conn.tan_verfahren_name = erg.tan_verfahren_name or conn.tan_verfahren_name
             conn.tan_medium = erg.tan_medium if erg.tan_medium is not None else conn.tan_medium
-            conn.status, conn.meldung, conn.fehler_in_folge = "ok", "", 0
-            conn.letzter_erfolg = jetzt
+            if fehlt:  # letzter_erfolg bleibt stehen: „aktuell“ ist die Verbindung nicht
+                conn.status, conn.meldung = "unvollstaendig", fehlt_text(fehlt)
+                conn.fehler_in_folge += 1
+                if not ia.interaktiv:
+                    self._fehler_melden(s, conn, conn.status, conn.meldung)
+            else:
+                conn.status, conn.meldung, conn.fehler_in_folge = "ok", "", 0
+                conn.letzter_erfolg = jetzt
+            status, meldung = conn.status, conn.meldung
             if erg.freigabe_erfolgt:
                 conn.letzte_freigabe = jetzt
 
             markiere_interne_umbuchungen(s)
             s.flush()
             vertraege = sync_contracts(s, heute)
-            if not erstverbindung:  # beim ersten Import der Historie wäre alles „neu“
+            if not erstverbindung and not any(map(erste_historie, erg.konten)):  # beim ersten Import der Historie wäre alles „neu“
                 melde_vertragsereignisse(self.ctx.notifier, s, vertraege, heute, push=not ia.interaktiv)
                 pruefe_budgets(self.ctx.notifier, s, heute, push=not ia.interaktiv)
             s.commit()
@@ -317,8 +350,8 @@ class SyncManager:
         geliefert = {nr: andere.manager.annehmen(konten, erg.kurse, push=not ia.interaktiv)
                      for nr, (andere, konten) in lieferungen.items()}
         gesamt = neue_umsaetze + sum(geliefert.values())
-        ia.melden("fertig", f"{len(konten_info)} Konten aktualisiert, {gesamt} neue Umsätze.",
-                  konten=konten_info, neue_umsaetze=gesamt, status="ok")
+        ia.melden("fertig", meldung or f"{len(konten_info)} Konten aktualisiert, {gesamt} neue Umsätze.",
+                  konten=konten_info, neue_umsaetze=gesamt, status=status)
         if neue_umsaetze:
             with self.ctx.session_factory() as s:
                 ki.nachlauf(self.ctx, s)
@@ -330,7 +363,9 @@ class SyncManager:
     @staticmethod
     def _konto_fuellen(s, acc: Account, fa: FetchedAccount, heute) -> int:
         """Umsätze, Bestand und Kontostand übernehmen. Gibt die Zahl der neuen Umsätze zurück."""
-        neu = speichere_transaktionen(s, acc, fa.transaktionen) if fa.transaktionen else 0
+        # Kommt die ganze Historie, können ältere Buchungen schon aus einer CSV-Datei da sein – mit anderem Text
+        abgleich = "abruf" if fa.historie_offen is False else ""
+        neu = speichere_transaktionen(s, acc, fa.transaktionen, abgleich=abgleich) if fa.transaktionen else 0
         if fa.holdings is not None:
             holdings_setzen(s, acc, heute, fa.holdings)
         if fa.saldo_verlauf is not None:
@@ -342,6 +377,7 @@ class SyncManager:
     def annehmen(self, konten: list[tuple[int, FetchedAccount]], kurse, push: bool) -> int:
         """Umsätze zugeordneter Konten aus dem Bankzugang eines Mitglieds speichern (diese Kasse ist eine gemeinsame)."""
         heute, jetzt, neu, bekannt = self.ctx.today(), self.ctx.now(), 0, False
+        historie = False
         with self.ctx.aktiv(), self.schreiben:
             if self.geschlossen:
                 return 0
@@ -351,15 +387,17 @@ class SyncManager:
                     if acc is None:
                         continue
                     bekannt |= bool(s.scalar(select(TransactionRow.id).where(TransactionRow.account_id == konto).limit(1)))
+                    historie |= erste_historie(fa)
                     neu += self._konto_fuellen(s, acc, fa, heute)
-                    acc.zuletzt_aktualisiert = jetzt
+                    if not fa.fehlt:
+                        acc.zuletzt_aktualisiert = jetzt
                     if fa.typ == "depot":
                         for symbol, punkte in (kurse or {}).items():
                             kurse_ergaenzen(s, symbol, punkte)
                 markiere_interne_umbuchungen(s)
                 s.flush()
                 vertraege = sync_contracts(s, heute)
-                if bekannt:  # beim ersten Mal wäre die ganze Historie „neu“
+                if bekannt and not historie:  # beim ersten Mal wäre die ganze Historie „neu“
                     melde_vertragsereignisse(self.ctx.notifier, s, vertraege, heute, push=push)
                     pruefe_budgets(self.ctx.notifier, s, heute, push=push)
                 s.commit()

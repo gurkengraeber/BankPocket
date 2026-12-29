@@ -605,26 +605,49 @@ class FinTSSource:
             return self._call(client, client.get_transactions, acc, start, self.heute) or []
 
     def _konto_laden(self, client, acc, fa: FetchedAccount, ops: dict, speicher: int | None) -> None:
-        """Ein Konto laden. Fehler bei einem Konto stoppen nicht die anderen (außer Anmeldefehler)."""
+        """Ein Konto laden. Fehler bei einem Konto stoppen nicht die anderen (außer Anmeldefehler), stehen aber in
+        fa.fehlt – sonst sähe ein gescheiterter Abruf aus wie „keine neuen Umsätze“."""
         self.ia.melden("abruf", f"Lade {fa.name} …")
-        try:
-            if fa.typ == "depot":
-                holdings = self._call(client, client.get_holdings, acc) or []
-                fa.holdings = [holding_zu_daten(h, self.heute) for h in holdings]
-                fa.saldo = sum((h.wert for h in fa.holdings), Decimal(0))
-                fa.saldo_datum = self.heute
-                return
-            if ops.get(FinTSOperations.GET_BALANCE, True):
-                saldo = self._call(client, client.get_balance, acc)
-                if saldo is not None:
-                    fa.saldo = Decimal(saldo.amount.amount)
-                    fa.saldo_datum = _datum(saldo.date)
-            start = self._startdatum(acc.iban or acc.accountnumber, speicher)
-            umsaetze = self._umsaetze(client, acc, start)
+        if fa.typ == "depot":
+            self._teil_laden(fa, "Depotbestand", True, lambda: self._bestand_laden(client, acc, fa))
+            return
+        if ops.get(FinTSOperations.GET_BALANCE, True):
+            self._teil_laden(fa, "Kontostand", True, lambda: self._saldo_laden(client, acc, fa))
+        schluessel = acc.iban or acc.accountnumber
+
+        def umsaetze_laden() -> None:
+            umsaetze = self._umsaetze(client, acc, self._startdatum(schluessel, speicher))
             fa.transaktionen = [t for t in (mt940_zu_transaktion(u.data) for u in umsaetze) if t]
+
+        # Sagt die Bank selbst, dass es für das Konto keine Umsatzabfrage gibt, ist ein Fehler dabei zu erwarten
+        angeboten = ops.get(FinTSOperations.GET_TRANSACTIONS) is not False
+        geladen = self._teil_laden(fa, "Umsätze", angeboten, umsaetze_laden)
+        if angeboten and schluessel not in self.letzte_buchung:
+            fa.historie_offen = not (geladen and self.ia.interaktiv)  # ohne Freigabe kommen nur rund 90 Tage
+
+    def _bestand_laden(self, client, acc, fa: FetchedAccount) -> None:
+        holdings = self._call(client, client.get_holdings, acc) or []
+        fa.holdings = [holding_zu_daten(h, self.heute) for h in holdings]
+        fa.saldo = sum((h.wert for h in fa.holdings), Decimal(0))
+        fa.saldo_datum = self.heute
+
+    def _saldo_laden(self, client, acc, fa: FetchedAccount) -> None:
+        saldo = self._call(client, client.get_balance, acc)
+        if saldo is not None:
+            fa.saldo = Decimal(saldo.amount.amount)
+            fa.saldo_datum = _datum(saldo.date)
+
+    @staticmethod
+    def _teil_laden(fa: FetchedAccount, was: str, melden: bool, laden: Callable[[], None]) -> bool:
+        try:
+            laden()
+            return True
         except _AUTH_FEHLER:
             raise
         except FinTSError as e:
-            log.warning("Abruf für %s fehlgeschlagen: %s", fa.name, e)
+            log.warning("%s für %s nicht geladen: %s", was, fa.name, e)
         except (TypeError, KeyError, ValueError, AttributeError) as e:  # Eigenheiten einzelner Banken in python-fints
-            log.warning("Abruf für %s fehlgeschlagen: %s", fa.name, e, exc_info=True)
+            log.warning("%s für %s nicht geladen: %s", was, fa.name, e, exc_info=True)
+        if melden:
+            fa.fehlt.append(was)
+        return False
