@@ -14,6 +14,10 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   dessen Abruf den Jahresverlauf für die Wertpapiere der anderen Depots mit – soweit Trade Republic sie kennt.
 - **Wenn die Bank ablehnt**: Bei Banken über FinTS steht hinter der Fehlermeldung die „Meldung der Bank“ mit deren
   Fehlernummer und Text.
+- **Abruf unvollständig**: Eine Bank über FinTS hat nur einen Teil geliefert, etwa den Kontostand, aber keine Umsätze.
+  Was fehlt, steht in der Übersicht und auf der Seite der Verbindung. Der nächste Abruf versucht es wieder.
+- **„Schon vorhanden?“ beim CSV-Import**: Gibt es im Konto am selben Tag schon eine Buchung über denselben Betrag und ist
+  nicht klar, ob es dieselbe ist, wählst du aus, was dazukommt. Ohne Auswahl bleibt alles, wie es ist.
 - **Zum Startbildschirm**: Auf dem Handy erscheint in der Übersicht unten ein kleiner Hinweis (einmal wegtippen,
   dann bleibt er weg), der Knopf steht weiter in den Einstellungen. Ohne HTTPS legt der Browser nur eine
   Verknüpfung an; als echte App (eigenes Fenster, Push) lässt sich BankPocket erst über HTTPS installieren.

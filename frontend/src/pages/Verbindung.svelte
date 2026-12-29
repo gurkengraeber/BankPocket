@@ -19,6 +19,7 @@
     ok: ['Verbunden', 'bg-accent-soft text-pos'],
     neu: ['Bereit', 'bg-card-hi text-muted'],
     laeuft: ['Aktualisiert gerade', 'bg-card-hi text-muted'],
+    unvollstaendig: ['Abruf unvollständig', 'bg-warn-soft text-warn'],
     fehler: ['Fehler beim Abruf', 'bg-neg-soft text-neg'],
     freigabe_noetig: ['Freigabe nötig', 'bg-warn-soft text-warn'],
     auswahl_noetig: ['Auswahl nötig', 'bg-warn-soft text-warn'],
@@ -116,11 +117,11 @@
         {/if}
       </div>
     {:else if v.meldung && v.status !== 'ok'}
-      <div class="mt-6 rounded-2xl {v.status === 'neu' ? 'bg-card text-muted' : 'bg-neg-soft text-neg'} p-4 text-[14px] leading-relaxed">{v.meldung}</div>
+      <div class="mt-6 rounded-2xl {v.status === 'neu' ? 'bg-card text-muted' : v.status === 'unvollstaendig' ? 'bg-warn-soft text-warn' : 'bg-neg-soft text-neg'} p-4 text-[14px] leading-relaxed">{v.meldung}</div>
     {/if}
 
     <div class="karte mt-6 divide-y divide-line text-[16px]">
-      <div class="flex justify-between gap-4 px-4 py-3.5"><span class="text-muted">Zuletzt aktualisiert</span><span>{zeitpunkt(v.letzter_erfolg)}</span></div>
+      <div class="flex justify-between gap-4 px-4 py-3.5"><span class="text-muted">{v.status === 'unvollstaendig' ? 'Zuletzt vollständig' : 'Zuletzt aktualisiert'}</span><span>{zeitpunkt(v.letzter_erfolg)}</span></div>
       {#if v.freigabe_faellig_am}
         {@const faellig = new Date(`${v.freigabe_faellig_am}T23:59:59`) < new Date()}
         <div class="flex justify-between gap-4 px-4 py-3.5">

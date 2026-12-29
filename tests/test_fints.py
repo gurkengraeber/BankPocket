@@ -466,3 +466,104 @@ def test_kaufkurs_kontoart_und_rueckfall_der_umsatzabfrage(umgebung):
         assert s.scalar(select(func.count()).select_from(TransactionRow).where(
             TransactionRow.account_id == konten["Girokonto"].id)) > 5  # trotz Ablehnung beim ersten Versuch
         assert s.scalar(select(Holding.einstand)) == 80
+
+
+def _abfrage_scheitert(monkeypatch, name, nur=None):
+    from fints.exceptions import FinTSClientError
+
+    from fints_fake import FakeClient
+    original = getattr(FakeClient, name)
+
+    def kaputt(self, acc, *a):
+        if nur in (None, acc.accountnumber):
+            raise FinTSClientError("abgelehnt")
+        return original(self, acc, *a)
+
+    monkeypatch.setattr(FakeClient, name, kaputt)
+
+
+def test_gescheiterte_umsatzabfrage_gilt_nicht_als_aktuell(umgebung, monkeypatch):
+    """Saldo da, Umsätze nicht: Das darf nicht aussehen wie „keine neuen Umsätze“."""
+    bank = FakeBank(HEUTE)
+    ctx, push = umgebung(bank)
+    cid = verbindung(ctx)
+    with monkeypatch.context() as m:
+        _abfrage_scheitert(m, "get_transactions", nur="0000000001")
+        assert ctx.manager.ausfuehren(cid, interaktiv=True, erstverbindung=True) == "unvollstaendig"
+        live = ctx.manager.live(cid)
+        assert (live["phase"], live["status"]) == ("fertig", "unvollstaendig")
+        assert live["text"] == "Umsätze konnten nicht geladen werden (Girokonto)."
+        with ctx.session_factory() as s:
+            conn = s.get(Connection, cid)
+            assert (conn.meldung, conn.letzter_erfolg) == (live["text"], None)
+            konten = {a.name: a for a in s.scalars(select(Account))}
+            assert s.scalar(select(Balance.saldo).where(Balance.account_id == konten["Girokonto"].id)) == 1500
+            assert konten["Girokonto"].zuletzt_aktualisiert is None
+            assert konten["Extra-Konto"].zuletzt_aktualisiert is not None
+        assert push == []
+        for _ in range(2):  # im Hintergrund wird weiter versucht, nach drei Fehlschlägen kommt ein Hinweis
+            assert ctx.manager.ausfuehren(cid) == "unvollstaendig"
+        with ctx.session_factory() as s:
+            assert [n.titel for n in s.scalars(select(Notice))] == ["ING: Abruf unvollständig"]
+    assert ctx.manager.ausfuehren(cid) == "ok"
+    with ctx.session_factory() as s:
+        conn = s.get(Connection, cid)
+        assert (conn.meldung, conn.fehler_in_folge) == ("", 0) and conn.letzter_erfolg is not None
+
+
+def test_umsaetze_kommen_auch_ohne_kontostand(umgebung, monkeypatch):
+    ctx, _ = umgebung(FakeBank(HEUTE))
+    cid = verbindung(ctx)
+    _abfrage_scheitert(monkeypatch, "get_balance")
+    assert ctx.manager.ausfuehren(cid, interaktiv=True, erstverbindung=True) == "unvollstaendig"
+    with ctx.session_factory() as s:
+        assert s.get(Connection, cid).meldung == "Der Kontostand konnte nicht geladen werden (Girokonto, Extra-Konto)."
+        assert s.scalar(select(func.count()).select_from(TransactionRow)) == 12
+
+
+def test_nicht_angebotene_umsatzabfrage_ist_kein_fehler(umgebung, monkeypatch):
+    from fints.client import FinTSOperations
+
+    from fints_fake import FakeClient
+    original = FakeClient.get_information
+
+    def ohne_umsaetze(self):
+        info = original(self)
+        info["accounts"][1]["supported_operations"] = {FinTSOperations.GET_BALANCE: True, FinTSOperations.GET_TRANSACTIONS: False}
+        return info
+
+    monkeypatch.setattr(FakeClient, "get_information", ohne_umsaetze)
+    _abfrage_scheitert(monkeypatch, "get_transactions", nur="0000000002")
+    ctx, _ = umgebung(FakeBank(HEUTE))
+    assert ctx.manager.ausfuehren(verbindung(ctx), interaktiv=True, erstverbindung=True) == "ok"
+
+
+def test_historie_wird_nach_gescheitertem_erstabruf_nachgeholt(umgebung, monkeypatch):
+    """Ohne Freigabe kommen nur rund 90 Tage. Der nächste Abruf in der App fragt deshalb wieder die ganze Historie an –
+    einmal, ohne Buchungen zu verdoppeln und ohne alte Verträge als neu zu melden."""
+    bank = FakeBank(HEUTE)
+    ctx, push = umgebung(bank)
+    cid = verbindung(ctx)
+    with monkeypatch.context() as m:
+        _abfrage_scheitert(m, "get_transactions")
+        ctx.manager.ausfuehren(cid, interaktiv=True, erstverbindung=True)
+
+    def giro_start():
+        return next(von for nummer, von, _ in reversed(bank.zeitraeume) if nummer == "0000000001")
+
+    def anzahl():
+        with ctx.session_factory() as s:
+            return s.scalar(select(func.count()).select_from(TransactionRow))
+
+    assert ctx.manager.ausfuehren(cid) == "ok"
+    assert giro_start() == HEUTE - timedelta(days=89) and anzahl() == 8
+    with ctx.session_factory() as s:  # die älteste fehlende Buchung hat der Nutzer inzwischen per CSV ergänzt
+        giro = s.scalar(select(Account).where(Account.name == "Girokonto"))
+        s.add(TransactionRow(account_id=giro.id, buchungsdatum=date(2026, 6, 15), betrag=Decimal("-12.99"),
+                             gegenpartei="Streamflix Abo", hash="csv", rohdaten='[["Buchung", "15.06.2026"]]'))
+        s.commit()
+    assert ctx.manager.ausfuehren(cid, interaktiv=True) == "ok"
+    assert giro_start() == HEUTE - timedelta(days=730) and anzahl() == 12
+    assert ctx.manager.ausfuehren(cid, interaktiv=True) == "ok"
+    assert giro_start() > HEUTE - timedelta(days=30) and anzahl() == 12
+    assert push == []

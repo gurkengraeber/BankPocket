@@ -1,11 +1,13 @@
 <script lang="ts">
   import { ChevronRight, PenLine, Search, Upload } from '@lucide/svelte';
   import { onMount } from 'svelte';
+  import Amount from '../components/Amount.svelte';
   import BankAvatar from '../components/BankAvatar.svelte';
   import KontoZuordnen from '../components/KontoZuordnen.svelte';
   import Header from '../components/Header.svelte';
   import Sheet from '../components/Sheet.svelte';
   import { api } from '../lib/api';
+  import { datum } from '../lib/format';
   import { gehe, route } from '../lib/router.svelte';
   import { fehler, kasse, toast } from '../lib/store.svelte';
 
@@ -47,6 +49,12 @@
   let trenner = $state(';');
   let datei = $state<FileList | null>(null);
   let laeuft = $state(false);
+  // Zeilen, die schon da sein könnten: gleiches Datum, gleicher Betrag, aber anderer Text
+  let unsicher = $state<any[]>([]);
+  let unsicherOffen = $state(false);
+  let gewaehlt = $state<Record<string, boolean>>({});
+  let importZiel = $state<number | null>(null);
+  const auswahl = $derived(unsicher.filter((u) => gewaehlt[u.kennung]).map((u) => u.kennung));
 
   async function manuellAnlegen(e: SubmitEvent) {
     e.preventDefault();
@@ -74,11 +82,34 @@
 
   // PayPal ohne Enable Banking: CSV-Export der Aktivitäten importieren
   function paypalOeffnen() {
-    const da = konten.find((k) => k.quelle === 'paypal');
+    const da = konten.find((k) => k.quelle === 'paypal' && !k.connection_id);
     csvKonto = da?.id ?? 'neu';
     csvName = 'PayPal';
     trenner = ',';
     csvOffen = true;
+  }
+
+  function hochladen(id: number, uebernehmen: string[] = []) {
+    const form = new FormData();
+    form.append('file', datei![0]);
+    if (uebernehmen.length) form.append('uebernehmen', uebernehmen.join(','));
+    return api(`/accounts/${id}/import?delimiter=${encodeURIComponent(trenner)}`, { form });
+  }
+
+  async function unsichereUebernehmen() {
+    if (importZiel === null) return;
+    laeuft = true;
+    try {
+      if (auswahl.length) {
+        const r = await hochladen(importZiel, auswahl);
+        toast(`${r.importiert} ${r.importiert === 1 ? 'Buchung' : 'Buchungen'} ergänzt`);
+      }
+      gehe(`/konto/${importZiel}`);
+    } catch (err) {
+      fehler(err);
+    } finally {
+      laeuft = false;
+    }
   }
 
   async function importieren(e: SubmitEvent) {
@@ -86,18 +117,23 @@
     if (!datei?.length) return;
     laeuft = true;
     try {
-      let id = csvKonto;
-      if (id === 'neu') {
+      let id: number;
+      if (csvKonto !== 'neu') id = csvKonto;
+      else {
         const n = csvName.toLowerCase();
         const quelle = ['paypal', 'norwegian', 'n26', 'revolut', 'commerzbank', 'santander', 'bunq', 'wise'].find((k) => n.includes(k)) ?? 'csv';
         const typ = quelle === 'norwegian' ? 'kreditkarte' : 'giro';
         id = (await api('/accounts', { body: { name: csvName, quelle, typ, gruppe: 'Tägliche Konten' } })).id;
       }
-      const form = new FormData();
-      form.append('file', datei[0]);
-      const r = await api(`/accounts/${id}/import?delimiter=${encodeURIComponent(trenner)}`, { form });
+      const r = await hochladen(id);
       toast(r.depot ? `Depot mit ${r.importiert} Positionen importiert` : `${r.importiert} Buchungen importiert${r.duplikate ? `, ${r.duplikate} schon vorhanden` : ''}`);
-      gehe(`/konto/${id}`);
+      if (r.unsicher?.length) {
+        importZiel = id;
+        unsicher = r.unsicher;
+        gewaehlt = {};
+        csvOffen = false;
+        unsicherOffen = true;
+      } else gehe(`/konto/${id}`);
     } catch (err) {
       fehler(err);
     } finally {
@@ -107,7 +143,7 @@
 
   onMount(() => {
     api('/accounts')
-      .then((d) => (konten = d.gruppen.flatMap((g: any) => g.konten).filter((k: any) => !k.manuell && !k.connection_id)))
+      .then((d) => (konten = d.gruppen.flatMap((g: any) => g.konten).filter((k: any) => !k.manuell && (!k.connection_id || ['giro', 'spar', 'kreditkarte'].includes(k.typ)))))
       .catch(fehler);
   });
 </script>
@@ -217,7 +253,7 @@
       <label class="label" for="c-konto">In welches Konto?</label>
       <select id="c-konto" class="feld appearance-none" bind:value={csvKonto}>
         <option value="neu">Neues Konto anlegen …</option>
-        {#each konten as k (k.id)}<option value={k.id}>{k.name}</option>{/each}
+        {#each konten as k (k.id)}<option value={k.id}>{k.name}{k.iban_ende ? ` (…${k.iban_ende})` : ''}</option>{/each}
       </select>
     </div>
     {#if csvKonto === 'neu'}
@@ -236,4 +272,31 @@
     </div>
     <button class="knopf-primaer w-full" disabled={!datei?.length || (csvKonto === 'neu' && !csvName) || laeuft}>Importieren</button>
   </form>
+</Sheet>
+
+<Sheet bind:offen={unsicherOffen} titel="Schon vorhanden?">
+  <p class="-mt-2 text-[14px] leading-relaxed text-muted">
+    Im Konto gibt es am selben Tag schon Buchungen über denselben Betrag. Wähle aus, was trotzdem dazukommen soll.
+  </p>
+  <div class="karte mt-4 divide-y divide-line overflow-hidden">
+    {#each unsicher as u (u.kennung)}
+      <label class="flex items-start gap-3 px-4 py-3.5">
+        <input type="checkbox" class="mt-1 size-5 shrink-0 accent-[var(--color-accent)]" bind:checked={gewaehlt[u.kennung]} />
+        <span class="min-w-0 flex-1">
+          <span class="block break-words text-[16px] font-medium">{u.gegenpartei || u.verwendungszweck || 'Ohne Namen'}</span>
+          {#if u.gegenpartei && u.verwendungszweck}<span class="block break-words text-[13px] text-muted">{u.verwendungszweck}</span>{/if}
+          <span class="mt-1 block break-words text-[13px] text-muted">
+            Vorhanden: {[u.vorhanden.gegenpartei, u.vorhanden.verwendungszweck].filter(Boolean).join(', ') || 'ohne Namen'}
+          </span>
+        </span>
+        <span class="shrink-0 text-right">
+          <Amount wert={u.betrag} klasse="block text-[16px] font-medium" />
+          <span class="text-[13px] text-muted">{datum(u.datum)}</span>
+        </span>
+      </label>
+    {/each}
+  </div>
+  <button class="knopf-primaer mt-5 w-full" disabled={laeuft} onclick={unsichereUebernehmen}>
+    {auswahl.length ? `${auswahl.length} übernehmen` : 'Keine übernehmen'}
+  </button>
 </Sheet>

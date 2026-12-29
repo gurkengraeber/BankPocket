@@ -871,6 +871,57 @@ def test_csv_import_verdoppelt_keine_vorhandenen_roh_buchungen(client):
         assert s.query(TransactionRow).filter_by(account_id=giro).count() == 5
 
 
+def _csv(*zeilen):
+    """(Tag, Gegenpartei, Zweck, Betrag) → Export mit Buchungen im September 2026."""
+    kopf = "Buchung;Valuta;Sender / Empfänger;IBAN;BIC;Buchungstext;Verwendungszweck;Betrag;Währung\n"
+    return (kopf + "".join(f"{t}.09.2026;{t}.09.2026;{wer};;;Kartenzahlung;{zweck};{betrag};EUR\n"
+                           for t, wer, zweck, betrag in zeilen)).encode()
+
+
+def _namen(client, konto):
+    from bankpocket.db import TransactionRow
+    with client.app.state.ctx.session_factory() as s:
+        return sorted(t.gegenpartei for t in s.query(TransactionRow).filter_by(account_id=konto))
+
+
+def test_csv_teilimporte_behalten_verschiedene_buchungen_mit_gleichem_betrag(client):
+    konto = make_account(client)
+    baecker, apotheke = ("20", "Bäckerei", "Brot", "-20,00"), ("20", "Apotheke", "Salbe", "-20,00")
+    assert upload(client, konto, _csv(baecker))["importiert"] == 1
+    r = upload(client, konto, _csv(apotheke))
+    assert (r["importiert"], r["duplikate"], r["unsicher"]) == (1, 0, [])
+    r = upload(client, konto, _csv(baecker, apotheke))
+    assert (r["importiert"], r["duplikate"], r["unsicher"]) == (0, 2, [])
+    # dieselbe Gegenpartei mit anderem Text: zweiter Einkauf oder anders geschriebener Export – nachfragen
+    r = upload(client, konto, _csv(("20", "Bäckerei", "Kuchen", "-20,00")))
+    assert (r["importiert"], r["duplikate"]) == (0, 0)
+    assert r["unsicher"][0]["vorhanden"] == {"gegenpartei": "Bäckerei", "verwendungszweck": "Brot"}
+
+
+def test_csv_import_fragt_bei_abgerufenen_buchungen_nach(client):
+    konto = make_account(client)
+    _roh_buchungen(client, konto, [("abruf1", 20, Decimal("-20"), "BAECKEREI KARTE")])
+    datei = _csv(("20", "Apotheke", "Salbe", "-20,00"), ("21", "Kiosk", "Zeitung", "-3,00"))
+    r = upload(client, konto, datei)
+    assert (r["importiert"], r["duplikate"]) == (1, 0)
+    (u,) = r["unsicher"]
+    assert (u["gegenpartei"], u["vorhanden"]["gegenpartei"], u["datum"]) == ("Apotheke", "BAECKEREI KARTE", "2026-09-20")
+    assert _namen(client, konto) == ["BAECKEREI KARTE", "Kiosk"]  # ohne Antwort kommt nichts dazu
+
+    r = client.post(f"/api/accounts/{konto}/import", files={"file": ("export.csv", datei)},
+                    data={"uebernehmen": u["kennung"]}).json()
+    assert (r["importiert"], r["duplikate"], r["unsicher"]) == (1, 1, [])
+    assert _namen(client, konto) == ["Apotheke", "BAECKEREI KARTE", "Kiosk"]
+    assert upload(client, konto, datei)["unsicher"] == []  # beim nächsten Mal ist sie bekannt
+
+
+def test_csv_import_verwechselt_paypal_haendler_nicht(client):
+    konto = make_account(client)
+    _roh_buchungen(client, konto, [("abruf1", 20, Decimal("-20"), "PayPal Europe", {"iban_gegenpartei": ""})])
+    r = upload(client, konto, _csv(("20", "PayPal Europe", "Ihr Einkauf bei Beispielshop", "-20,00")))
+    assert r["importiert"] == 0 and len(r["unsicher"]) == 1
+
+
 def test_konto_loeschen_nennt_folgen_und_zusammenfuehren_behaelt_alles(client):
     from bankpocket.db import Account, Connection, TransactionRow
 

@@ -44,6 +44,8 @@ def uebersicht(request: Request, s: Session = Depends(get_db), ctx=Depends(get_c
               for c in verbindungen if c.status in AKTION_NOETIG]
     banner += [{"art": "fehler", "titel": c.name, "text": c.meldung or "Abruf fehlgeschlagen.",
                 "link": f"{ziel}#/verbindung/{c.id}"} for c in verbindungen if c.status == "fehler" and c.fehler_in_folge >= 3]
+    banner += [{"art": c.status, "titel": f"{c.name}: Abruf unvollständig", "text": c.meldung,
+                "link": f"{ziel}#/verbindung/{c.id}"} for c in verbindungen if c.status == "unvollstaendig"]
     erfolge = ([a.zuletzt_aktualisiert for a in s.scalars(select(Account).where(Account.id.in_(teilung.geliefert)))
                 if a.zuletzt_aktualisiert] if teilung.name is not None
                else [c.letzter_erfolg for c in verbindungen if c.letzter_erfolg])

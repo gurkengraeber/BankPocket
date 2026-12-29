@@ -143,7 +143,7 @@
     {#each daten.banner as b (b.link + b.art)}
       <a
         href={b.link}
-        class="mb-3 flex items-center gap-3 rounded-2xl px-4 py-3.5 {b.art === 'freigabe_noetig' || b.art === 'auswahl_noetig'
+        class="mb-3 flex items-center gap-3 rounded-2xl px-4 py-3.5 {['freigabe_noetig', 'auswahl_noetig', 'unvollstaendig'].includes(b.art)
           ? 'bg-warn-soft text-warn'
           : 'bg-neg-soft text-neg'}"
       >

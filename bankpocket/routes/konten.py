@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
@@ -340,7 +340,7 @@ def position_verlauf(account_id: int, symbol: str, s: Session = Depends(get_db))
 
 @router.post("/accounts/{account_id}/import")
 async def import_csv(account_id: int, file: UploadFile = File(...), delimiter: str = Query(";"),
-                     s: Session = Depends(get_db), ctx=Depends(get_ctx)):
+                     uebernehmen: str = Form(""), s: Session = Depends(get_db), ctx=Depends(get_ctx)):
     acc = get_account(s, account_id)
     raw = await file.read()
     depot = parse_depot(raw, delimiter)
@@ -350,7 +350,7 @@ async def import_csv(account_id: int, file: UploadFile = File(...), delimiter: s
         txs = parse_transactions(raw, delimiter)
     except ValueError as e:
         raise HTTPException(422, str(e))
-    return import_transactions(s, acc, txs, ctx.today())
+    return import_transactions(s, acc, txs, ctx.today(), uebernehmen=set(uebernehmen.split(",")))
 
 
 def _depot_importieren(s: Session, acc: Account, depot: dict, ctx) -> dict:

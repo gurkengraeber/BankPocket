@@ -35,6 +35,9 @@ class FetchedAccount:
     transaktionen: list[Transaction] = field(default_factory=list)
     holdings: list[FetchedHolding] | None = None  # None = kein Depot
     saldo_verlauf: dict[date, Decimal] | None = None  # frühere Tagesstände, falls die Quelle sie nachliefert
+    fehlt: list[str] = field(default_factory=list)  # was die Quelle nicht laden konnte, z. B. „Umsätze“
+    # Erstabruf der Umsätze: True = ältere Historie fehlt noch, False = vollständig geladen, None = kein Erstabruf
+    historie_offen: bool | None = None
 
 
 @dataclass

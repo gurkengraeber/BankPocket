@@ -5,6 +5,7 @@ import hashlib
 import re
 import uuid
 from collections import Counter
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -13,7 +14,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, aliased
 
 from .contracts import (BEITRAG, FALLBACK, KEINE_IBAN, PRICE_CHANGE_THRESHOLD, SCHWANKENDE_ERTRAEGE, SCHWANKUNG_MAX, TURNI,
-                        aehnlichkeit, compute_status, add_months, detect_contracts, juengster_rhythmus, muster,
+                        aehnlichkeit, compute_status, add_months, detect_contracts, haendler_schluessel, juengster_rhythmus, muster,
                         naechster_termin, paypal_merchant, zuordnung)
 from .db import Account, Balance, ContractRow, Holding, Price, TransactionRow, kv_get
 from .models import Transaction
@@ -69,30 +70,44 @@ def _extern_speichern(session: Session, account: Account, t: Transaction, existi
     return 1
 
 
-def speichere_transaktionen(session: Session, account: Account, txs: list[Transaction],
-                            eindeutig: bool = False, abgleich: bool = False) -> int:
+# Sagt nichts darüber, wer bezahlt wurde
+_FUELLWOERTER = {"karte", "kartenzahlung", "girocard", "visa", "mastercard", "debit", "sepa", "lastschrift", "ueberweisung"}
+_UMLAUTE = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
+
+
+def _namenswoerter(name: str, zweck: str) -> set[str]:
+    return set(haendler_schluessel(name, zweck).translate(_UMLAUTE).split()) - _FUELLWOERTER
+
+
+def _gleicher_name(a: tuple[str, str], b: tuple[str, str]) -> bool:
+    """Nennen beide Buchungen (Gegenpartei, Verwendungszweck) dieselbe Gegenpartei, nur anders geschrieben
+    („Bäckerei“ und „BAECKEREI KARTE“)? Im Zweifel nein."""
+    wa, wb = _namenswoerter(*a), _namenswoerter(*b)
+    return bool(wa and wb) and (wa <= wb or wb <= wa)
+
+
+def speichere_transaktionen(session: Session, account: Account, txs: list[Transaction], eindeutig: bool = False,
+                            abgleich: str = "", uebernehmen: Collection[str] = (),
+                            unsicher: list[dict] | None = None) -> int:
     """Neue Buchungen speichern, Duplikate überspringen. eindeutig=True (manuelle Buchungen): nie Duplikat
     und gleich gelesen.
 
-    abgleich=True (CSV-Import): Dieselbe Buchung steht im Export einer Bank mit anderem Text als im Abruf. Gibt es
-    im Konto schon eine Buchung mit gleichem Datum und Betrag, die noch keiner Zeile des Imports entspricht, gilt
-    die Zeile als vorhanden – so lässt sich ältere Historie in ein angebundenes Konto laden, ohne die
-    Überschneidung zu verdoppeln."""
+    abgleich: Dieselbe Buchung steht im CSV-Export einer Bank mit anderem Text als im Abruf. Ohne Abgleich stünde sie
+    doppelt da, wenn sich beide überschneiden. Verglichen wird mit vorhandenen Buchungen gleichen Datums und Betrags.
+    - "datei" (CSV-Import): Eine abgerufene oder eingetragene Buchung derselben Gegenpartei gilt als dieselbe. Eine
+      andere Gegenpartei kann dieselbe oder eine eigene Buchung sein; ebenso eine aus einer früheren Datei mit
+      gleicher Gegenpartei, aber anderem Text. Solche Zeilen werden nicht gespeichert, sondern in „unsicher“
+      genannt; steht ihre Kennung beim nächsten Aufruf in „uebernehmen“, werden sie gespeichert.
+    - "abruf" (die ganze Historie wird nachgeholt): Buchungen aus CSV-Dateien stehen auch im Abruf, jede zählt einmal."""
     seen: Counter = Counter()
     neu = 0
-    vorhanden = list(session.execute(select(TransactionRow.hash, TransactionRow.buchungsdatum, TransactionRow.betrag)
-                                     .where(TransactionRow.account_id == account.id)))
-    existing = {h for h, _, _ in vorhanden}
-    frei: Counter = Counter()  # (Datum, Betrag) → vorhandene Buchungen, die noch keiner Importzeile entsprechen
-    if abgleich and not eindeutig:
-        frei.update((tag, betrag) for _, tag, betrag in vorhanden)
-        kommt, zaehler = set(), Counter()
-        for t in txs:
-            if not t.extern_id:
-                ident = (t.buchungsdatum, t.betrag, t.gegenpartei, t.verwendungszweck)
-                kommt.add(transaction_hash(account.id, t, zaehler[ident]))
-                zaehler[ident] += 1
-        frei.subtract((tag, betrag) for h, tag, betrag in vorhanden if h in kommt)  # die erkennt schon der Hash
+    vorhanden = list(session.execute(select(
+        TransactionRow.hash, TransactionRow.buchungsdatum, TransactionRow.betrag, TransactionRow.gegenpartei,
+        TransactionRow.verwendungszweck, func.substr(TransactionRow.rohdaten, 1, 2) == "[[")  # so beginnt nur eine CSV-Zeile
+        .where(TransactionRow.account_id == account.id)))
+    existing = {v[0] for v in vorhanden}
+    offen: list[tuple[str, Transaction]] = []
+    kommt: set[str] = set()
     for t in txs:
         if t.extern_id:
             neu += _extern_speichern(session, account, t, existing)
@@ -100,12 +115,13 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
         ident = (t.buchungsdatum, t.betrag, t.gegenpartei, t.verwendungszweck)
         h = transaction_hash(account.id, t, uuid.uuid4().hex if eindeutig else seen[ident])
         seen[ident] += 1
-        if h in existing:
-            continue
-        if frei[(t.buchungsdatum, t.betrag)] > 0:
-            frei[(t.buchungsdatum, t.betrag)] -= 1
-            continue
-        existing.add(h)
+        kommt.add(h)
+        if h not in existing:
+            offen.append((h, t))
+    if abgleich and not eindeutig:
+        offen = _abgleichen(offen, [v for v in vorhanden if v[0] not in kommt], abgleich, uebernehmen,
+                            unsicher if unsicher is not None else [])
+    for h, t in offen:
         session.add(TransactionRow(
             account_id=account.id, buchungsdatum=t.buchungsdatum, betrag=t.betrag, gegenpartei=t.gegenpartei,
             iban_gegenpartei=t.iban_gegenpartei, verwendungszweck=t.verwendungszweck,
@@ -113,8 +129,52 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
             buchungstext=t.buchungstext, kategorie=t.kategorie or None, intern=t.intern,
             gesehen=eindeutig,  # selbst eingetragen: nicht als neu melden
         ))
-        neu += 1
-    return neu
+    return neu + len(offen)
+
+
+def _abgleichen(offen: list[tuple[str, Transaction]], vorhanden: list, abgleich: str, uebernehmen: Collection[str],
+                unsicher: list[dict]) -> list[tuple[str, Transaction]]:
+    """Welche der noch unbekannten Buchungen sind wirklich neu? Jede vorhandene entspricht höchstens einer."""
+    datei = abgleich == "datei"
+    fremd: dict[tuple, list] = {}  # Buchungen der anderen Herkunft: abgerufene bei einer Datei, CSV-Zeilen beim Abruf
+    frueher: dict[tuple, list] = {}  # nur bei einer Datei: Zeilen aus früheren Dateien
+    for v in vorhanden:
+        aus_csv = bool(v[5])
+        if datei or aus_csv:
+            (frueher if datei and aus_csv else fremd).setdefault((v[1], v[2]), []).append(v)
+
+    def nehmen(liste: list, t: Transaction):
+        """Die vorhandene Buchung mit derselben Gegenpartei – sie steht danach nicht mehr zur Wahl."""
+        treffer = next((v for v in liste if _gleicher_name((t.gegenpartei, t.verwendungszweck), (v[3], v[4]))), None)
+        if treffer is not None:
+            liste.remove(treffer)
+        return treffer
+
+    def fragen(h: str, t: Transaction, v) -> None:
+        unsicher.append({"kennung": h, "datum": t.buchungsdatum, "betrag": t.betrag, "gegenpartei": t.gegenpartei,
+                         "verwendungszweck": t.verwendungszweck,
+                         "vorhanden": {"gegenpartei": v[3], "verwendungszweck": v[4]}})
+
+    neue, rest = set(), []
+    for h, t in offen:
+        tag = (t.buchungsdatum, t.betrag)
+        if h in uebernehmen:
+            neue.add(h)
+        elif nehmen(fremd.get(tag, []), t) is not None:
+            continue
+        elif (v := nehmen(frueher.get(tag, []), t)) is not None:
+            fragen(h, t, v)
+        else:
+            rest.append((h, t))
+    for h, t in rest:  # erst jetzt steht fest, welche Buchungen keine passende Gegenpartei gefunden haben
+        uebrig = fremd.get((t.buchungsdatum, t.betrag), [])
+        if not uebrig:
+            neue.add(h)
+        elif datei:  # welche der Zeilen gemeint ist, lässt sich nicht sagen: nach allen fragen
+            fragen(h, t, uebrig[0])
+        else:
+            uebrig.pop()
+    return [(h, t) for h, t in offen if h in neue]
 
 
 def saldo_setzen(session: Session, account: Account, datum: date, saldo: Decimal) -> None:
@@ -237,9 +297,11 @@ def markiere_interne_umbuchungen(session: Session) -> None:
 
 
 def import_transactions(session: Session, account: Account, txs: list[Transaction],
-                        today: date | None = None, eindeutig: bool = False) -> dict:
-    """CSV-Import oder manuelle Buchung: speichern, Saldo übernehmen, Verträge neu erkennen, committen."""
-    neu = speichere_transaktionen(session, account, txs, eindeutig, abgleich=not eindeutig)
+                        today: date | None = None, eindeutig: bool = False, uebernehmen: Collection[str] = ()) -> dict:
+    """CSV-Import oder manuelle Buchung: speichern, Saldo übernehmen, Verträge neu erkennen, committen.
+    „unsicher“ nennt Zeilen, die schon da sein könnten – erst mit ihrer Kennung in „uebernehmen“ werden sie gespeichert."""
+    unsicher: list[dict] = []
+    neu = speichere_transaktionen(session, account, txs, eindeutig, "" if eindeutig else "datei", uebernehmen, unsicher)
 
     # Saldo-Snapshot aus der jüngsten Buchung (ING-CSV liefert den Saldo pro Zeile mit).
     with_saldo = [t for t in txs if t.saldo is not None]
@@ -253,7 +315,8 @@ def import_transactions(session: Session, account: Account, txs: list[Transactio
     session.flush()
     vertraege = sync_contracts(session, today)
     session.commit()
-    return {"importiert": neu, "duplikate": len(txs) - neu, "vertraege": vertraege.als_dict()}
+    return {"importiert": neu, "duplikate": len(txs) - neu - len(unsicher), "unsicher": unsicher,
+            "vertraege": vertraege.als_dict()}
 
 
 def loesch_folgen(session: Session, account: Account) -> dict:
