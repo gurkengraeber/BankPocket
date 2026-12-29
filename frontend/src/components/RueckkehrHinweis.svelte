@@ -24,7 +24,7 @@
   <ol class="list-decimal space-y-1 pl-5 text-[14px] leading-relaxed text-muted">
     <li>Kopiere diese Adresse.</li>
     <li>Öffne Enable Banking und tippe links vor dem Namen deiner Anwendung auf ⋮ und dann auf „Edit“.</li>
-    <li>Füge sie bei den Redirect-URLs in einer neuen Zeile ein. Was dort schon steht, bleibt stehen.</li>
+    <li>Füge sie im zweiten Feld von oben in einer neuen Zeile ein. Was dort schon steht, bleibt stehen.</li>
     <li>Tippe auf „Save“. BankPocket merkt es beim nächsten Abruf.</li>
   </ol>
   <input bind:this={feld} class="feld mt-3 text-[14px]" readonly value={adresse} aria-label="Redirect-URL" />
