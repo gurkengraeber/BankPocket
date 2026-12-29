@@ -1138,3 +1138,30 @@ def test_derselbe_vertrag_abgelehnt_wird_nicht_erneut_gefragt(tmp_path):
     client.post(f"/api/contracts/{v['id']}/folgezahlung", json={"annehmen": False, "muster": f["muster"]})
     assert client.get(f"/api/contracts/{v['id']}").json()["folgezahlung"] is None
     assert _alle_vertraege(client, "Gym")[0]["status"] == "ueberfaellig"
+
+
+def test_paypal_konto_loeschen_laesst_abbuchungen_wieder_zaehlen(client):
+    from datetime import date
+    from decimal import Decimal
+
+    from bankpocket.db import Account, TransactionRow
+    from bankpocket.models import Transaction
+    from bankpocket.service import markiere_interne_umbuchungen, speichere_transaktionen
+
+    with client.app.state.ctx.session_factory() as s:
+        giro = Account(quelle="ing", name="Giro Test", typ="giro", gruppe="Tägliche Konten")
+        paypal = Account(quelle="paypal", name="PayPal Test", typ="giro", gruppe="Tägliche Konten")
+        s.add_all([giro, paypal])
+        s.flush()
+        speichere_transaktionen(s, giro, [Transaction(date(2026, 9, 12), Decimal("-300"), "PayPal Europe", "Ihr Einkauf bei Beispielshop")])
+        speichere_transaktionen(s, paypal, [Transaction(date(2026, 9, 10), Decimal("-300"), "Beispielshop", "", extern_id="eb-1")])
+        s.flush()
+        markiere_interne_umbuchungen(s)
+        s.commit()
+        giro_id, paypal_id = giro.id, paypal.id
+        [t] = s.query(TransactionRow).filter_by(account_id=giro_id)
+        assert t.intern and t.gegenbuchung_id
+    assert client.delete(f"/api/accounts/{paypal_id}").status_code == 204
+    with client.app.state.ctx.session_factory() as s:
+        [t] = s.query(TransactionRow).filter_by(account_id=giro_id)
+        assert not t.intern and t.gegenbuchung_id is None

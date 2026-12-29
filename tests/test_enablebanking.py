@@ -377,7 +377,7 @@ def test_paypal_ist_ein_guthabenkonto_und_keine_kreditkarte(schluessel):
 
 
 @pytest.mark.parametrize("partei, tage, erwartet", [
-    ("", 2, "paar"), ("Bankkonto", 5, "paar"), ("Erika Beispiel", 2, "frage"), ("", 6, "nichts")])
+    ("", 2, "paar"), ("Bankkonto", 5, "paar"), ("Erika Beispiel", 2, "frage"), ("", 6, "paar"), ("", 11, "nichts")])
 def test_paypal_einzug_vom_bankkonto_zaehlt_nicht_doppelt(tmp_path, partei, tage, erwartet):
     from bankpocket.db import Account, TransactionRow, make_sessionmaker
     from bankpocket.models import Transaction
@@ -449,7 +449,7 @@ def _giro_und_paypal(s):
 
 
 @pytest.mark.parametrize("partei, zweck, einkauf, verbunden", [
-    ("Bankole Muster", "", True, False), ("Beispielbank Shop", "", True, False), ("", "Danke fürs Essen", True, False),
+    ("Bankole Muster", "", True, False), ("Sparbank Café", "", True, False), ("", "Danke fürs Essen", True, False),
     ("", "", False, False), ("", "", True, True), ("Bankgutschrift auf PayPal-Konto", "", False, True),
     ("PayPal Europe S.a.r.l. et Cie S.C.A", "", False, True)])
 def test_paypal_eingang_von_personen_wird_nicht_ungefragt_verbunden(tmp_path, partei, zweck, einkauf, verbunden):
@@ -471,9 +471,10 @@ def test_paypal_eingang_von_personen_wird_nicht_ungefragt_verbunden(tmp_path, pa
         assert len(offene_fragen(s)) == (0 if verbunden else 1)
 
 
+@pytest.mark.parametrize("gutschrift", [True, False])
 @pytest.mark.parametrize("quelle_", ["auto", "manuell"])
 @pytest.mark.parametrize("monate", [1, 3, 4, 9])
-def test_bestaetigter_vertrag_laeuft_im_paypal_konto_weiter(tmp_path, monate, quelle_):
+def test_bestaetigter_vertrag_laeuft_im_paypal_konto_weiter(tmp_path, monate, quelle_, gutschrift):
     """Zählt statt der Abbuchung vom Bankkonto der Einkauf bei PayPal, bleibt es derselbe Vertrag."""
     from bankpocket.contracts import muster
     from bankpocket.db import ContractRow, TransactionRow, make_sessionmaker
@@ -491,7 +492,7 @@ def test_bestaetigter_vertrag_laeuft_im_paypal_konto_weiter(tmp_path, monate, qu
 
         def einkauf(tag):
             speichere_transaktionen(s, paypal, [Transaction(tag, Decimal("-13.99"), "Netflix", "", extern_id=f"eb-{tag}a"),
-                                                Transaction(tag, Decimal("13.99"), "", "", extern_id=f"eb-{tag}b")])
+                                                Transaction(tag, Decimal("13.99"), "", "", extern_id=f"eb-{tag}b")][:2 if gutschrift else 1])
 
         def abgleich(heute):
             s.flush()
@@ -525,7 +526,7 @@ def test_bestaetigter_vertrag_laeuft_im_paypal_konto_weiter(tmp_path, monate, qu
 
 
 def test_spaet_bestaetigtes_paar_fuehrt_den_vertrag_fort(tmp_path):
-    """Nennt die Gutschrift den Händler, fragt BankPocket nach – bis zur Antwort gibt es schon einen zweiten Vorschlag."""
+    """Nennt die Gutschrift jemand anderen, fragt BankPocket nach – bis zur Antwort gibt es schon einen zweiten Vorschlag."""
     from bankpocket.db import ContractRow, TransactionRow, make_sessionmaker
     from bankpocket.models import Transaction
     from bankpocket.service import markiere_interne_umbuchungen, speichere_transaktionen, sync_contracts
@@ -541,9 +542,10 @@ def test_spaet_bestaetigtes_paar_fuehrt_den_vertrag_fort(tmp_path):
         sync_contracts(s, heute)
         [vertrag] = s.query(ContractRow)
         vertrag.bestaetigt = True
-        for tag in tage:
+        personen = ["Anna", "Bert", "Carla", "Dora", "Emil", "Frida", "Gustav", "Hanna", "Igor"]
+        for tag, person in zip(tage, personen):
             speichere_transaktionen(s, paypal, [Transaction(tag, Decimal("-13.99"), "Netflix", "", extern_id=f"eb-{tag}a"),
-                                                Transaction(tag, Decimal("13.99"), "Netflix", "", extern_id=f"eb-{tag}b")])
+                                                Transaction(tag, Decimal("13.99"), person, "", extern_id=f"eb-{tag}b")])
         s.flush()
         markiere_interne_umbuchungen(s)
         s.flush()
@@ -557,3 +559,56 @@ def test_spaet_bestaetigtes_paar_fuehrt_den_vertrag_fort(tmp_path):
         assert [c.id for c in s.query(ContractRow).filter_by(typ="ausgabe")] == [vertrag.id]
         assert vertrag.letzte_zahlung == tage[-1] and not vertrag.nicht_mehr_erkannt
         assert all(t.contract_id == vertrag.id for t in s.query(TransactionRow) if t.betrag < 0 and not t.intern)
+
+
+def _paypal_abgleich(tmp_path, abbuchungen, paypal_buchungen):
+    """Abbuchungen (Tag, Betrag, Händler) und PayPal-Buchungen (Tag, Betrag, Name) → was als Ausgabe und Einnahme zählt."""
+    from bankpocket.db import TransactionRow, make_sessionmaker
+    from bankpocket.models import Transaction
+    from bankpocket.service import markiere_interne_umbuchungen, speichere_transaktionen
+    from bankpocket.umbuchungen import offene_fragen
+
+    start = date(2026, 9, 1)
+    with make_sessionmaker(f"sqlite:///{tmp_path / 't.db'}")() as s:
+        giro, paypal = _giro_und_paypal(s)
+        speichere_transaktionen(s, giro, [Transaction(start + timedelta(days=t), Decimal(b), "PayPal Europe S.a.r.l. et Cie S.C.A",
+                                          f"PP.1234.PP . {h}, Ihr Einkauf bei {h}") for t, b, h in abbuchungen])
+        speichere_transaktionen(s, paypal, [Transaction(start + timedelta(days=t), Decimal(b), n, "", extern_id=f"eb-{i}")
+                                            for i, (t, b, n) in enumerate(paypal_buchungen)])
+        for _ in range(2):  # ein zweiter Abruf ändert nichts mehr
+            s.flush()
+            markiere_interne_umbuchungen(s)
+        s.flush()
+        zaehlt = [t for t in s.query(TransactionRow) if not t.intern]
+        verbunden = {t.verwendungszweck.split("bei ")[-1]: s.get(TransactionRow, t.gegenbuchung_id).gegenpartei
+                     for t in s.query(TransactionRow).filter_by(account_id=giro.id) if t.gegenbuchung_id}
+        return (sum(t.betrag for t in zaehlt if t.betrag < 0), sum(t.betrag for t in zaehlt if t.betrag > 0),
+                len(offene_fragen(s)), verbunden)
+
+
+@pytest.mark.parametrize("gutschrift", [None, "", "Beispielshop"])
+@pytest.mark.parametrize("tage", [0, 2, 7])
+def test_paypal_einkauf_zaehlt_auch_ohne_eindeutige_gutschrift_nur_einmal(tmp_path, gutschrift, tage):
+    paypal = [(0, "-300", "Beispielshop")] + ([(0, "300", gutschrift)] if gutschrift is not None else [])
+    assert _paypal_abgleich(tmp_path, [(tage, "-300", "Beispielshop")], paypal)[:3] == (-300, 0, 0)
+
+
+def test_eigener_name_an_den_gutschriften_wird_erkannt(tmp_path):
+    """Steht derselbe Name dreimal neben einem gleich hohen Einkauf, ist er der eigene. Einmal wird nachgefragt."""
+    betraege = ["10", "20", "30"]
+    paypal = [b for i, x in enumerate(betraege) for b in ((i * 5, f"-{x}", f"Laden {x}"), (i * 5, x, "Erika Beispiel"))]
+    giro = [(i * 5 + 2, f"-{x}", f"Laden {x}") for i, x in enumerate(betraege)]
+    assert _paypal_abgleich(tmp_path, giro, paypal)[:3] == (-60, 0, 0)
+
+
+def test_gleiche_betraege_finden_den_richtigen_haendler(tmp_path):
+    ausgaben, _, _, verbunden = _paypal_abgleich(
+        tmp_path, [(3, "-9.99", "Musikdienst"), (4, "-9.99", "Zeitung")],
+        [(1, "-9.99", "Zeitung"), (2, "-9.99", "Musikdienst")])
+    assert ausgaben == Decimal("-19.98") and verbunden == {"Musikdienst": "Musikdienst", "Zeitung": "Zeitung"}
+
+
+def test_abbuchung_ohne_passenden_einkauf_und_zweite_abbuchung_zaehlen_weiter(tmp_path):
+    ausgaben, _, _, _ = _paypal_abgleich(tmp_path, [(2, "-20", "Laden"), (3, "-20", "Laden"), (3, "-7", "Kiosk")],
+                                         [(1, "-20", "Laden")])
+    assert ausgaben == Decimal("-47")  # Einkauf 20, die zweite Abbuchung 20 und die 7 ohne Einkauf bei PayPal

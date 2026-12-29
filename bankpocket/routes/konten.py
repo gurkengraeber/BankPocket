@@ -229,6 +229,11 @@ def delete_account(account_id: int, s: Session = Depends(get_db), ctx=Depends(ge
     if acc.connection_id is not None:
         raise HTTPException(409, "Dieses Konto gehört zu einer Bankverbindung und käme beim nächsten Abruf zurück. "
                                  "Lösche die Verbindung in den Einstellungen – danach lässt sich das Konto löschen.")
+    if acc.quelle == "paypal":  # ohne die Einkäufe dort zählen wieder die Abbuchungen auf dem Bankkonto
+        s.execute(update(TransactionRow).where(
+            TransactionRow.betrag < 0, TransactionRow.account_id != acc.id,
+            TransactionRow.gegenbuchung_id.in_(select(TransactionRow.id).where(TransactionRow.account_id == acc.id)))
+            .values(gegenbuchung_id=None, intern=False, intern_fix=False), execution_options={"synchronize_session": False})
     for tabelle in (TransactionRow, Balance, Holding):
         s.execute(delete(tabelle).where(tabelle.account_id == acc.id))
     s.delete(acc)

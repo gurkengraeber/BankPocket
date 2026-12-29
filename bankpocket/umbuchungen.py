@@ -6,15 +6,17 @@ zwei Buchungen auf verschiedenen eigenen Konten mit entgegengesetztem, gleich ho
 from __future__ import annotations
 
 import re
+from collections import Counter
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .contracts import FALLBACK, aehnlichkeit, categorize, paypal_merchant
 from .db import Account, ContractRow, TransactionRow
 
 FENSTER_TAGE = 5  # so lange kann eine Überweisung zwischen zwei Banken unterwegs sein
+PAYPAL_EINZUG_TAGE = 10  # so spät nach dem Einkauf bucht PayPal ihn vom Bankkonto ab (Wochenenden, Feiertage)
 SICHER, FRAGEN = 80, 55  # ab hier automatisch paaren bzw. nachfragen
 # Kategorien, die einer Umbuchung nicht widersprechen (Sparplan-Einzahlung, Geld abheben)
 NEUTRAL = {*FALLBACK.values(), "Sparen", "Bargeld", "Umbuchung"}
@@ -35,6 +37,16 @@ def _nur_ausgleich(text: str) -> bool:
     return set(_WORT.findall(text)) <= _PAYPAL_AUSGLEICH
 
 
+def _ist_ausgleich(t: TransactionRow) -> bool:
+    """Ohne Namen darf auch der Verwendungszweck nicht nach einer Person oder einem Händler klingen."""
+    partei = (t.gegenpartei or "").strip().lower()
+    return partei.startswith("paypal europe") or _nur_ausgleich(partei or (t.verwendungszweck or "").lower())
+
+
+def _gleicher_name(a: str | None, b: str | None) -> bool:
+    return bool(a and b) and aehnlichkeit(a, b) >= 0.8
+
+
 def _paypal_ausgleich(a: TransactionRow, b: TransactionRow, konten: dict[int, Account], abstand: int) -> int:
     """PayPal zieht einen Einkauf vom Bankkonto ein: Dort steht „PayPal … Ihr Einkauf bei X“, im PayPal-Konto der
     Einkauf selbst und eine Gutschrift in gleicher Höhe. Abbuchung und Gutschrift gehören zusammen, sonst zählt der
@@ -44,9 +56,7 @@ def _paypal_ausgleich(a: TransactionRow, b: TransactionRow, konten: dict[int, Ac
     if (konten[b.account_id].quelle != "paypal" or konten[a.account_id].quelle == "paypal"
             or "paypal" not in (a.gegenpartei or "").lower()):
         return 0
-    partei = (b.gegenpartei or "").strip().lower()
-    # ohne Namen darf auch der Verwendungszweck nicht nach einer Person oder einem Händler klingen
-    if partei.startswith("paypal europe") or _nur_ausgleich(partei or (b.verwendungszweck or "").lower()):
+    if _ist_ausgleich(b):
         return SICHER + 2 * (FENSTER_TAGE - abstand)
     return FRAGEN  # Geld von einer Person oder Erstattung eines Händlers in gleicher Höhe? Lieber nachfragen
 
@@ -55,10 +65,12 @@ def paypal_einkauf(s: Session, abbuchung: TransactionRow, gutschrift: Transactio
     """Der Einkauf im PayPal-Konto, den die Abbuchung vom Bankkonto bezahlt hat. Gehört er schon zu einem anderen
     Vertrag, zählt er nur, wenn der bloß ein Vorschlag ist und die Abbuchung zu einem bestätigten gehört."""
     vertrag = s.get(ContractRow, abbuchung.contract_id)
+    direkt = gutschrift.betrag < 0  # ohne Gutschrift zeigt die Abbuchung schon auf den Einkauf
     haendler = paypal_merchant(abbuchung) or ""
     passend = []
     for r in s.scalars(select(TransactionRow).where(
-            TransactionRow.account_id == gutschrift.account_id, TransactionRow.betrag == -gutschrift.betrag,
+            TransactionRow.id == gutschrift.id if direkt else TransactionRow.betrag == -gutschrift.betrag,
+            TransactionRow.account_id == gutschrift.account_id,
             TransactionRow.intern.is_(False), TransactionRow.vertrag_fix.is_(False),
             TransactionRow.buchungsdatum >= gutschrift.buchungsdatum - timedelta(days=FENSTER_TAGE),
             TransactionRow.buchungsdatum <= gutschrift.buchungsdatum + timedelta(days=FENSTER_TAGE))):
@@ -67,6 +79,72 @@ def paypal_einkauf(s: Session, abbuchung: TransactionRow, gutschrift: Transactio
             passend.append(r)
     return max(passend, default=None, key=lambda r: (
         aehnlichkeit(haendler, r.gegenpartei or ""), -abs((r.buchungsdatum - gutschrift.buchungsdatum).days), -r.id))
+
+
+def paypal_zuordnen(s: Session) -> int:
+    """Abbuchungen von PayPal auf dem Bankkonto mit dem Einkauf im PayPal-Konto verbinden, damit er nur einmal zählt.
+
+    PayPal bucht oft erst Tage später ab und liefert die Gutschrift dazu nicht immer mit. Maßgeblich ist darum der
+    gleich hohe Einkauf kurz davor. Steht eine Gutschrift daneben, bildet sie mit der Abbuchung das Paar; sonst zeigt
+    die Abbuchung direkt auf den Einkauf, der selbst weiter als Ausgabe zählt."""
+    paypal = set(s.scalars(select(Account.id).where(Account.quelle == "paypal")))
+    if not paypal:
+        return 0
+    s.flush()
+    abbuchungen = [t for t in s.scalars(select(TransactionRow).where(
+        TransactionRow.account_id.not_in(paypal), TransactionRow.betrag < 0,
+        func.lower(TransactionRow.gegenpartei).contains("paypal")))
+        if t.gegenbuchung_id or not t.intern_fix]  # von Hand als Umbuchung (oder nicht) festgelegt: so lassen
+    vergeben = {t.gegenbuchung_id for t in abbuchungen if t.gegenbuchung_id}
+    einkaeufe: dict = {}
+    gutschriften: dict = {}
+    for r in s.scalars(select(TransactionRow).where(TransactionRow.account_id.in_(paypal))):
+        if r.betrag > 0:
+            gutschriften.setdefault((r.account_id, r.betrag), []).append(r)
+        elif not r.intern and not (r.gegenpartei and _nur_ausgleich(r.gegenpartei.lower())):
+            einkaeufe.setdefault(r.betrag, []).append(r)
+
+    # Jeder Einkauf gehört zu höchstens einer Abbuchung: erst gleicher Händler, dann der kürzeste Abstand
+    moeglich = []
+    direkt = {r.id for liste in einkaeufe.values() for r in liste} & vergeben
+    for t in abbuchungen:
+        if t.gegenbuchung_id in direkt:
+            continue
+        haendler = paypal_merchant(t) or ""
+        for r in einkaeufe.get(t.betrag, []):
+            tage = (t.buchungsdatum - r.buchungsdatum).days
+            if (-1 <= tage <= PAYPAL_EINZUG_TAGE and r.id not in vergeben and r.id not in _abgelehnt(t)
+                    and t.id not in _abgelehnt(r)):
+                moeglich.append((not _gleicher_name(haendler, r.gegenpartei), abs(tage), t.id, r.id, t, r))
+    paare = []
+    for *_, t, r in sorted(moeglich, key=lambda m: m[:4]):
+        if t.id not in vergeben and r.id not in vergeben:
+            vergeben.update((t.id, r.id))
+            paare.append((t, r))
+
+    def daneben(r: TransactionRow) -> list[TransactionRow]:
+        return [g for g in gutschriften.get((r.account_id, -r.betrag), [])
+                if abs((g.buchungsdatum - r.buchungsdatum).days) <= 1]
+
+    # Steht derselbe Name immer wieder an der Gutschrift neben einem Einkauf, ist es der eigene
+    namen = Counter(n for _, r in paare for n in {(g.gegenpartei or "").strip().lower() for g in daneben(r)})
+    konten = {a.id: a for a in s.scalars(select(Account))}
+    neu = 0
+    for t, r in paare:
+        if t.gegenbuchung_id:
+            continue
+        frei = [g for g in daneben(r) if g.gegenbuchung_id is None and g.id not in _abgelehnt(t) and t.id not in _abgelehnt(g)]
+        sicher = [g for g in frei if g.intern or (not g.intern_fix and (
+            _ist_ausgleich(g) or _gleicher_name(g.gegenpartei, r.gegenpartei)
+            or namen[(g.gegenpartei or "").strip().lower()] >= 3))]
+        if sicher:
+            paaren(t, min(sicher, key=lambda g: (abs((g.buchungsdatum - r.buchungsdatum).days), g.id)))
+        elif any(bewerten(t, g, konten) >= FRAGEN for g in frei):
+            continue  # Gutschrift mit fremdem Namen: nachfragen
+        else:
+            t.gegenbuchung_id, t.intern, t.intern_fix = r.id, True, True
+        neu += 1
+    return neu
 
 
 def _abgelehnt(t: TransactionRow) -> set[int]:
@@ -163,8 +241,8 @@ def vorschlaege(s: Session) -> list[tuple[int, TransactionRow, TransactionRow]]:
 
 def automatisch_paaren(s: Session) -> int:
     """Sichere Paare verbinden. Gibt die Zahl der neuen Paare zurück; unsichere bleiben für die Rückfrage."""
+    neu = paypal_zuordnen(s)
     s.flush()
-    neu = 0
     for punkte, a, b in vorschlaege(s):
         if punkte >= SICHER:
             paaren(a, b)
