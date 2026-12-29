@@ -77,7 +77,8 @@ def auth_status(request: Request):
         return {"aktiv": aktiv, "passwort_gesetzt": bool(zentrale.betreiber(z).passwort_hash),
                 "einrichtungscode_noetig": zentrale.code_noetig, "angemeldet": ich is not None, "name_noetig": len(zentrale.mit_passwort(z)) > 1,
                 "person": {"id": ich.id, "name": ich.name, "betreiber": ich.betreiber, "bild": ich.bild_stand,
-                           "wiederherstellung": bool(ich.wiederherstellung_hash)} if ich else None}
+                           "wiederherstellung": bool(ich.wiederherstellung_hash)} if ich else None,
+                "kassen": request.app.state.teilen.kassen_von(ich.id) if ich else []}
 
 
 @router.post("/login")
@@ -167,7 +168,8 @@ def bild_loeschen(request: Request):
 def bild(person_id: int, request: Request):
     ich, zentrale = request.state.person, request.app.state.zentrale
     with zentrale.session_factory() as z:
-        jpeg = zentrale.bild(z, person_id) if ich.betreiber or ich.id == person_id else None
+        jpeg = zentrale.bild(z, person_id) if (
+            ich.betreiber or ich.id == person_id or request.app.state.teilen.teilen_sich_eine(ich.id, person_id)) else None
     if jpeg is None:
         raise HTTPException(404, "Kein Bild")
     return Response(jpeg, media_type="image/jpeg")
@@ -262,9 +264,15 @@ def person_neu_einladen(person_id: int, request: Request):
 @router.delete("/personen/{person_id}", status_code=204, dependencies=[Depends(betreiber_noetig)])
 def person_entfernen(person_id: int, request: Request):
     """Die Person kann sich nicht mehr anmelden. Ihre Daten bleiben auf dem Server liegen (kassen.stilllegen)."""
+    zentrale = request.app.state.zentrale
     try:
-        verwaist = request.app.state.zentrale.entfernen(person_id)
+        with zentrale.session_factory() as z:
+            p = z.get(Person, person_id)
+        if p and not p.betreiber:
+            request.app.state.teilen.person_austragen(person_id)
+        verwaist = zentrale.entfernen(person_id)
     except PersonenFehler as e:
         raise HTTPException(422, str(e)) from e
     for nr in verwaist:
         request.app.state.kassen.stilllegen(nr)
+    request.app.state.teilen.auffrischen()

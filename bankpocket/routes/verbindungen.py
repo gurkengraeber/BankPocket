@@ -122,10 +122,10 @@ def verbindung_out(s: Session, c: Connection, ctx) -> dict:
         # Der Abruf ist fertig, seit wir gelesen haben: Lese-Snapshot beenden und Endstatus nachladen
         s.commit()
         s.refresh(c)
-    konten = [{"id": a.id, "name": a.name, "gruppe": a.gruppe}
+    konten = [{"id": a.id, "name": a.name, "gruppe": ctx.zuordnung.teilung.abgegeben.get(a.id) or a.gruppe}
               for a in s.scalars(select(Account).where(Account.connection_id == c.id).order_by(Account.id))]
     return {
-        "id": c.id, "art": c.art, "bank": c.bank, "name": c.name, "status": c.status, "meldung": c.meldung,
+        "id": c.id, "kasse": ctx.nr, "art": c.art, "bank": c.bank, "name": c.name, "status": c.status, "meldung": c.meldung,
         "letzter_erfolg": c.letzter_erfolg, "letzter_versuch": c.letzter_versuch,
         "letzte_freigabe": c.letzte_freigabe,
         "freigabe_faellig_am": _freigabe_faellig(c, ctx),
@@ -166,6 +166,8 @@ def verbindungen(s: Session = Depends(get_db), ctx=Depends(get_ctx)):
 
 @router.post("/verbindungen", status_code=201)
 def verbindung_anlegen(body: VerbindungIn, request: Request, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
+    if ctx.zuordnung.teilung.name is not None:  # die anderen sähen sonst alle Konten dieses Zugangs
+        raise HTTPException(409, "Verbinde die Bank in deiner eigenen Kasse und füge das Konto dann hier hinzu.")
     vorhanden = None
     if body.art == "enablebanking" and not body.login.strip() and not body.pin.strip():
         # weitere Bank über dieselbe Enable-Banking-Anwendung: Application-ID und Schlüssel mitnutzen
@@ -272,10 +274,12 @@ def verbindung_aendern(conn_id: int, body: VerbindungPatch, s: Session = Depends
 def verbindung_loeschen(conn_id: int, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
     c = get_conn(s, conn_id)
     ctx.manager.abbrechen(conn_id)
-    for a in s.scalars(select(Account).where(Account.connection_id == conn_id)):
+    konten = list(s.scalars(select(Account).where(Account.connection_id == conn_id)))
+    for a in konten:
         a.connection_id = None  # Konten und Historie bleiben erhalten
     s.delete(c)
     s.commit()
+    ctx.teilen.konten_loesen(ctx.nr, [a.id for a in konten])
 
 
 @router.get("/enablebanking/callback")
@@ -295,10 +299,15 @@ def enablebanking_rueckkehr(request: Request, state: str = "", code: str = "", e
     elif offen and error:
         ctx.manager.eingabe(nr, {"code": urlencode({"state": state, "error": error,
                                                     "error_description": error_description})})
-    ziel = f"/#/verbindung/{nr}" if ctx else "/"
+    ziel = f"/?kasse={kasse}#/verbindung/{nr}" if ctx else "/"
     return RedirectResponse(ziel, status_code=303)
 
 
 @router.post("/aktualisieren")
 def aktualisieren(request: Request, ctx=Depends(get_ctx)):
-    return {"gestartet": ctx.manager.alle_starten(str(request.base_url))}
+    """kasse: wo die Abrufe laufen. Eine gemeinsame Kasse hat keine Verbindungen, dort sind es die eigenen dafür."""
+    if ctx.zuordnung.teilung.name is None:
+        return {"kasse": ctx.nr, "gestartet": ctx.manager.alle_starten(str(request.base_url))}
+    privat, ids = ctx.teilen.lieferant(ctx.nr, request.state.person.id)
+    return {"kasse": privat.nr if privat else None,
+            "gestartet": privat.manager.alle_starten(str(request.base_url), ids) if privat else []}

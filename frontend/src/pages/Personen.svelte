@@ -110,7 +110,7 @@
     {#if daten.moeglich}
       <button class="knopf-primaer mt-4 w-full" onclick={() => (neuOffen = true)}><UserPlus size={18} /> Person einladen</button>
       <p class="mt-4 flex items-center justify-between gap-2 px-1 text-[13px] text-muted">
-        Jede Person sieht nur ihre eigenen Konten.
+        Jede Person sieht nur ihre eigenen Konten und gemeinsame Kassen, in denen sie Mitglied ist.
         <Info label="Was du als Betreiber sehen kannst" text="In der App bleiben die Kassen getrennt. Auf dem Server liegen aber alle Datenbanken und Schlüssel, du könntest sie dort lesen. Das steht auch auf der Einladungsseite." />
       </p>
     {:else}

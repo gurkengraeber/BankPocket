@@ -13,7 +13,7 @@ from . import ki
 from .analysen import pruefe_budgets
 from .context import AppContext
 from .db import Account, Balance, Connection, TransactionRow, kv_get, kv_set
-from .fetchers.base import (Abgebrochen, AuswahlNoetig, FetchError, FetchResult, FreigabeNoetig, Interaktion,
+from .fetchers.base import (Abgebrochen, AuswahlNoetig, FetchedAccount, FetchError, FetchResult, FreigabeNoetig, Interaktion,
                             PinFalsch, ZugangGesperrt)
 from .service import (GRUPPE_FUER_TYP, holdings_setzen, kurse_ergaenzen, markiere_interne_umbuchungen, melde_vertragsereignisse,
                       pruefe_kuendigungen, pruefe_ueberfaellig, salden_ergaenzen, saldo_setzen, speichere_transaktionen, sync_contracts,
@@ -43,6 +43,8 @@ class SyncManager:
         self.ctx = ctx
         self._jobs: dict[int, Job] = {}
         self._lock = threading.Lock()
+        self.schreiben = threading.Lock()  # Ergebnisse nacheinander speichern, auch die aus anderen Kassen
+        self.geschlossen = False  # die Kasse gibt es nicht mehr
 
     # ---------- Steuerung ----------
     def live(self, conn_id: int) -> dict | None:
@@ -103,10 +105,11 @@ class SyncManager:
             time.sleep(0.2)
         return not self.laufende()
 
-    def alle_starten(self, adresse: str = "") -> list[int]:
-        """„Aktualisieren“-Knopf: alle Verbindungen abrufen, bei denen du nichts ändern musst."""
+    def alle_starten(self, adresse: str = "", nur: list[int] | None = None) -> list[int]:
+        """„Aktualisieren“-Knopf: alle Verbindungen (oder nur diese) abrufen, bei denen du nichts ändern musst."""
         with self.ctx.session_factory() as s:
-            ids = [c.id for c in s.scalars(select(Connection)) if c.status not in MANUELL_UEBERSPRINGEN]
+            ids = [c.id for c in s.scalars(select(Connection)) if c.status not in MANUELL_UEBERSPRINGEN
+                   and (nur is None or c.id in nur)]
         return [i for i in ids if self.starten(i, interaktiv=True, adresse=adresse)]
 
     def automatisch_abrufen(self) -> None:
@@ -167,8 +170,16 @@ class SyncManager:
     def _source(self, s, conn: Connection, ia: Interaktion):
         vault = self.ctx.vault
         letzte = {}
+        ziele = self.ctx.teilen.ziele(self.ctx.nr) if self.ctx.teilen else {}
+        juengste = lambda db, konto: db.scalar(  # noqa: E731
+            select(func.max(TransactionRow.buchungsdatum)).where(TransactionRow.account_id == konto))
         for acc in s.scalars(select(Account).where(Account.connection_id == conn.id)):
-            d = s.scalar(select(func.max(TransactionRow.buchungsdatum)).where(TransactionRow.account_id == acc.id))
+            if acc.id in ziele:  # die Umsätze liegen in der gemeinsamen Kasse
+                andere, konto, _ = ziele[acc.id]
+                with andere.session_factory() as s2:
+                    d = juengste(s2, konto)
+            else:
+                d = juengste(s, acc.id)
             if d:
                 letzte[acc.iban or acc.kontonummer] = d
 
@@ -246,7 +257,10 @@ class SyncManager:
 
     def _speichern(self, conn_id: int, erg: FetchResult, ia: Interaktion, erstverbindung: bool) -> None:
         heute, jetzt = self.ctx.today(), self.ctx.now()
-        with self.ctx.session_factory() as s:
+        ziele = self.ctx.teilen.ziele(self.ctx.nr) if self.ctx.teilen else {}
+        lieferungen: dict[int, tuple[AppContext, list]] = {}  # gemeinsame Kasse → [(Konto dort, Abgerufenes)]
+        neues_konto = False
+        with self.schreiben, self.ctx.session_factory() as s:
             conn = s.get(Connection, conn_id)
             konten_info, neue_umsaetze = [], 0
             for fa in erg.konten:
@@ -258,20 +272,24 @@ class SyncManager:
                                   unterkonto=fa.unterkonto, connection_id=conn.id)
                     s.add(acc)
                     s.flush()
+                neues_konto |= neu
                 acc.connection_id, acc.zuletzt_aktualisiert = conn.id, jetzt
+                if acc.id in ziele:
+                    andere, konto, liefert = ziele[acc.id]
+                    if liefert:
+                        lieferungen.setdefault(andere.nr, (andere, []))[1].append((konto, fa))
+                    if fa.saldo_verlauf is not None:
+                        kv_set(s, f"verlauf_nachgeladen|{conn.id}", heute.isoformat())
+                    konten_info.append({"id": acc.id, "name": acc.name, "typ": acc.typ, "gruppe": andere.zuordnung.teilung.name,
+                                        "saldo": str(fa.saldo) if fa.saldo is not None else None, "neu": False})
+                    continue
                 if fa.typ == "depot" and acc.typ != "depot":  # früher mangels Kontoart falsch eingeordnet
                     acc.typ, acc.gruppe = "depot", GRUPPE_FUER_TYP["depot"]
                 elif fa.typ == "spar" and acc.typ == "giro":  # die Gruppe hat der Nutzer ggf. selbst gewählt
                     acc.typ = "spar"
-                if fa.transaktionen:
-                    neue_umsaetze += speichere_transaktionen(s, acc, fa.transaktionen)
-                if fa.holdings is not None:
-                    holdings_setzen(s, acc, heute, fa.holdings)
+                neue_umsaetze += self._konto_fuellen(s, acc, fa, heute)
                 if fa.saldo_verlauf is not None:
-                    salden_ergaenzen(s, acc, fa.saldo_verlauf, heute)
                     kv_set(s, f"verlauf_nachgeladen|{conn.id}", heute.isoformat())
-                if fa.saldo is not None:
-                    saldo_setzen(s, acc, fa.saldo_datum or heute, fa.saldo)
                 konten_info.append({"id": acc.id, "name": acc.name, "typ": acc.typ, "gruppe": acc.gruppe,
                                     "saldo": str(fa.saldo) if fa.saldo is not None else None, "neu": neu})
 
@@ -294,11 +312,58 @@ class SyncManager:
                 melde_vertragsereignisse(self.ctx.notifier, s, vertraege, heute, push=not ia.interaktiv)
                 pruefe_budgets(self.ctx.notifier, s, heute, push=not ia.interaktiv)
             s.commit()
-        ia.melden("fertig", f"{len(konten_info)} Konten aktualisiert, {neue_umsaetze} neue Umsätze.",
-                  konten=konten_info, neue_umsaetze=neue_umsaetze, status="ok")
+        if neues_konto and self.ctx.teilen:  # Überweisungen auf dieses Konto erkennen jetzt auch die anderen Kassen
+            self.ctx.teilen.auffrischen()
+        geliefert = {nr: andere.manager.annehmen(konten, erg.kurse, push=not ia.interaktiv)
+                     for nr, (andere, konten) in lieferungen.items()}
+        gesamt = neue_umsaetze + sum(geliefert.values())
+        ia.melden("fertig", f"{len(konten_info)} Konten aktualisiert, {gesamt} neue Umsätze.",
+                  konten=konten_info, neue_umsaetze=gesamt, status="ok")
         if neue_umsaetze:
             with self.ctx.session_factory() as s:
                 ki.nachlauf(self.ctx, s)
+        for nr, (andere, _) in lieferungen.items():
+            if geliefert[nr]:
+                with andere.aktiv(), andere.session_factory() as s:
+                    ki.nachlauf(andere, s)
+
+    @staticmethod
+    def _konto_fuellen(s, acc: Account, fa: FetchedAccount, heute) -> int:
+        """Umsätze, Bestand und Kontostand übernehmen. Gibt die Zahl der neuen Umsätze zurück."""
+        neu = speichere_transaktionen(s, acc, fa.transaktionen) if fa.transaktionen else 0
+        if fa.holdings is not None:
+            holdings_setzen(s, acc, heute, fa.holdings)
+        if fa.saldo_verlauf is not None:
+            salden_ergaenzen(s, acc, fa.saldo_verlauf, heute)
+        if fa.saldo is not None:
+            saldo_setzen(s, acc, fa.saldo_datum or heute, fa.saldo)
+        return neu
+
+    def annehmen(self, konten: list[tuple[int, FetchedAccount]], kurse, push: bool) -> int:
+        """Umsätze zugeordneter Konten aus dem Bankzugang eines Mitglieds speichern (diese Kasse ist eine gemeinsame)."""
+        heute, jetzt, neu, bekannt = self.ctx.today(), self.ctx.now(), 0, False
+        with self.ctx.aktiv(), self.schreiben:
+            if self.geschlossen:
+                return 0
+            with self.ctx.session_factory() as s:
+                for konto, fa in konten:
+                    acc = s.get(Account, konto)
+                    if acc is None:
+                        continue
+                    bekannt |= bool(s.scalar(select(TransactionRow.id).where(TransactionRow.account_id == konto).limit(1)))
+                    neu += self._konto_fuellen(s, acc, fa, heute)
+                    acc.zuletzt_aktualisiert = jetzt
+                    if fa.typ == "depot":
+                        for symbol, punkte in (kurse or {}).items():
+                            kurse_ergaenzen(s, symbol, punkte)
+                markiere_interne_umbuchungen(s)
+                s.flush()
+                vertraege = sync_contracts(s, heute)
+                if bekannt:  # beim ersten Mal wäre die ganze Historie „neu“
+                    melde_vertragsereignisse(self.ctx.notifier, s, vertraege, heute, push=push)
+                    pruefe_budgets(self.ctx.notifier, s, heute, push=push)
+                s.commit()
+        return neu
 
     @staticmethod
     def _konto_finden(s, conn: Connection, fa) -> Account | None:

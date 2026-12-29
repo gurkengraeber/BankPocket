@@ -19,7 +19,7 @@
   import { api } from '../lib/api';
   import { datumKurz, monatName, zeitpunkt } from '../lib/format';
   import { gehe } from '../lib/router.svelte';
-  import { fehler, merker, toast, ui, versteckenUmschalten } from '../lib/store.svelte';
+  import { fehler, kasse, merker, toast, ui, versteckenUmschalten } from '../lib/store.svelte';
 
   let daten = $state<any>(null);
   let zu = $state<Record<string, boolean>>(JSON.parse(merker.lesen('bp_zu') ?? '{}'));
@@ -67,7 +67,7 @@
     try {
       const r = await api('/aktualisieren', { method: 'POST' });
       if (!r.gestartet.length) {
-        toast(daten?.verbindungen.length ? 'Bitte zuerst die markierten Verbindungen prüfen.' : 'Verbinde zuerst eine Bank.');
+        toast(kasse()?.gemeinsam && !daten?.verbindungen.length ? 'Diese Konten kommen aus dem Bankzugang anderer Mitglieder und aktualisieren sich von selbst.' : daten?.verbindungen.length ? 'Bitte zuerst die markierten Verbindungen prüfen.' : 'Verbinde zuerst eine Bank.');
         return;
       }
       beobachten();
@@ -81,7 +81,7 @@
     clearInterval(timer);
     timer = setInterval(async () => {
       try {
-        const vs = await api('/verbindungen');
+        const vs = await api('/verbindungen', { kasse: daten?.abruf_kasse });
         const aktiv = vs.filter((v: any) => v.live?.laeuft);
         const wartet = aktiv.find((v: any) => ['freigabe', 'tan', 'auswahl'].includes(v.live.phase));
         aktiveFreigabe = wartet ?? null;
@@ -187,6 +187,10 @@
           </div>
         {/if}
       </a>
+    {:else if kasse()?.gemeinsam}
+      {#if !daten.gruppen.some((g: any) => g.konten.length)}
+        <p class="px-1 text-[15px] leading-relaxed text-muted">Hier ist noch nichts. Füge das erste Konto hinzu, dann sehen es alle Mitglieder.</p>
+      {/if}
     {:else if !daten.verbindungen.length}
       <a href="#/verbinden" class="karte block p-5">
         <div class="flex items-center gap-4">
@@ -200,7 +204,7 @@
       </a>
     {/if}
 
-    {#if (daten.verbindungen.length || daten.budgets.length) && !ui.budgetsAus}
+    {#if (daten.verbindungen.length || (kasse()?.gemeinsam && daten.gruppen.some((g: any) => g.konten.length)) || daten.budgets.length) && !ui.budgetsAus}
       <div class="karte mt-3 p-5">
         <div class="flex items-center justify-between">
           <span class="text-[17px] font-semibold">Budgets</span>

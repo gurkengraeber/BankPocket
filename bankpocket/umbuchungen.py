@@ -12,7 +12,7 @@ from datetime import timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .contracts import FALLBACK, aehnlichkeit, categorize, paypal_merchant
+from .contracts import BEITRAG, FALLBACK, aehnlichkeit, categorize, paypal_merchant
 from .db import Account, ContractRow, TransactionRow
 
 FENSTER_TAGE = 5  # so lange kann eine Überweisung zwischen zwei Banken unterwegs sein
@@ -183,7 +183,7 @@ def _abgelehnt(t: TransactionRow) -> set[int]:
 
 def bewerten(a: TransactionRow, b: TransactionRow, konten: dict[int, Account]) -> int:
     """Wie sicher gehören a und b zusammen? 0, wenn sie gar nicht zusammenpassen können."""
-    if a.account_id == b.account_id or a.betrag == 0 or a.betrag != -b.betrag:
+    if a.account_id == b.account_id or a.betrag == 0 or a.betrag != -b.betrag or BEITRAG in (a.kategorie, b.kategorie):
         return 0
     abstand = abs((a.buchungsdatum - b.buchungsdatum).days)
     if abstand > FENSTER_TAGE or b.id in _abgelehnt(a) or a.id in _abgelehnt(b):

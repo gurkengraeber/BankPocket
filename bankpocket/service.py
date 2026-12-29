@@ -12,9 +12,9 @@ from decimal import Decimal
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, aliased
 
-from .contracts import (FALLBACK, KEINE_IBAN, PRICE_CHANGE_THRESHOLD, SCHWANKENDE_ERTRAEGE, SCHWANKUNG_MAX, TURNI,
+from .contracts import (BEITRAG, FALLBACK, KEINE_IBAN, PRICE_CHANGE_THRESHOLD, SCHWANKENDE_ERTRAEGE, SCHWANKUNG_MAX, TURNI,
                         aehnlichkeit, compute_status, add_months, detect_contracts, juengster_rhythmus, muster,
-                        naechster_termin, paypal_merchant)
+                        naechster_termin, paypal_merchant, zuordnung)
 from .db import Account, Balance, ContractRow, Holding, Price, TransactionRow, kv_get
 from .models import Transaction
 
@@ -199,7 +199,13 @@ def eigene_namen_zuruecknehmen(session: Session) -> int:
 
 def markiere_interne_umbuchungen(session: Session) -> None:
     """Überweisungen zwischen eigenen Konten sind keine Ausgaben/Einnahmen."""
-    eigene = {i for i in session.scalars(select(Account.iban)) if i}
+    beitraege = zuordnung().teilung.beitrag_ibans
+    if beitraege:  # Geld an eine gemeinsame Kasse (oder von dort) ist ein Beitrag. Selbst Festgelegtes bleibt.
+        session.execute(update(TransactionRow)
+                        .where(TransactionRow.iban_gegenpartei.in_(beitraege), TransactionRow.intern.is_(False),
+                               TransactionRow.intern_fix.is_(False), TransactionRow.kategorie.is_(None))
+                        .values(kategorie=BEITRAG))
+    eigene = {i for i in session.scalars(select(Account.iban)) if i} - beitraege
     if eigene:
         session.execute(update(TransactionRow)
                         .where(TransactionRow.iban_gegenpartei.in_(eigene), TransactionRow.intern.is_(False),
@@ -222,6 +228,7 @@ def markiere_interne_umbuchungen(session: Session) -> None:
     for woerter in eigene_namen(session):
         for t in session.scalars(select(TransactionRow).where(
                 TransactionRow.intern.is_(False), TransactionRow.intern_fix.is_(False),
+                TransactionRow.iban_gegenpartei.not_in(beitraege),
                 func.lower(TransactionRow.gegenpartei).like(f"%{woerter[0]}%"))):
             if set(woerter) <= set(_NAMENSTEILE.findall((t.gegenpartei or "").lower())):
                 t.intern = t.intern_name = True

@@ -261,7 +261,7 @@ Alles Wichtige liegt in `data/`:
 | Datei | Inhalt |
 |---|---|
 | `bankpocket.db` | Konten, Umsätze, Verträge, Einstellungen |
-| `zentrale.db` | Personen, Profilbilder, Passwörter und Geräte für Push |
+| `zentrale.db` | Personen, Profilbilder, Passwörter, gemeinsame Kassen und Geräte für Push |
 | `kassen/<Nummer>/bankpocket.db` | Konten und Umsätze jeder weiteren Person |
 | `secret.key` | Schlüssel für die gespeicherten PINs – **ohne ihn sind die PINs nicht lesbar** |
 | `vapid_private.pem` | Schlüssel für Push-Benachrichtigungen |
@@ -403,8 +403,11 @@ API-Schlüssel, der nur lesen darf.
 **Können mehrere Personen BankPocket nutzen?** Ja, jede mit eigenem Passwort und eigenen Konten. Unter
 *Einstellungen → Personen* erstellst du einen Einladungslink. Die andere Person muss die Adresse erreichen können, also
 im selben WLAN sein oder über Tailscale (dort lässt sich ein einzelnes Gerät für andere freigeben). Bei Enable Banking
-braucht jede Person eine eigene Anwendung. Wichtig: Wer den Server betreibt, kann technisch alles lesen. Ein Gemeinschaftskonto,
-das mehrere sehen, gibt es noch nicht.
+braucht jede Person eine eigene Anwendung. Wichtig: Wer den Server betreibt, kann technisch alles lesen.
+
+**Können wir ein Gemeinschaftskonto zusammen führen?** Ja, mit einer gemeinsamen Kasse: *Einstellungen → Gemeinsame Kassen*.
+Alle Mitglieder sehen dort dieselben Konten, Verträge, Budgets und Regeln, die eigenen Konten bleiben privat. Der Bankzugang
+bleibt bei der Person, die ihn angelegt hat. Mehr dazu in [Funktionen im Detail](docs/FUNKTIONEN.md).
 
 **Ich habe mein Passwort vergessen.** Tippe auf der Anmeldeseite auf *Passwort vergessen?* und gib deinen
 Wiederherstellungscode ein. Ohne Code: Wer den Server betreibt, erstellt dir unter *Einstellungen → Personen* einen neuen Link

@@ -21,6 +21,9 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 - Mehrere Personen können dieselbe Installation nutzen, jede mit eigenem Passwort und eigenen Konten. Einladen geht unter
   *Einstellungen → Personen*. Wer den Server betreibt, kann technisch weiterhin alles lesen.
+- Gemeinsame Kasse: Mehrere Personen führen ein Konto samt Verträgen, Budgets und Regeln zusammen, die eigenen Konten bleiben
+  privat. Anlegen geht unter *Einstellungen → Gemeinsame Kassen*, umgeschaltet wird oben links. Überweisungen dorthin erkennt
+  BankPocket als „Beitrag“. Bisherige Buchungen ziehen nicht mit um.
 - Das Passwort lässt sich in den Einstellungen ändern.
 - Ersteinrichtung im Browser mit Name, Bild und Passwort. Der Einrichtungscode dafür steht auf dem Server, abschalten
   lässt er sich mit `BANKPOCKET_EINRICHTUNGSCODE=aus`.
@@ -39,8 +42,8 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Unter der Haube**
 
-- Jede Person hat eine eigene Datenbankdatei, Anmeldungen stehen in `data/zentrale.db`. Bestehende Daten bleiben
-  unverändert. Das ist auch die Vorbereitung für Gemeinschaftskonten.
+- Jede Person und jede gemeinsame Kasse hat eine eigene Datenbankdatei, Anmeldungen stehen in `data/zentrale.db`. Bestehende Daten bleiben
+  unverändert.
 
 ## 27.12.2026
 

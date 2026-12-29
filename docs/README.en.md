@@ -268,7 +268,7 @@ Everything important is in `data/`:
 | File | Content |
 |---|---|
 | `bankpocket.db` | Accounts, transactions, contracts, settings |
-| `zentrale.db` | People, profile pictures, passwords and push devices |
+| `zentrale.db` | People, profile pictures, passwords, shared spaces and push devices |
 | `kassen/<number>/bankpocket.db` | Accounts and transactions of each additional person |
 | `secret.key` | Key for the stored PINs – **without it the PINs cannot be read** |
 | `vapid_private.pem` | Key for push notifications |
@@ -384,8 +384,10 @@ There is no BankPocket service and no usage tracking. Outgoing connections only 
 - **Can several people use it?** Yes, each with their own password and accounts. Create an invitation link under
   *Einstellungen → Personen*. The other person must be able to reach the address, i.e. be on the same Wi-Fi or use
   Tailscale (which can share a single device with others). Enable Banking needs a separate application per person.
-  Important: whoever runs the server can technically read everything. A joint account visible to several people does not
-  exist yet.
+  Important: whoever runs the server can technically read everything.
+- **Can we manage a joint account together?** Yes, create a shared space under *Einstellungen → Gemeinsame Kassen*. All
+  members see the same accounts, contracts, budgets and rules there, while their own accounts stay private. The bank login
+  stays with the person who added it.
 - **I forgot my password.** Tap *Passwort vergessen?* on the login page and enter your recovery code. Without a code, whoever
   runs the server creates a new link under *Einstellungen → Personen* or runs `python -m bankpocket.passwort <name>` on the
   server (without a name: their own). Your data stays.

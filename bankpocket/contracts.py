@@ -184,6 +184,7 @@ STICHWORT_MUSTER = {
     "verein": re.compile(r"verein(?!bar|fach|zelt|heit|nahm|t)"),  # nicht: laut Vereinbarung
     "arzt": re.compile(r"(?<!schw)(?<!h)arzt"),  # nicht: Schwarztee, Harztherme
 }
+BEITRAG = "Beitrag"  # Geld zwischen der eigenen und einer gemeinsamen Kasse
 FALLBACK = {"ausgabe": "Sonstiges", "einnahme": "Sonstige Einnahmen"}
 # Kreditkarten nennen die Art des Händlers (englisch, vom Kartennetz). Gilt nur für den Buchungstext und erst,
 # wenn der Händlername nichts hergibt.
@@ -263,6 +264,15 @@ def haendler_schluessel(name: str, zweck: str = "") -> str:
     return normalize(_paypal_haendler(name, zweck) or name)
 
 
+@dataclass(frozen=True)
+class Teilung:
+    """Was eine Kasse über andere weiß, mit denen sie ein Mitglied teilt (teilen.py). Leer ohne gemeinsame Kassen."""
+    name: str | None = None  # Name der gemeinsamen Kasse, None bei einer privaten
+    beitrag_ibans: Set[str] = frozenset()  # Konten der anderen Kassen: Überweisungen dorthin sind Beiträge
+    abgegeben: Mapping[int, str] = field(default_factory=dict)  # eigenes Konto → Kasse, in die es liefert
+    geliefert: Mapping[int, tuple[int, str]] = field(default_factory=dict)  # Konto → (Person, Name), deren Zugang es füllt
+
+
 @dataclass
 class Zuordnung:
     """Was eine Kasse über die eingebauten Regeln hinaus weiß. Jede Kasse hat ihre eigene (AppContext.zuordnung);
@@ -271,6 +281,8 @@ class Zuordnung:
     regeln: Sequence[tuple[str, str, str]] = ()
     # Von der KI eingeordnete Händler: (typ, händlerschlüssel) → Kategorie. Aus der DB geladen (ki.laden).
     ki: Mapping[tuple[str, str], str] = field(default_factory=dict)
+    teilung: Teilung = field(default_factory=Teilung)
+    eingeordnet_mit: Set[str] = frozenset()  # beitrag_ibans, nach denen die vorhandenen Buchungen eingeordnet sind
 
 
 _OHNE_KASSE = Zuordnung()  # nur eingebaute Regeln, z. B. für detect.py – wird nie beschrieben
@@ -551,7 +563,7 @@ def _ist_gehalt(txs: list[Transaction]) -> bool:
     Lohn/Gehalt/Rente ausweist. Daneben dürfen vom selben Absender viele andere Zahlungen kommen (Spesen)."""
     if len(txs) < 3 or any(t.betrag <= 0 for t in txs):
         return False
-    gehalt = sum(1 for t in txs if t.kategorie == "Lohn / Gehalt" or regelkategorie(
+    gehalt = sum(1 for t in txs if t.kategorie == "Lohn / Gehalt" or t.kategorie != BEITRAG and regelkategorie(
         "", t.verwendungszweck, "einnahme", t.buchungstext, rules={"g": EINNAHMEN_REGELN["Lohn / Gehalt"]}))
     return gehalt >= 3 and gehalt / len(txs) >= 0.3
 

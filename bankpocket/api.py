@@ -31,8 +31,10 @@ from .routes import analysen, budgets, kategorien, konten, system, verbindungen,
 from .routes import bereiche as bereiche_routen
 from .routes import ki as ki_routen
 from .routes import personen as personen_routen
+from .routes import teilen as teilen_routen
 from .scheduler import Scheduler
 from .sync import SyncManager
+from .teilen import Teilen
 from .vault import Vault
 
 log = logging.getLogger(__name__)
@@ -81,6 +83,7 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
     haupt = make_sessionmaker(settings.db_url, settings.db_schluessel())
     zentrale = Zentrale(settings)
     zentrale.uebernehmen(haupt)
+    teilen = Teilen(zentrale)
     if settings.auth and (code := zentrale.einrichtung_vorbereiten()):
         log.warning("BankPocket ist noch nicht eingerichtet. Einrichtungscode für den Browser: %s", code)
 
@@ -88,10 +91,10 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
         session_factory = haupt if nr == ERSTE else make_sessionmaker(eigene.db_url, eigene.db_schluessel())
         # Der Push-Schlüssel gehört zur Installation (ein Gerät kennt nur einen), die Geräte zu den Personen
         melder = notifier if notifier and nr == ERSTE else Notifier(
-            session_factory, settings.data_dir, settings.push_kontakt, geraete=(zentrale.session_factory, abos_der_kasse(nr)))
+            session_factory, settings.data_dir, settings.push_kontakt, geraete=(zentrale.session_factory, abos_der_kasse(nr)), kasse=nr)
         ctx = AppContext(settings=eigene, session_factory=session_factory, vault=vault, notifier=melder,
                          today=today, now=now, source_factory=source_factory,
-                         quellen={**STANDARD_QUELLEN, **(quellen or {})}, ki_client=ki_client, nr=nr)
+                         quellen={**STANDARD_QUELLEN, **(quellen or {})}, ki_client=ki_client, nr=nr, teilen=teilen)
         ctx.manager = SyncManager(ctx)
         with ctx.aktiv(), session_factory() as s:
             kategorien.regeln_laden(s)
@@ -103,14 +106,18 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
         return ctx
 
     kassen = Kassen(settings, kasse_oeffnen, zentrale.belegte_kassen())
-    erste = kassen.erste
+    erste, teilen.kassen = kassen.erste, kassen
+    teilen.auffrischen(einordnen=False)
+    for ctx in kassen.alle():  # die Buchungen sind vom letzten Lauf noch danach eingeordnet
+        ctx.zuordnung.eingeordnet_mit = ctx.zuordnung.teilung.beitrag_ibans
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if settings.scheduler:
             def lauf() -> None:
                 try:
-                    for ctx in kassen.alle():
+                    # gemeinsame Kassen zuletzt: Ihre Umsätze kommen aus den Abrufen der anderen
+                    for ctx in sorted(kassen.alle(), key=lambda c: (c.zuordnung.teilung.name is not None, c.nr)):
                         try:
                             ctx.manager.automatisch_abrufen()
                         except Exception:  # noqa: BLE001 – eine Kasse hält die anderen nicht auf
@@ -143,7 +150,7 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
 
     app = FastAPI(title="BankPocket", lifespan=lifespan, openapi_url="/api/openapi.json",
                   docs_url=None, redoc_url=None)  # die fertigen Doku-Seiten laden Skripte von einem fremden Server
-    app.state.kassen, app.state.zentrale = kassen, zentrale
+    app.state.kassen, app.state.zentrale, app.state.teilen = kassen, zentrale, teilen
     app.state.ctx = erste  # für Skripte und Tests; Anfragen nehmen routes/deps.py
     app.state.login_bremse = LoginBremse()
     app.state.scheduler = None
@@ -192,7 +199,7 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
             response.headers.setdefault("Cache-Control", "no-store")
         return response
 
-    for modul in (personen_routen, system, konten, vertraege, verbindungen, analysen, budgets, kategorien, ki_routen, bereiche_routen):
+    for modul in (personen_routen, teilen_routen, system, konten, vertraege, verbindungen, analysen, budgets, kategorien, ki_routen, bereiche_routen):
         app.include_router(modul.router)
 
     dist = Path(settings.frontend_dir) if settings.frontend_dir else None

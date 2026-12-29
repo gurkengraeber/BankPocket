@@ -2,11 +2,12 @@
   import { ChevronRight, PenLine, Search, Upload } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import BankAvatar from '../components/BankAvatar.svelte';
+  import KontoZuordnen from '../components/KontoZuordnen.svelte';
   import Header from '../components/Header.svelte';
   import Sheet from '../components/Sheet.svelte';
   import { api } from '../lib/api';
   import { gehe, route } from '../lib/router.svelte';
-  import { fehler, toast } from '../lib/store.svelte';
+  import { fehler, kasse, toast } from '../lib/store.svelte';
 
   const GRUPPEN: [string, string][] = [
     ['Tägliche Konten', 'giro'],
@@ -114,6 +115,9 @@
 <div class="px-4">
   <Header titel="Konto hinzufügen" gross={false} zurueckZu="#/" />
 
+  {#if kasse()?.gemeinsam}
+    <KontoZuordnen />
+  {:else}
   <h2 class="abschnitt !pt-3">Automatisch abrufen</h2>
   <div class="grid grid-cols-3 gap-2 sm:grid-cols-4">
     {#each BELIEBT as [quelle, name, ziel] (name)}
@@ -133,6 +137,8 @@
       <ChevronRight size={20} class="text-faint" />
     </a>
   </div>
+
+  {/if}
 
   <h2 class="abschnitt">Selbst eintragen</h2>
   <div class="karte overflow-hidden">
@@ -180,6 +186,7 @@
       </span>
       <ChevronRight size={20} class="text-faint" />
     </button>
+    {#if !kasse()?.gemeinsam}
     <a class="zeile" href="#/verbinden?quelle=splitwise">
       <span class="flex-1">
         <span class="block text-[17px] font-medium">Automatisch abrufen</span>
@@ -187,6 +194,7 @@
       </span>
       <ChevronRight size={20} class="text-faint" />
     </a>
+    {/if}
   </div>
 </Sheet>
 

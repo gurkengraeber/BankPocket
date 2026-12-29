@@ -130,6 +130,8 @@ class Kassen:
         for conn_id in ctx.manager.laufende():
             ctx.manager.abbrechen(conn_id)
         ctx.manager.warte_auf_ende(5)
-        ctx.session_factory.kw["bind"].dispose()
-        ordner = ctx.settings.data_dir
-        ordner.rename(ordner.with_name(ordner.name + STILLGELEGT))
+        with ctx.manager.schreiben:  # eine Lieferung aus einer anderen Kasse erst fertig werden lassen
+            ctx.manager.geschlossen = True
+            ctx.session_factory.kw["bind"].dispose()
+            ordner = ctx.settings.data_dir
+            ordner.rename(ordner.with_name(ordner.name + STILLGELEGT))
