@@ -1,5 +1,5 @@
-# Baut bei jedem Push auf „main“ die Oberfläche und veröffentlicht Code samt fertiger Oberfläche als Zweig
-# „release“ – derselbe Ablauf wie scripts/veroeffentlichen.sh. Der Heimserver holt „release“ alle paar Minuten
+# Testet bei jedem Push auf „main“ alles, baut die Oberfläche und veröffentlicht Code samt fertiger Oberfläche als Zweig
+# „release“ – derselbe Ablauf wie scripts/veroeffentlichen.sh. Schlägt ein Test fehl, bleibt „release“, wie es ist. Der Heimserver holt „release“ alle paar Minuten
 # selbst (scripts/auto_deploy.sh). Von Hand anstoßen: Reiter „Actions“ → „Release veröffentlichen“ → „Run workflow“.
 name: Release veröffentlichen
 
@@ -9,35 +9,39 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: true  # nur der neueste Stand zählt
 
 jobs:
+  tests:
+    if: github.ref == 'refs/heads/main'  # von Hand ließe sich sonst jeder Zweig ausliefern
+    uses: ./.github/workflows/tests.yml
+
   release:
+    needs: tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # nur hier, und hier laufen keine Skripte fremder Pakete
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Oberfläche bauen
-        working-directory: frontend
-        run: |
-          npm ci
-          npm run build
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: oberflaeche
+          path: frontend/dist
 
       - name: Zweig „release“ schreiben
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # Ein später noch einmal gestarteter Lauf soll keinen älteren Stand ausliefern
+          neuester=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main | cut -f1)
+          [ "$neuester" = "$GITHUB_SHA" ] || { echo "Auf main liegt inzwischen ein neuerer Stand – nichts veröffentlicht."; exit 0; }
           stand=$(git rev-parse --short HEAD)
           tmp=$(mktemp -d)
           git archive HEAD | tar -x -C "$tmp"

@@ -139,7 +139,7 @@ For access on the go see section 4 (Tailscale).
 
 **Updating:** `git pull && docker compose up -d --build`. With Tailscale or Caddy (section 4) add the profile, e.g.
 `docker compose --profile tailscale up -d --build`, otherwise their containers keep running with the old settings. BankPocket adds new database columns itself on start;
-before bigger jumps a backup does not hurt (section 6).
+back up first with `docker compose exec -u bankpocket bankpocket python -m bankpocket.backup vor-update`.
 
 ### Without Docker
 
@@ -166,12 +166,13 @@ Updating without Docker: `git pull`, `.venv/bin/pip install -r bankpocket/requir
 progress (on shutdown BankPocket waits up to 90 seconds for running syncs). If the server was off at a scheduled
 time, the sync is caught up shortly after start.
 
-**Updating automatically (without Docker, without Node on the server):** On every push to `main` a GitHub Action
-(`.github/workflows/release.yml`) builds the frontend and publishes code plus the built frontend as the `release` branch;
+**Updating automatically (without Docker, without Node on the server):** On every push to `main` all tests run. Only if they
+pass, the GitHub Action (`.github/workflows/release.yml`) builds the frontend and publishes code plus the built frontend as the `release` branch;
 `scripts/veroeffentlichen.sh` does the same by hand. On the server the project is a Git
 checkout of that branch, and a cron job `*/5 * * * * /bin/bash ~/bankpocket/scripts/auto_deploy.sh` fetches it every
 five minutes: the frontend is replaced without a restart, changed code restarts BankPocket – never in the middle of a
-sync, with a rollback if it does not come up (log `auto_deploy.log`, switch off with a file `.autodeploy_aus`).
+sync. It first saves the data as `data/backups/vor-update-…` (the last three are kept); if that or installing new packages
+fails, the old version keeps running. If BankPocket does not come up afterwards, the previous code and packages return (log `auto_deploy.log`, switch off with a file `.autodeploy_aus`).
 `.env`, `data/` and `.venv` are left alone. Setup: in the project folder
 `git init -b release && git remote add origin <repo address> && git fetch origin release && git checkout -f -B release FETCH_HEAD`,
 then add the cron job.
@@ -375,7 +376,7 @@ connections to banks and services, CSV import, user interface and Docker setup. 
 [changelog (German)](AENDERUNGEN.md). **This does not replace a review by independent experts**, which has not happened yet.
 Known weak points: whoever takes over the running server can read everything including bank PINs; there is no second
 factor for the login, so keep BankPocket on your home network or VPN; `scripts/auto_deploy.sh` installs new versions
-from GitHub unchecked.
+from GitHub as soon as the automatic tests pass, with nobody but the owner of the repository having looked at them.
 
 ## What leaves your server
 

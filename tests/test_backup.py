@@ -1,8 +1,9 @@
+import io
 import shutil
 import subprocess
 import sys
 import tarfile
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -115,6 +116,23 @@ def test_alte_sicherungen_werden_mit_passwort_nachtraeglich_verschluesselt(tmp_p
     neu = backup.sichern(settings, date(2026, 10, 4)).datei
     assert sorted(d.name for d in neu.parent.iterdir()) == [f"{alt.name}.enc", neu.name]
     assert backup.entschluesseln(alt.with_name(f"{alt.name}.enc").read_bytes(), "sehr geheim") == inhalt
+
+
+def test_sicherung_vor_dem_update(tmp_path):
+    settings = _settings(tmp_path)
+    taeglich = backup.sichern(settings, date(2026, 10, 4)).datei
+    vorher = taeglich.read_bytes()
+    dateien = [backup.vor_update(settings, datetime(2026, 10, 4, 10, i)) for i in range(5)]
+    assert [d.exists() for d in dateien] == [False, False, True, True, True] and taeglich.read_bytes() == vorher
+    assert dateien[-1].name == "vor-update-2026-10-04-100400.tar.gz" and dateien[-1].stat().st_mode & 0o777 == 0o600
+    # mit Passwort: neue gleich verschlüsselt, alte bei der nächsten täglichen Sicherung. Hochgeladen wird keine davon.
+    settings.backup_passwort, settings.backup_ziel = "sehr geheim", str(tmp_path / "cloud")
+    neu = backup.vor_update(settings, datetime(2026, 10, 4, 11, 0))
+    with tarfile.open(fileobj=io.BytesIO(backup.entschluesseln(neu.read_bytes(), "sehr geheim"))) as tar:
+        assert {"bankpocket.db", "secret.key"} <= set(tar.getnames())
+    backup.sichern(settings, date(2026, 10, 5))
+    assert not list(neu.parent.glob("*.tar.gz")) and len(list(neu.parent.glob("vor-update-*.enc"))) == 3
+    assert not list((tmp_path / "cloud").glob("vor-update-*"))
 
 
 def test_verpasstes_hochladen_wird_nachgereicht(tmp_path):

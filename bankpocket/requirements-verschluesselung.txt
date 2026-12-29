@@ -1,1 +1,2 @@
+-c requirements-versionen.txt
 sqlcipher3-binary>=0.6; platform_machine == "x86_64"

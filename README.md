@@ -134,7 +134,7 @@ von unterwegs siehe Abschnitt 4 (Tailscale).
 
 **Aktualisieren:** `git pull && docker compose up -d --build`. Mit Tailscale oder Caddy (Abschnitt 4) das Profil
 mitgeben, z. B. `docker compose --profile tailscale up -d --build`, sonst laufen deren Container mit alten Einstellungen weiter. Neue Spalten in der Datenbank legt BankPocket beim
-Start selbst an; vor größeren Sprüngen schadet eine Sicherung nicht (Abschnitt 6).
+Start selbst an. Davor sichern: `docker compose exec -u bankpocket bankpocket python -m bankpocket.backup vor-update`.
 
 ### Ohne Docker
 
@@ -160,12 +160,13 @@ Aktualisieren ohne Docker: `git pull`, `.venv/bin/pip install -r bankpocket/requ
 eine Anmeldung bei einer Bank läuft (BankPocket wartet beim Beenden bis zu 90 Sekunden auf laufende Abrufe).
 War der Server zu einer Abrufzeit aus, holt BankPocket den Abruf kurz nach dem Start nach.
 
-**Automatisch aktualisieren (ohne Docker, ohne Node auf dem Server):** Bei jedem Push auf `main` baut eine GitHub Action
-(`.github/workflows/release.yml`) die Oberfläche und veröffentlicht Code samt fertiger Oberfläche als Zweig `release`;
+**Automatisch aktualisieren (ohne Docker, ohne Node auf dem Server):** Bei jedem Push auf `main` laufen alle Tests. Nur wenn
+sie bestehen, baut die GitHub Action (`.github/workflows/release.yml`) die Oberfläche und veröffentlicht Code samt fertiger Oberfläche als Zweig `release`;
 von Hand geht dasselbe mit `scripts/veroeffentlichen.sh` (oder im Reiter „Actions“ → „Run workflow“). Auf dem Server liegt das Projekt als
 Git-Ordner auf diesem Zweig, und ein Cronjob `*/5 * * * * /bin/bash ~/bankpocket/scripts/auto_deploy.sh` holt ihn alle
-fünf Minuten: Oberfläche ersetzen ohne Neustart, bei geändertem Code Neustart – nie mitten in einem Abruf, mit
-Zurücksetzen, falls BankPocket danach nicht läuft (Protokoll `auto_deploy.log`, ausschalten mit einer Datei
+fünf Minuten: Oberfläche ersetzen ohne Neustart, bei geändertem Code Neustart – nie mitten in einem Abruf. Vorher
+sichert er die Daten als `data/backups/vor-update-…` (die letzten drei bleiben); klappt das oder die Installation neuer Pakete nicht,
+läuft der alte Stand weiter. Startet BankPocket danach nicht, kommen der vorige Code und die vorigen Pakete zurück (Protokoll `auto_deploy.log`, ausschalten mit einer Datei
 `.autodeploy_aus`). `.env`, `data/` und `.venv` bleiben unberührt. Einrichtung: im Projektordner
 `git init -b release && git remote add origin <Repo-Adresse> && git fetch origin release && git checkout -f -B release FETCH_HEAD`,
 dann den Cronjob eintragen.
@@ -373,7 +374,8 @@ KI; schau ihn dir an, bevor du Bankdaten einträgst. Bekannte Schwachpunkte:
 
 - Wer den laufenden Server übernimmt, kommt an alles, auch an die Bank-PINs: BankPocket muss sie für den Abruf entschlüsseln.
 - Es gibt keinen zweiten Faktor für die Anmeldung. Deshalb gehört BankPocket ins Heimnetz oder ins VPN, nie offen ins Internet.
-- `scripts/auto_deploy.sh` übernimmt neue Stände ungeprüft von GitHub. Wer das nicht will, aktualisiert von Hand.
+- `scripts/auto_deploy.sh` übernimmt neue Stände von GitHub, sobald die automatischen Tests bestehen. Angesehen hat sie dann noch niemand außer
+  dem Betreiber des Repos. Wer das nicht will, aktualisiert von Hand.
 
 Lücke gefunden? Bitte nicht als öffentliches Issue mit Einzelheiten, sondern erst nur kurz um Kontakt bitten.
 
