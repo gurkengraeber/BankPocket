@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Vorlage für Banner und Knöpfe der README; scripts/bildschirmfotos.py macht daraus die PNG-Dateien.
-     readme.html?banner&sprache=de   bzw.   readme.html?knopf=Text&art=haupt|neben -->
+     readme.html?banner&sprache=de   bzw.   readme.html?knopf=Text&art=haupt|neben|kofi -->
 <html lang="de">
 <meta charset="utf-8">
 <style>
@@ -24,6 +24,7 @@
   #knopf { display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: 14px; font-size: 16px; font-weight: 700; white-space: nowrap; }
   .haupt { background: #1f5fd0; color: #fff; }
   .neben { background: #1a2a4a; color: #a9c4ff; }
+  #knopf.kofi { height: 52px; padding: 0 26px 0 20px; gap: 12px; border-radius: 26px; font-size: 18px; font-weight: 800; background: #ff5e5b; color: #2a0b10; }
 </style>
 <script>
   const q = new URLSearchParams(location.search);
@@ -31,10 +32,14 @@
     de: ['Alle Konten in einer Tasche.', 'Konten, Verträge und Budgets im Blick, auf deinem eigenen Server.'],
     en: ['All your accounts in one pocket.', 'Accounts, contracts and budgets at a glance, on your own server.'],
   };
+  const TASSE = `<svg width="36" height="30" viewBox="0 0 36 30"><path d="M26 8h2.5a5.5 5.5 0 0 1 0 11H26" fill="none" stroke="#fff" stroke-width="3.5"/>
+    <path d="M3 4h24v14a8 8 0 0 1-8 8h-8a8 8 0 0 1-8-8z" fill="#fff"/>
+    <path d="M15 21l-5.6-5.5a3.6 3.6 0 0 1 5.1-5.1l.5.5.5-.5a3.6 3.6 0 0 1 5.1 5.1z" fill="#ff5e5b"/></svg>`;
   addEventListener('DOMContentLoaded', () => {
     if (q.has('knopf')) {
       document.body.innerHTML = `<div id="knopf" class="${q.get('art')}"></div>`;
       document.getElementById('knopf').textContent = q.get('knopf');
+      if (q.get('art') === 'kofi') document.getElementById('knopf').insertAdjacentHTML('afterbegin', TASSE);
       return;
     }
     const [titel, satz] = TEXTE[q.get('sprache')] ?? TEXTE.de;
