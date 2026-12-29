@@ -254,8 +254,13 @@ its own certificate authority on `https://<BANKPOCKET_HOST>:8443`. The root cert
 Under **Einstellungen → Kategorien mit KI**, store an API key from console.mistral.ai. After each sync Mistral
 then classifies the merchants that no rule recognises – each one only once.
 
-- Only the merchant name and a shortened payment reference are sent – no IBAN, amounts, balances or longer
-  numbers. Transfers to private individuals are not sent at all.
+- Only the merchant name and a shortened payment reference are sent – no IBAN, amounts, balances, street addresses or
+  longer numbers. Your own name is removed if it is entered under *Einstellungen → Umbuchungen*. The list of your
+  categories is sent along.
+- Transfers to private individuals are not sent at all; for transfers to companies only the company name is. Exception:
+  “Von der KI erkennen lassen” in the transaction details sends exactly that one transaction.
+- If a merchant writes other names into the reference of a direct debit or card payment, they may be included. If you do
+  not want that, use an AI on your own machine.
 - Your rules and your own corrections always take precedence.
 - Model: Mistral 5 Nano. Cost: a few cents on the first run, usually under 10 cents a month afterwards.
 
@@ -358,7 +363,9 @@ Encrypting the server's disk as well protects you if the server is stolen.
   by the user BankPocket runs as
 - Without HTTPS, password and session travel unencrypted through the home network – only use it in a Wi-Fi you
   trust
-- Push contents are end-to-end encrypted; the FinTS protocol does not end up in the log
+- Push contents are end-to-end encrypted
+- The server log contains the course of events and where errors occurred, but no search terms, transaction texts or bank
+  dialogs
 - The container runs without root privileges
 
 ### Security review
@@ -380,8 +387,8 @@ There is no BankPocket service and no usage tracking. Outgoing connections only 
 | Trade Republic | additionally the ISINs in your other portfolios, to fetch their price history | only if Trade Republic is connected |
 | Enable Banking | transactions and balances pass through this intermediary | only for Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal |
 | Redirect page on GitHub Pages | the bank's approval code and BankPocket's address in your home network; the code is short-lived and useless without your private key | on each Enable Banking approval without HTTPS, if you entered the page there as redirect URL |
-| Google, DuckDuckGo as fallback | web address of known merchants (e.g. `netflix.com`) to fetch the logo – this reveals which merchants you use, but no amounts or transactions | once per merchant; cannot be switched off yet |
-| Mistral or your own AI service | merchant name and shortened payment reference; for “Frage zu deinen Buchungen” the question and your categories | only if you set up an AI |
+| Google, DuckDuckGo as fallback | web address of known merchants (e.g. `netflix.com`) to fetch the logo – this reveals which merchants you use, but no amounts or transactions | once per merchant; can be switched off under *Einstellungen → Darstellung* |
+| Mistral or your own AI service | merchant name, shortened payment reference and your categories; for “Frage zu deinen Buchungen” the question, the date and your categories | only if you set up an AI |
 | Your browser's push service | end-to-end encrypted notifications | only with push enabled |
 | Your backup target | encrypted backup | only if set up |
 
@@ -436,8 +443,8 @@ transfers, categories – is described in [FUNKTIONEN.md](FUNKTIONEN.md) (German
 | No push, no “Add to home screen” | Only works over HTTPS – section 4 |
 | Contracts are gone after deleting an account | Deleting takes the transactions with it, and the contracts depend on them – the confirmation tells you how many. Prefer “Konto ausblenden” (hide account) or moving it into another account; otherwise restore from the backup |
 
-The log helps: `docker compose logs bankpocket | tail -50` (without Docker: `tail -50 bankpocket.log`). PINs and
-the content of the bank dialogs are not in there.
+The log helps: `docker compose logs bankpocket | tail -50` (without Docker: `tail -50 bankpocket.log`). PINs,
+transactions and the content of the bank dialogs are not in there.
 
 ## Known limitations
 

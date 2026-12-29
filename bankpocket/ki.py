@@ -2,8 +2,10 @@
 oder jeden anderen Dienst mit OpenAI-kompatibler Schnittstelle, auch ein Modell auf dem eigenen Rechner.
 
 Datenschutz: Gesendet werden nur Händlername und ein bereinigter, gekürzter Verwendungszweck – ohne IBANs,
-Beträge, Kontostände oder Nummern. Überweisungen an Privatpersonen werden gar nicht gesendet: Nur Buchungen,
-die nach Händler aussehen (Lastschrift mit Gläubiger-ID, Kartenzahlung, PayPal-Einkauf, Firmenname), gehen raus.
+Beträge, Kontostände, Nummern, Anschriften und den eigenen Namen. Überweisungen an Privatpersonen werden gar nicht
+gesendet: Nur Buchungen, die nach Händler aussehen (Lastschrift mit Gläubiger-ID, Kartenzahlung, PayPal-Einkauf,
+Firmenname), gehen raus. Bei Überweisungen an Firmen bleibt der Verwendungszweck hier, weil ihn Menschen schreiben.
+Im Zweifel wird nicht gesendet.
 Jeder Händler wird nur einmal gefragt; das Ergebnis bleibt in der Datenbank.
 """
 from __future__ import annotations
@@ -12,6 +14,7 @@ import json
 import logging
 import re
 from collections import defaultdict
+from collections.abc import Iterable
 from typing import Any
 
 import httpx
@@ -22,7 +25,7 @@ from sqlalchemy.orm import Session
 from .contracts import (AUSGABEN_REGELN, EINNAHMEN_REGELN, FALLBACK, haendler_schluessel,
                         ki_kategorien_setzen, paypal_merchant, regelkategorie, zuordnung)
 from .db import Account, KeyValue, KiKategorieRow, KategorieRow, TransactionRow
-from .service import _to_dataclass
+from .service import _to_dataclass, eigene_namen
 
 log = logging.getLogger(__name__)
 
@@ -34,12 +37,27 @@ MAX_JE_LAUF = 300  # Obergrenze je Lauf – hält Kosten und Laufzeit klein
 
 _KARTE_ODER_LASTSCHRIFT = ("karte", "lastschrift", "debit", "visa", "mastercard", "girocard", "abbuchung",
                            "einzug", "apple pay", "google pay")
-_FIRMA = re.compile(r"\b(gmbh|ag|se|kg|ug|e\.?\s?v|ohg|gbr|ltd|limited|inc|llc|s\.?a\.?r\.?l|s\.?a|b\.?v|"
-                    r"plc|co|corp|eg|kgaa|mbh)\b|\.(com|de|net|eu|io)\b|\*", re.I)
+# Steht eines davon im Buchungstext, war es eine Überweisung – auch bei „Dauerauftrag/Lastschrift“
+_UEBERWEISUNG = ("überweisung", "ueberweisung", "dauerauftrag", "gutschrift", "transfer")
+# Eindeutige Rechtsformen und Internetadressen
+_FIRMA = re.compile(r"\b(gmbh|mbh|ohg|gbr|kgaa|ltd|limited|inc|llc|plc|corp|s\.?a\.?r\.?l)\b|\w\.(com|de|net|eu|io)\b", re.I)
+# Kurze Rechtsformen können auch Namen oder Initialen sein: nur hinter einem Namen und in üblicher Schreibweise
+_FIRMA_KURZ = re.compile(r"\w.*?[\s&](?:(?:AG|KG|UG|Co\.?|e\.\s?V\.?|eV|e\.\s?G\.?|eG)(?!\w)|"
+                         r"(?:S\.A\.|B\.V\.|E\.V\.|EV|BV|EG)$)")
+_FIRMA_SE = re.compile(r"[a-zäöüß].*\s(?:SE|SA)$")  # nicht, wenn der ganze Name groß geschrieben ist („ERIKA SA“)
 _RE_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?\b")
-_RE_SEPA_FELD = re.compile(r"\b(EREF|MREF|CRED|SVWZ|ABWA|ABWE|KREF|IBAN|BIC)\+\S*", re.I)
+_RE_IBAN_KLEIN = re.compile(r"\b[a-z]{2}\d{2}[a-z0-9]{11,30}\b", re.I)
+_RE_SEPA_NAME = re.compile(r"\b(?:ABWA|ABWE)\+.*?(?=\b[A-Z]{3,4}\+|$)", re.I | re.S)  # abweichender Auftraggeber/Empfänger
+_RE_SEPA_FELD = re.compile(r"\bSVWZ\+|\b(EREF|MREF|CRED|KREF|IBAN|BIC)\+\S*", re.I)
+_WAEHRUNG = r"(?:\b(?:EUR|Euro|USD|CHF|GBP)\b|(?<=\d)(?:EUR|Euro|USD|CHF|GBP)\b|[€$£])"
+_RE_BETRAG = re.compile(rf"(?:{_WAEHRUNG}\s*)?\b\d{{1,3}}(?:[.\s]?\d{{3}})*[.,]\d{{2}}(?!\d)(?:\s*{_WAEHRUNG})?"
+                        rf"|\b\d+\s*{_WAEHRUNG}|{_WAEHRUNG}\s*\d+\b", re.I)
+_RE_ANSCHRIFT = re.compile(r"\b[\w-]*(?:straße|strasse|str\.|weg|platz|allee|gasse|ring|damm|ufer)\s*\d+\s?[a-z]?\b", re.I)
+_RE_PERSON = re.compile(r"\b(?i:Herrn?|Frau|Patient(?:in)?|Kund(?:e|in)|Mieter(?:in)?|Versicherte[rn]?|Inhaber(?:in)?|Name)\b[:\s]+"
+                        r"(?:[A-ZÄÖÜ][\w.-]*\s*){1,3}")
 _RE_MAIL = re.compile(r"\S+@\S+")
 _RE_ZAHLEN = re.compile(r"[\d/.:-]*\d{3,}[\d/.:-]*")
+_RE_ZAHLEN_IM_NAMEN = re.compile(r"[\d/.:-]*\d{5,}[\d/.:-]*")  # kürzere gehören oft dazu, etwa 1822direkt
 
 SYSTEM = (
     "Du ordnest Buchungen von deutschen Bankkonten Kategorien zu. Je Buchung bekommst du den Namen des Händlers "
@@ -128,22 +146,55 @@ def vergessen(s: Session) -> None:
 # ---------- Was wird gefragt? ----------
 def haendlerartig(t: TransactionRow) -> bool:
     """Sieht die Buchung nach Händler aus? Überweisungen an Privatleute sollen das Haus nicht verlassen."""
-    return bool(t.glaeubiger_id or paypal_merchant(_to_dataclass(t))
-                or any(w in t.buchungstext.lower() for w in _KARTE_ODER_LASTSCHRIFT)
-                or _FIRMA.search(t.gegenpartei))
+    if t.glaeubiger_id or paypal_merchant(_to_dataclass(t)) or ist_firma(t.gegenpartei):
+        return True
+    if ist_ueberweisung(t):
+        return False
+    return "*" in t.gegenpartei or any(w in t.buchungstext.lower() for w in _KARTE_ODER_LASTSCHRIFT)
 
 
-def bereinigen(zweck: str, laenge: int = 80) -> str:
-    """Verwendungszweck ohne IBANs, SEPA-Referenzen, E-Mail-Adressen und längere Nummern."""
-    for rx in (_RE_SEPA_FELD, _RE_IBAN, _RE_MAIL, _RE_ZAHLEN):
-        zweck = rx.sub(" ", zweck)
-    zweck = " ".join(zweck.split())
-    return zweck[:laenge].rstrip()
+def _haendler_schreibt(t: TransactionRow) -> bool:
+    """Stammt der Verwendungszweck vom Händler? Bei Überweisungen steht oft Privates darin („Miete Erika Beispiel“)."""
+    return bool(t.glaeubiger_id) or not ist_ueberweisung(t) and any(w in t.buchungstext.lower() for w in _KARTE_ODER_LASTSCHRIFT)
+
+
+def ist_ueberweisung(t: TransactionRow) -> bool:
+    return any(w in t.buchungstext.lower() for w in _UEBERWEISUNG)
+
+
+def ist_firma(name: str) -> bool:
+    name = _RE_MAIL.sub(" ", name).strip()
+    return bool(_FIRMA.search(name) or _FIRMA_KURZ.search(name) or _FIRMA_SE.search(name))
+
+
+def _ohne(text: str, *muster: re.Pattern) -> str:
+    for rx in muster:
+        text = rx.sub(" ", text)
+    return " ".join(text.split())[:80].rstrip()
+
+
+def bereinigen(zweck: str, eigene: Iterable[str] = ()) -> str:
+    """Verwendungszweck ohne IBANs, SEPA-Referenzen, E-Mail-Adressen, Beträge, Anschriften und längere Nummern.
+    eigene: Wörter, die ebenfalls wegfallen – der eigene Name."""
+    woerter = [re.escape(w) for w in eigene if len(w) > 2]
+    eigen = [re.compile(rf"\b(?:{'|'.join(woerter)})\b", re.I)] if woerter else []
+    return _ohne(zweck, _RE_SEPA_NAME, _RE_SEPA_FELD, _RE_IBAN, _RE_IBAN_KLEIN, _RE_MAIL, _RE_BETRAG, _RE_ANSCHRIFT,
+                 _RE_PERSON, _RE_ZAHLEN, *eigen)
+
+
+def _haendlername(t: TransactionRow) -> str:
+    """Auch im Namensfeld stehen manchmal IBAN, Kundennummer oder E-Mail-Adresse."""
+    return _ohne(paypal_merchant(_to_dataclass(t)) or t.gegenpartei, _RE_IBAN, _RE_IBAN_KLEIN, _RE_MAIL, _RE_ZAHLEN_IM_NAMEN)
+
+
+def _eigene_woerter(s: Session) -> set[str]:
+    return {w for name in eigene_namen(s) for w in name}
 
 
 def offene_haendler(s: Session) -> dict[tuple[str, str], dict]:
     """(typ, händlerschlüssel) → Beispiel für alle Händler ohne Regel, ohne KI-Ergebnis und ohne eigene Wahl."""
     konten = {a.id for a in s.scalars(select(Account).where(Account.typ != "depot", Account.quelle != "splitwise"))}
+    eigene = _eigene_woerter(s)
     offen: dict[tuple[str, str], dict] = {}
     anzahl: dict[tuple[str, str], int] = defaultdict(int)
     for t in s.scalars(select(TransactionRow).where(TransactionRow.intern.is_(False),
@@ -156,10 +207,13 @@ def offene_haendler(s: Session) -> dict[tuple[str, str], dict]:
             continue
         if regelkategorie(t.gegenpartei, t.verwendungszweck, typ, t.buchungstext) or not haendlerartig(t):
             continue
+        name = _haendlername(t)
+        if not name:
+            continue
         anzahl[(typ, schluessel)] += 1
         offen.setdefault((typ, schluessel), {
-            "name": (paypal_merchant(_to_dataclass(t)) or t.gegenpartei).strip()[:80],
-            "zweck": bereinigen(t.verwendungszweck),
+            "name": name,
+            "zweck": "" if not _haendler_schreibt(t) else bereinigen(t.verwendungszweck, eigene),
         })
     # Häufige Händler zuerst – die bringen am meisten
     return dict(sorted(offen.items(), key=lambda kv: -anzahl[kv[0]]))
@@ -301,8 +355,8 @@ def einzeln_erkennen(ctx, s: Session, t: TransactionRow) -> str | None:
     if client is None:
         raise RuntimeError("Keine KI eingerichtet (Einstellungen → Kategorien mit KI).")
     typ = "einnahme" if t.betrag > 0 else "ausgabe"
-    name = (paypal_merchant(_to_dataclass(t)) or t.gegenpartei).strip()[:80]
-    ergebnis = _fragen(client, s, typ, [{"name": name or "unbekannt", "zweck": bereinigen(t.verwendungszweck)}])
+    ergebnis = _fragen(client, s, typ, [{"name": _haendlername(t) or "unbekannt",
+                                         "zweck": bereinigen(t.verwendungszweck, _eigene_woerter(s))}])
     kategorie = ergebnis.get(1)
     if not kategorie or kategorie == FALLBACK[typ]:
         return None

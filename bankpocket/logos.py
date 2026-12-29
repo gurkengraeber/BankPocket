@@ -114,15 +114,16 @@ def domain_fuer(name: str) -> str | None:
     return next((domain for muster, domain in _MARKEN_MUSTER if muster.search(n)), None)
 
 
-def logo_datei(data_dir: Path, domain: str, http: httpx.Client | None = None) -> Path | None:
-    """Pfad zum gespeicherten Logo; beim ersten Mal wird es geholt. None, wenn es keins gibt."""
+def logo_datei(data_dir: Path, domain: str, http: httpx.Client | None = None, holen: bool = True) -> Path | None:
+    """Pfad zum gespeicherten Logo; beim ersten Mal wird es geholt. None, wenn es keins gibt.
+    holen=False: nur schon gespeicherte, ohne Anfrage nach außen."""
     if domain not in BEKANNT or not _RE_DOMAIN.fullmatch(domain):
         return None  # nur Adressen aus der eigenen Liste – der Server ruft nichts Beliebiges ab
     ordner = Path(data_dir) / "logos"
     datei, fehlt = ordner / f"{domain}.png", ordner / f"{domain}.fehlt"
     if datei.exists():
         return datei
-    if fehlt.exists():
+    if fehlt.exists() or not holen:
         return None
     ordner.mkdir(parents=True, exist_ok=True)
     client = http or httpx.Client(timeout=8, follow_redirects=True)
@@ -130,7 +131,7 @@ def logo_datei(data_dir: Path, domain: str, http: httpx.Client | None = None) ->
         try:
             r = client.get(vorlage.format(domain=domain))
         except httpx.HTTPError as e:
-            log.info("Logo für %s nicht erreichbar: %s", domain, e)
+            log.info("Logo nicht erreichbar: %s", type(e).__name__)
             return None  # später erneut versuchen, nichts merken
         # sehr kleine Antworten sind das Platzhalter-Symbol des Dienstes
         if r.status_code == 200 and bildtyp(r.content) and len(r.content) > 400:

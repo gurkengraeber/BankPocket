@@ -17,6 +17,16 @@ Die wichtigsten Änderungen, neueste zuerst.
 - War das Ziel in der Cloud nicht erreichbar, reicht die nächste Sicherung die fehlenden nach.
 - Ein falsches Passwort fällt beim Entschlüsseln jetzt immer auf.
 
+**Datenschutz**
+
+- **KI:** Ob eine Buchung nach Händler aussieht, wird strenger geprüft. Vorher konnten einzelne Überweisungen an
+  Privatpersonen mitgehen, etwa bei Nachnamen, die wie eine Rechtsform aussehen. Bei Überweisungen an Firmen geht nur
+  noch der Name raus. Beträge, Anschriften und dein eigener Name (aus *Einstellungen → Umbuchungen*) fallen aus dem
+  Verwendungszweck weg. Dadurch bleiben mehr Händler ohne Vorschlag, die ordnest du selbst ein.
+- **Server-Log:** Suchbegriffe und Buchungsdaten in Fehlermeldungen werden nicht mehr mitgeschrieben. Ältere Einträge
+  bleiben stehen, bis du das Log löschst (ohne Docker `bankpocket.log`).
+- **Logos:** Das Laden bei Google und DuckDuckGo lässt sich unter *Einstellungen → Darstellung* abschalten.
+
 **Behoben**
 
 - Kann eine Bank über FinTS den Kontostand liefern, die Umsätze aber nicht (oder umgekehrt), galt die Verbindung trotzdem

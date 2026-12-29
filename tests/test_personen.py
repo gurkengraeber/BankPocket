@@ -136,6 +136,23 @@ def test_nur_der_betreiber_verwaltet(zwei):
     assert ich.post("/api/personen/1/einladung").status_code == 422
 
 
+def test_logos_schaltet_der_betreiber_fuer_alle(zwei, monkeypatch):
+    app, ich, anna = zwei
+    gefragt = []
+    monkeypatch.setattr("bankpocket.routes.vertraege.logos.logo_datei",
+                        lambda ordner, domain, holen: gefragt.append(holen))
+    assert ich.get("/api/einstellungen").json()["logos"] is True
+    assert anna.get("/api/einstellungen").json()["logos"] is None
+    assert anna.put("/api/einstellungen/logos", json={"an": False}).status_code == 403
+    anna.get("/api/logo/netflix.com")
+    assert ich.put("/api/einstellungen/logos", json={"an": False}).json() == {"logos": False}
+    assert ich.get("/api/einstellungen").json()["logos"] is False
+    anna.get("/api/logo/netflix.com")
+    ich.put("/api/einstellungen/logos", json={"an": True})
+    anna.get("/api/logo/netflix.com")
+    assert gefragt == [True, False, True]
+
+
 def test_einladung_gilt_einmal_und_24_stunden(tmp_path):
     uhr = Uhr()
     app = bauen(tmp_path, uhr)
