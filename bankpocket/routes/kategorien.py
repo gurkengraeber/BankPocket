@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from .. import ki
 from ..alltagsworte import ALLTAGSWORTE, alltagskategorie
-from ..contracts import AUSGABEN_REGELN, EINNAHMEN_REGELN, FALLBACK, categorize, paypal_merchant, regeln_setzen
+from ..contracts import AUSGABEN_REGELN, BEITRAG, EINNAHMEN_REGELN, FALLBACK, categorize, paypal_merchant, regeln_setzen, zuordnung
 from ..db import (Account, Budget, ContractRow, KategorieRow, KiKategorieRow, RegelRow, TransactionRow, kv_get, kv_set,
                   oberkategorien)
 from ..service import _to_dataclass, sync_contracts
@@ -69,11 +69,12 @@ def alle_kategorien(s: Session) -> dict[str, list[str]]:
     unter = {n for liste in kinder.values() for n in liste}
     je = lambda typ: [k.name for k in eigene if k.typ == typ and k.name not in unter]  # noqa: E731
     mit_kindern = lambda liste: [n for k in liste for n in (k, *kinder.get(k, []))]  # noqa: E731
+    beitrag = [BEITRAG] if zuordnung().teilung.name is not None or zuordnung().teilung.beitrag_ibans else []
     # dict.fromkeys: Eine eigene Kategorie kann so heißen wie eine später eingebaute („Kinder“) – sie steht nur einmal da
     einmalig = lambda liste: list(dict.fromkeys(mit_kindern(liste)))  # noqa: E731
     return {
-        "ausgabe": einmalig([*AUSGABEN_REGELN, *je("ausgabe"), *je("einnahme"), FALLBACK["ausgabe"]]),
-        "einnahme": einmalig([*EINNAHMEN_REGELN, *je("einnahme"), *je("ausgabe"), FALLBACK["einnahme"]]),
+        "ausgabe": einmalig([*AUSGABEN_REGELN, *je("ausgabe"), *je("einnahme"), *beitrag, FALLBACK["ausgabe"]]),
+        "einnahme": einmalig([*EINNAHMEN_REGELN, *je("einnahme"), *je("ausgabe"), *beitrag, FALLBACK["einnahme"]]),
     }
 
 

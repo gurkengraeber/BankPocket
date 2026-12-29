@@ -1,3 +1,4 @@
+import { kasseNr, kasseWechseln } from './kasse';
 import { auth } from './store.svelte';
 
 export class ApiFehler extends Error {
@@ -6,15 +7,18 @@ export class ApiFehler extends Error {
   }
 }
 
-type Optionen = { method?: string; body?: unknown; form?: FormData };
+type Optionen = { method?: string; body?: unknown; form?: FormData; kasse?: number | null };
 
 export async function api<T = any>(pfad: string, opt: Optionen = {}): Promise<T> {
   const init: RequestInit = { method: opt.method ?? (opt.body || opt.form ? 'POST' : 'GET'), credentials: 'same-origin' };
+  const nr = opt.kasse ?? kasseNr();
+  const kopf: Record<string, string> = nr ? { 'X-Kasse': String(nr) } : {};
   if (opt.form) init.body = opt.form;
   else if (opt.body !== undefined) {
     init.body = JSON.stringify(opt.body);
-    init.headers = { 'Content-Type': 'application/json' };
+    kopf['Content-Type'] = 'application/json';
   }
+  init.headers = kopf;
   let res: Response;
   try {
     res = await fetch(`/api${pfad}`, init);
@@ -28,6 +32,8 @@ export async function api<T = any>(pfad: string, opt: Optionen = {}): Promise<T>
   if (!res.ok) {
     const daten = await res.json().catch(() => ({}));
     const detail = typeof daten.detail === 'string' ? daten.detail : 'Etwas ist schiefgelaufen.';
+    // aus der Kasse entfernt oder sie wurde aufgelöst: zurück zur eigenen
+    if (res.status === 404 && detail === 'Diese Kasse gibt es nicht.' && !opt.kasse) kasseWechseln(null);
     throw new ApiFehler(res.status, detail);
   }
   if (res.status === 204) return undefined as T;

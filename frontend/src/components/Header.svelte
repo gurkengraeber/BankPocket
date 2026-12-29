@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { ArrowLeft } from '@lucide/svelte';
+  import { ArrowLeft, ChevronDown } from '@lucide/svelte';
   import type { Snippet } from 'svelte';
   import { zurueck } from '../lib/router.svelte';
+  import { auth, kasse } from '../lib/store.svelte';
+  import KassenWahl from './KassenWahl.svelte';
 
   let {
     titel,
@@ -10,6 +12,9 @@
     aktionen,
   }: { titel: string; gross?: boolean; zurueckZu?: string | null; aktionen?: Snippet } = $props();
 
+  // Auf den Hauptseiten steht, wessen Zahlen zu sehen sind, sobald es mehr als eine Kasse gibt
+  const mitKasse = $derived(zurueckZu === null && auth.kassen.length > 1);
+  let wahlOffen = $state(false);
   let gescrollt = $state(false);
   $effect(() => {
     const pruefen = () => (gescrollt = window.scrollY > (gross ? 46 : 4));
@@ -26,7 +31,12 @@
   style="padding-top: env(safe-area-inset-top)"
 >
   <div class="flex h-14 items-center">
-    <div class="flex {aktionen ? 'min-w-[124px]' : 'min-w-12'}">
+    <div class="flex {aktionen || mitKasse ? 'min-w-[124px]' : 'min-w-12'}">
+      {#if mitKasse}
+        <button class="ml-2 flex max-w-[150px] items-center gap-1 rounded-full bg-accent-soft py-1.5 pl-3 pr-2 text-[14px] font-semibold text-accent" onclick={() => (wahlOffen = true)} aria-label="Kasse wechseln, gerade {kasse()?.name}">
+          <span class="truncate">{kasse()?.name}</span><ChevronDown size={16} class="shrink-0" />
+        </button>
+      {/if}
       {#if zurueckZu !== null}
         <button
           class="grid size-10 place-items-center rounded-full text-accent active:bg-card"
@@ -44,9 +54,10 @@
     >
       {titel}
     </div>
-    <div class="flex {aktionen ? 'min-w-[124px]' : 'min-w-12'} justify-end gap-0.5">{@render aktionen?.()}</div>
+    <div class="flex {aktionen || mitKasse ? 'min-w-[124px]' : 'min-w-12'} justify-end gap-0.5">{@render aktionen?.()}</div>
   </div>
 </header>
+{#if mitKasse}<KassenWahl bind:offen={wahlOffen} />{/if}
 {#if gross}
   <h1 class="pb-4 pt-1 text-[34px] font-bold leading-tight tracking-tight">{titel}</h1>
 {/if}

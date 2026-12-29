@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text, delete, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text, delete, select, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from .auth import hash_passwort
@@ -61,6 +61,27 @@ class Mitgliedschaft(ZentraleBase):
     __tablename__ = "mitgliedschaften"
     person_id: Mapped[int] = mapped_column(ForeignKey("personen.id", ondelete="CASCADE"), primary_key=True)
     kasse: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+
+class GemeinsameKasse(ZentraleBase):
+    """Kasse mit mehreren Mitgliedern. Kassen ohne Eintrag hier sind privat."""
+    __tablename__ = "gemeinsame_kassen"
+    nr: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(String(40))
+    besitzer_id: Mapped[int] = mapped_column(Integer)  # verwaltet Name und Mitglieder
+    erstellt_am: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class KontoZiel(ZentraleBase):
+    """Ein Konto aus dem privaten Bankzugang, dessen Umsätze in eine gemeinsame Kasse gehen (siehe teilen.py)."""
+    __tablename__ = "konto_ziele"
+    __table_args__ = (UniqueConstraint("quelle_kasse", "quelle_konto"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    quelle_kasse: Mapped[int] = mapped_column(Integer)
+    quelle_konto: Mapped[int] = mapped_column(Integer)
+    ziel_kasse: Mapped[int] = mapped_column(Integer)
+    ziel_konto: Mapped[int] = mapped_column(Integer)
+    person_id: Mapped[int] = mapped_column(Integer)
 
 
 class GeraeteAbo(ZentraleBase):

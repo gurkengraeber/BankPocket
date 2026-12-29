@@ -25,6 +25,7 @@ class AppContext:
     manager: Any = None  # SyncManager
     quellen: dict[str, Callable[..., Any]] | None = None  # weitere Quellen nach Verbindungsart
     ki_client: Callable[[str | None], Any] | None = None  # API-Schlüssel → KI-Client (in Tests ersetzbar)
+    teilen: Any = None  # Teilen: gemeinsame Kassen
     nr: int = 1  # Nummer der Kasse
     zuordnung: Zuordnung = field(default_factory=Zuordnung)  # eigene Regeln und KI-Ergebnisse dieser Kasse
 

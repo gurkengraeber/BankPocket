@@ -13,6 +13,7 @@
   import Laden from '../components/Laden.svelte';
   import VertragNeu from '../components/VertragNeu.svelte';
   import { api } from '../lib/api';
+  import { jeKasse } from '../lib/kasse';
   import { euro, inTagen, TURNUS } from '../lib/format';
   import { gehe } from '../lib/router.svelte';
   import { fehler, merker, toast } from '../lib/store.svelte';
@@ -25,7 +26,7 @@
   let sortierung = $state<Sortierung>(merker.lesen('bp_sort') === 'faelligkeit' ? 'faelligkeit' : 'betrag');
   let inaktivOffen = $state(false);
   let neuOffen = $state(false);
-  let ausgeblendet = $state<Record<string, boolean>>(JSON.parse(merker.lesen('bp_warn_aus') ?? '{}'));
+  let ausgeblendet = $state<Record<string, boolean>>(JSON.parse(merker.lesen(jeKasse('bp_warn_aus')) ?? '{}'));
 
   async function laden() {
     try {
@@ -71,7 +72,7 @@
 
   function warnungAus(c: any) {
     ausgeblendet[`${c.id}|${c.naechste_faelligkeit}`] = true;
-    merker.schreiben('bp_warn_aus', JSON.stringify(ausgeblendet));
+    merker.schreiben(jeKasse('bp_warn_aus'), JSON.stringify(ausgeblendet));
   }
 
   // Analyse der Verträge: Was kommt im Schnitt pro Monat rein, was ist durch Verträge und Sparpläne gebunden,

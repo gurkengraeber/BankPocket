@@ -1,10 +1,10 @@
+import { kasseWechseln } from './kasse';
 import { pushAbgleichen, pushDeaktivieren } from './push';
 import { merker } from './store.svelte';
 
 // Beim Wechsel der Person die Seite neu laden: So bleibt nichts von der vorigen im Speicher
 function neuLaden() {
-  history.replaceState(null, '', '/#/');
-  location.reload();
+  kasseWechseln(null);
 }
 
 export async function angemeldet(name = '') {

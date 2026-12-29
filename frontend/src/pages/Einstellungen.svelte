@@ -14,7 +14,7 @@
   import { zeitpunkt } from '../lib/format';
   import { pushAktivieren, pushDeaktivieren, pushZustand, type PushZustand } from '../lib/push';
   import { abgemeldet } from '../lib/sitzung';
-  import { auth, budgetsUmschalten, fehler, toast, ui, versteckenUmschalten } from '../lib/store.svelte';
+  import { auth, budgetsUmschalten, fehler, kasse, toast, ui, versteckenUmschalten } from '../lib/store.svelte';
   import { thema, themaSetzen, type Thema } from '../lib/thema.svelte';
 
   const STATUS: Record<string, [string, string]> = {
@@ -157,6 +157,11 @@
     <ProfilSheet bind:offen={profilOffen} />
   {/if}
 
+  {#if kasse()?.gemeinsam}
+    <p class="mt-5 px-1 text-[14px] leading-relaxed text-muted">
+      KI, Umbuchungen, Kategorien und Regeln gelten hier für „{kasse()?.name}“ und alle Mitglieder. Deine Bankverbindungen findest du in deiner eigenen Kasse.
+    </p>
+  {:else}
   <h2 class="abschnitt {auth.aktiv && auth.person ? '' : '!pt-2'}">Bankverbindungen</h2>
   <div class="karte overflow-hidden">
     {#each verbindungen as v (v.id)}
@@ -175,6 +180,8 @@
       <span class="flex-1 text-[17px] text-accent">Bank verbinden</span>
     </a>
   </div>
+
+  {/if}
 
   <h2 class="abschnitt">Darstellung</h2>
   <div class="grid grid-cols-3 gap-1 rounded-2xl bg-card p-1">
@@ -327,6 +334,12 @@
 
   <h2 class="abschnitt">Konten und Buchungen</h2>
   <div class="karte overflow-hidden">
+    {#if auth.name_noetig || auth.kassen.length > 1}
+      <a class="zeile" href="#/kassen">
+        <span class="flex-1 text-[17px]">Gemeinsame Kassen</span>
+        <ChevronRight size={20} class="text-faint" />
+      </a>
+    {/if}
     <a class="zeile" href="#/konten-sortieren">
       <span class="flex-1 text-[17px]">Konten sortieren</span>
       <ChevronRight size={20} class="text-faint" />

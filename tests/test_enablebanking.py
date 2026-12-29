@@ -323,7 +323,7 @@ def test_rueckkehr_von_der_bank_braucht_keine_anmeldung(tmp_path):
     c = TestClient(app, follow_redirects=False)
     assert c.get("/api/verbindungen").status_code == 401  # alles andere braucht die Anmeldung
     r = c.get("/api/enablebanking/callback", params={"state": "bp7-0123456789ab", "code": "XYZ"})
-    assert r.status_code == 303 and r.headers["location"] == "/#/verbindung/7"
+    assert r.status_code == 303 and r.headers["location"] == "/?kasse=1#/verbindung/7"
     assert "default-src 'self'" in r.headers["content-security-policy"]
 
 

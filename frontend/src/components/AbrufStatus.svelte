@@ -32,7 +32,7 @@
   async function senden(daten: Record<string, unknown>) {
     sendet = true;
     try {
-      await api(`/verbindungen/${v.id}/eingabe`, { body: daten });
+      await api(`/verbindungen/${v.id}/eingabe`, { body: daten, kasse: v.kasse });
       return true;
     } catch (e) {
       fehler(e);
@@ -43,7 +43,7 @@
   }
 
   async function abbrechen() {
-    await api(`/verbindungen/${v.id}/abbrechen`, { method: 'POST' }).catch(fehler);
+    await api(`/verbindungen/${v.id}/abbrechen`, { method: 'POST', kasse: v.kasse }).catch(fehler);
   }
 </script>
 

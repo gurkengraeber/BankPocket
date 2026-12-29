@@ -24,9 +24,10 @@ log = logging.getLogger(__name__)
 class Notifier:
     def __init__(self, session_factory: sessionmaker, data_dir: Path, kontakt: str,
                  sender: Callable | None = None, asynchron: bool = True,
-                 geraete: tuple[sessionmaker, Select] | None = None):
+                 geraete: tuple[sessionmaker, Select] | None = None, kasse: int = 1):
         """geraete: Datenbank und Abfrage der Push-Geräte, wenn sie nicht in session_factory stehen."""
         self.session_factory = session_factory
+        self.kasse = kasse  # damit ein Tipp auf die Nachricht die richtige Kasse öffnet
         self.geraete = geraete or (session_factory, select(PushSubscription))
         self.key_path = Path(data_dir) / "vapid_private.pem"
         self.kontakt = kontakt
@@ -74,6 +75,7 @@ class Notifier:
 
     def _push_alle(self, payload: dict, abfrage: Select | None = None) -> int:
         """An alle Geräte dieser Kasse, mit abfrage nur an diese."""
+        payload = {**payload, "kasse": self.kasse}
         gesendet = 0
         try:
             self.public_key()

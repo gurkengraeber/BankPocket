@@ -6,7 +6,7 @@ const EMOJI: Record<string, string> = {
   'Sonstige Einnahmen': '💸', Umbuchung: '🔁', Spenden: '💝', Bildung: '📚', 'Gebühren & Steuern': '🧾',
   Haustier: '🐾', Freizeit: '🎟️', Dividenden: '📊', 'Staatliche Leistungen': '🏛️', Erstattung: '↩️',
   Verkäufe: '🏷️', 'Kredit & Raten': '💳', Kinder: '🧸', 'Zeitungen & Bücher': '📰', Auto: '🚗', 'Friseur & Pflege': '✂️',
-  'Haushalt & Möbel': '🛋️', Geschenke: '🎁',
+  'Haushalt & Möbel': '🛋️', Geschenke: '🎁', Beitrag: '🤝',
 };
 
 const FARBEN = ['#7fa8ff', '#4fb0c6', '#ff8f6b', '#f5c542', '#5ec8ff', '#ff6fae', '#a3e05a', '#c08bff', '#ffb26b', '#4fd1a1'];

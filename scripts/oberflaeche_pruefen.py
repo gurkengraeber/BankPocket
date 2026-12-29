@@ -23,7 +23,7 @@ import websockets
 WURZEL = Path(__file__).resolve().parent.parent
 SEITEN = ["/", "/vertraege", "/vertrag/8", "/kalender", "/versicherungen", "/sparen", "/analysen", "/gehalt",
           "/budgets", "/konto/1", "/gruppe/T%C3%A4gliche%20Konten", "/konto-neu", "/verbinden", "/verbindung/1",
-          "/einstellungen", "/kategorien", "/konten-sortieren", "/unklar", "/hinweise", "/personen",
+          "/einstellungen", "/kategorien", "/konten-sortieren", "/unklar", "/hinweise", "/personen", "/kassen",
           "/einladung/ungueltiger-link-zum-pruefen"]
 GROESSEN = [(390, 844), (1280, 800)]
 

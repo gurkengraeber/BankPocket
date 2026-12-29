@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -29,21 +29,32 @@ AKTION_NOETIG_ART = {
 
 
 @router.get("/uebersicht")
-def uebersicht(s: Session = Depends(get_db), ctx=Depends(get_ctx)):
-    verbindungen = list(s.scalars(select(Connection).order_by(Connection.id)))
-    banner = [{"art": c.status, "titel": c.name, "link": f"#/verbindung/{c.id}",
+def uebersicht(request: Request, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
+    verbindungen, wo = list(s.scalars(select(Connection).order_by(Connection.id))), ctx
+    teilung = ctx.zuordnung.teilung
+    if teilung.name is not None:  # gemeinsame Kasse: die eigenen Verbindungen, die Konten hierher liefern
+        privat, ids = ctx.teilen.lieferant(ctx.nr, request.state.person.id)
+        if privat:
+            wo = privat
+            with privat.session_factory() as p:
+                verbindungen = list(p.scalars(select(Connection).where(Connection.id.in_(ids)).order_by(Connection.id)))
+    ziel = "" if wo is ctx else f"/?kasse={wo.nr}"
+    banner = [{"art": c.status, "titel": c.name, "link": f"{ziel}#/verbindung/{c.id}",
                "text": AKTION_NOETIG_ART.get((c.art, c.status), AKTION_NOETIG[c.status])}
               for c in verbindungen if c.status in AKTION_NOETIG]
     banner += [{"art": "fehler", "titel": c.name, "text": c.meldung or "Abruf fehlgeschlagen.",
-                "link": f"#/verbindung/{c.id}"} for c in verbindungen if c.status == "fehler" and c.fehler_in_folge >= 3]
-    erfolge = [c.letzter_erfolg for c in verbindungen if c.letzter_erfolg]
+                "link": f"{ziel}#/verbindung/{c.id}"} for c in verbindungen if c.status == "fehler" and c.fehler_in_folge >= 3]
+    erfolge = ([a.zuletzt_aktualisiert for a in s.scalars(select(Account).where(Account.id.in_(teilung.geliefert)))
+                if a.zuletzt_aktualisiert] if teilung.name is not None
+               else [c.letzter_erfolg for c in verbindungen if c.letzter_erfolg])
     return {
         **kontogruppen(s),
         "gehalt": gehalt_karte(s, ctx.today()),
         "budgets": budget_stand(s, ctx.today()),
         "letzte_aktualisierung": max(erfolge) if erfolge else None,
+        "abruf_kasse": wo.nr,
         "verbindungen": [{"id": c.id, "name": c.name, "status": c.status,
-                          "laeuft": bool((ctx.manager.live(c.id) or {}).get("laeuft"))} for c in verbindungen],
+                          "laeuft": bool((wo.manager.live(c.id) or {}).get("laeuft"))} for c in verbindungen],
         "banner": banner,
         "hinweise_ungelesen": s.scalar(select(func.count()).select_from(Notice).where(Notice.gelesen.is_(False))),
     }

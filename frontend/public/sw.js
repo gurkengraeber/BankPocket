@@ -16,25 +16,25 @@ self.addEventListener('push', (event) => {
       icon: '/icon-192.png',
       badge: '/badge-72.png',
       tag: daten.tag,
-      data: { link: daten.link || '#/hinweise' },
+      data: { link: daten.link || '#/hinweise', kasse: daten.kasse },
     }),
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const link = event.notification.data?.link || '#/';
+  const { link = '#/', kasse } = event.notification.data ?? {};
   event.waitUntil(
     (async () => {
       const fenster = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const f of fenster) {
         if ('focus' in f) {
           await f.focus();
-          f.postMessage({ navigate: link });
+          f.postMessage({ navigate: link, kasse });
           return;
         }
       }
-      await self.clients.openWindow('/' + link);
+      await self.clients.openWindow(`/${kasse ? `?kasse=${kasse}` : ''}${link}`);
     })(),
   );
 });

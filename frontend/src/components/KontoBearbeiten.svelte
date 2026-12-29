@@ -1,12 +1,13 @@
 <script lang="ts">
   import { api } from '../lib/api';
+  import { kasseNr } from '../lib/kasse';
   import { gehe } from '../lib/router.svelte';
-  import { fehler, toast } from '../lib/store.svelte';
+  import { auth, fehler, kasse, toast } from '../lib/store.svelte';
   import Sheet from './Sheet.svelte';
 
   let { offen = $bindable(false), konto, ongespeichert }: {
     offen: boolean;
-    konto: { id: number; name: string; gruppe?: string; connection_id?: number | null; aktiv?: boolean; typ?: string } | null;
+    konto: { id: number; name: string; gruppe?: string; connection_id?: number | null; aktiv?: boolean; typ?: string; geliefert_von?: string | null; geliefert_von_id?: number | null; abgegeben_an?: string | null } | null;
     ongespeichert?: () => void;
   } = $props();
 
@@ -25,7 +26,7 @@
       name = konto?.name ?? '';
       gruppe = konto?.gruppe ?? '';
       ziel = '';
-      if (konto && !konto.connection_id && konto.typ !== 'depot')
+      if (konto && !konto.connection_id && konto.typ !== 'depot' && !konto.geliefert_von_id)
         api('/accounts')
           .then((d) => (ziele = d.gruppen.flatMap((g: any) => g.konten).filter((k: any) => k.id !== konto!.id && k.typ !== 'depot')))
           .catch(fehler);
@@ -80,6 +81,18 @@
     }
   }
 
+  async function zurueckholen() {
+    if (!konto || !confirm(`„${konto.name}“ wieder privat führen? Neue Umsätze kommen dann nur noch in deine eigene Kasse. Die bisherigen Buchungen bleiben in „${kasse()?.name}“.`)) return;
+    try {
+      await api(`/kassen/${kasseNr()}/konten/${konto.id}`, { method: 'DELETE' });
+      toast('Läuft wieder privat');
+      offen = false;
+      ongespeichert?.();
+    } catch (err) {
+      fehler(err);
+    }
+  }
+
   async function loeschen() {
     if (!konto) return;
     let folgen = '';
@@ -116,6 +129,9 @@
     <button class="knopf-primaer w-full" disabled={!name.trim() || speichert}>Speichern</button>
   </form>
   <div class="mt-6 border-t border-line pt-4">
+    {#if konto?.abgegeben_an}
+      <p class="mb-4 text-[13px] leading-relaxed text-muted">Die Umsätze dieses Kontos kommen in „{konto.abgegeben_an}“ an. Dort kannst du es auch zurückholen.</p>
+    {:else}
     <button class="knopf-sekundaer w-full" onclick={ausblenden}>
       {konto?.aktiv === false ? 'Konto wieder einblenden' : 'Konto ausblenden'}
     </button>
@@ -124,7 +140,14 @@
         ? 'Das Konto erscheint dann wieder in der Übersicht und zählt zur Summe.'
         : 'Es zählt dann nicht zur Summe. Buchungen und Abrufe bleiben.'}
     </p>
-    {#if konto?.connection_id}
+    {/if}
+    {#if konto?.geliefert_von_id}
+      {#if konto.geliefert_von_id === auth.person?.id}
+        <button class="knopf-sekundaer w-full" onclick={zurueckholen}>Wieder privat führen</button>
+      {:else}
+        <p class="text-[13px] leading-relaxed text-muted">Dieses Konto kommt aus dem Bankzugang von {konto.geliefert_von}. Nur dort lässt es sich lösen.</p>
+      {/if}
+    {:else if konto?.connection_id}
       <p class="text-[13px] leading-relaxed text-muted">
         Dieses Konto gehört zu einer Bankverbindung. Zum Löschen zuerst die
         <a class="font-medium text-accent" href="#/verbindung/{konto.connection_id}" onclick={() => (offen = false)}>Verbindung</a> entfernen.

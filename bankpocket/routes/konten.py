@@ -11,7 +11,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from ..alltagsworte import alltagskategorie
-from ..contracts import (FALLBACK, categorize, haendler_schluessel, muster, naechster_termin, paypal_merchant,
+from ..contracts import (BEITRAG, FALLBACK, categorize, haendler_schluessel, muster, naechster_termin, paypal_merchant,
                          regelkategorie, zuordnung)
 from ..csv_import import parse_depot, parse_transactions
 from .. import logos, umbuchungen
@@ -92,13 +92,23 @@ def get_account(s: Session, account_id: int) -> Account:
     return acc
 
 
+def _nicht_geliefert(acc: Account) -> None:
+    if (wer := zuordnung().teilung.geliefert.get(acc.id)) is not None:
+        raise HTTPException(409, f"Dieses Konto kommt aus dem Bankzugang von {wer[1] or 'dir'}. Es muss dort erst "
+                                 "zurückgeholt werden.")
+
+
 def konto_out(s: Session, a: Account, ungesehen: int = 0, verbindungen: dict | None = None) -> dict:
     conn = (verbindungen or {}).get(a.connection_id)
     return {"id": a.id, "name": a.name, "quelle": a.quelle, "typ": a.typ, "gruppe": a.gruppe,
             "waehrung": a.waehrung, "aktiv": a.aktiv, "saldo": account_saldo(s, a),
             "stand": a.zuletzt_aktualisiert, "ungesehen": ungesehen, "manuell": a.quelle == "manuell",
             # ohne Bankanbindung (manuell oder CSV-Import) trägt man den Kontostand selbst ein
-            "stand_setzbar": a.quelle == "manuell" or a.connection_id is None,
+            "stand_setzbar": a.quelle == "manuell" or (a.connection_id is None and a.id not in zuordnung().teilung.geliefert),
+            # gemeinsame Kasse: wessen Bankzugang das Konto füllt; private: wohin es liefert
+            "geliefert_von": zuordnung().teilung.geliefert.get(a.id, (None, None))[1],
+            "geliefert_von_id": zuordnung().teilung.geliefert.get(a.id, (None, None))[0],
+            "abgegeben_an": zuordnung().teilung.abgegeben.get(a.id),
             "iban_ende": a.iban[-4:] if a.iban else None, "connection_id": a.connection_id,
             "verbindung_status": conn.status if conn else None}
 
@@ -122,9 +132,13 @@ def kontogruppen(s: Session) -> dict:
     return {"gruppen": gruppen, "gesamtsumme": gesamt}
 
 
+def _von_selbst_beitrag(t: TransactionRow) -> bool:
+    return t.kategorie == BEITRAG and t.iban_gegenpartei in zuordnung().teilung.beitrag_ibans
+
+
 def _kategorie_quelle(t: TransactionRow) -> str:
     if t.kategorie:
-        return "manuell"
+        return "regel" if _von_selbst_beitrag(t) else "manuell"
     typ = "einnahme" if t.betrag > 0 else "ausgabe"
     if regelkategorie(t.gegenpartei, t.verwendungszweck, typ, t.buchungstext):
         return "regel"
@@ -150,7 +164,7 @@ def buchung_out(t: TransactionRow, konto_name: str | None = None) -> dict:
     return {"id": t.id, "datum": t.buchungsdatum, "betrag": t.betrag, "gegenpartei": t.gegenpartei,
             "verwendungszweck": t.verwendungszweck, "buchungstext": t.buchungstext,
             "kategorie": _kategorie(t),
-            "kategorie_manuell": bool(t.kategorie), "kategorie_quelle": _kategorie_quelle(t),
+            "kategorie_manuell": bool(t.kategorie) and not _von_selbst_beitrag(t), "kategorie_quelle": _kategorie_quelle(t),
             "haendler": haendler, "intern": t.intern, "gesehen": t.gesehen,
             # bekannte Anbieter (Spotify, REWE, Bahn …) zeigen ihr Logo statt des Kategorie-Symbols
             "logo": None if t.intern else logos.domain_fuer(haendler),
@@ -189,6 +203,8 @@ def konten_reihenfolge(body: ReihenfolgeIn, s: Session = Depends(get_db)):
 @router.patch("/accounts/{account_id}")
 def patch_account(account_id: int, body: AccountPatch, s: Session = Depends(get_db)):
     acc = get_account(s, account_id)
+    if body.aktiv and acc.id in zuordnung().teilung.abgegeben:
+        raise HTTPException(409, f"Dieses Konto läuft in „{zuordnung().teilung.abgegeben[acc.id]}“. Dort holst du es zurück.")
     for k, v in body.model_dump(exclude_none=True).items():
         setattr(acc, k, v)
     s.commit()
@@ -214,6 +230,7 @@ def konto_zusammenfuehren(account_id: int, body: ZusammenfuehrenIn, s: Session =
     if quelle.connection_id is not None:
         raise HTTPException(409, "Dieses Konto gehört zu einer Bankverbindung und käme beim nächsten Abruf zurück. "
                                  "Übernimm stattdessen das andere Konto in dieses.")
+    _nicht_geliefert(quelle)
     if "depot" in (quelle.typ, ziel.typ):
         raise HTTPException(422, "Depots lassen sich nicht zusammenführen.")
     ergebnis = konten_zusammenfuehren(s, quelle, ziel, ctx.today())
@@ -229,6 +246,7 @@ def delete_account(account_id: int, s: Session = Depends(get_db), ctx=Depends(ge
     if acc.connection_id is not None:
         raise HTTPException(409, "Dieses Konto gehört zu einer Bankverbindung und käme beim nächsten Abruf zurück. "
                                  "Lösche die Verbindung in den Einstellungen – danach lässt sich das Konto löschen.")
+    _nicht_geliefert(acc)
     if acc.quelle == "paypal":  # ohne die Einkäufe dort zählen wieder die Abbuchungen auf dem Bankkonto
         s.execute(update(TransactionRow).where(
             TransactionRow.betrag < 0, TransactionRow.account_id != acc.id,
@@ -384,7 +402,7 @@ def stand_setzen(account_id: int, body: StandIn, s: Session = Depends(get_db), c
     """„Stand eintragen“ für manuelle Konten (z. B. Splitwise): bucht nur die Differenz zum bisherigen Saldo."""
     acc = get_account(s, account_id)
     if acc.quelle != "manuell":
-        if acc.connection_id is not None:
+        if acc.connection_id is not None or acc.id in zuordnung().teilung.geliefert:
             raise HTTPException(400, "Bei verbundenen Konten kommt der Stand von der Bank.")
         # CSV-Konto: Der eingetragene Stand ist der Ankerpunkt, von dem aus die Umsätze zurückgerechnet werden –
         # die importierten Buchungen bleiben unverändert.
