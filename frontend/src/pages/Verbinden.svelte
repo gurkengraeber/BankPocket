@@ -2,10 +2,11 @@
   import { ChevronRight, ExternalLink, Eye, EyeOff, FileKey, Search, ShieldCheck } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import BankAvatar from '../components/BankAvatar.svelte';
+  import EbEinrichtung from '../components/EbEinrichtung.svelte';
   import Header from '../components/Header.svelte';
   import RueckkehrHinweis from '../components/RueckkehrHinweis.svelte';
   import { api } from '../lib/api';
-  import { EB_ANWENDUNGEN, rueckkehrAdresse, rueckkehrEingetragen } from '../lib/enablebanking';
+  import { EB_ANWENDUNGEN, rueckkehrEingetragen } from '../lib/enablebanking';
   import { gehe, route } from '../lib/router.svelte';
   import { fehler } from '../lib/store.svelte';
 
@@ -64,12 +65,7 @@
       pin: 'Privater Schlüssel (.pem)',
       pinMehrzeilig: true,
       redirect: true,
-      anleitung: [
-        'Öffne Enable Banking, melde dich kostenlos an und lege unter „API applications“ eine neue Anwendung für „Production“ an.',
-        'Trage dort als Redirect-URL die Adresse ein, die weiter unten steht. Beim Anlegen lädt dein Browser eine Datei mit der Endung .pem herunter. Das ist dein Schlüssel.',
-        `Tippe bei der Anwendung auf „Activate by linking accounts“ und verknüpfe dein Konto bei ${EB_NAME} (Deutschland). Ohne diesen Schritt findet BankPocket kein Konto.`,
-        `Trage hier die Application-ID ein, wähle die .pem-Datei aus und tippe auf „Verbinden“. ${EB_NAME} fragt dich dann noch einmal, diesmal für BankPocket.`,
-      ],
+      anleitung: [], // eigene, bebilderte Anleitung (EbEinrichtung)
       hinweis:
         `Enable Banking ist ein zugelassener Kontoinformationsdienst. Die Freigabe wiederholst du je nach Bank alle 90 bis 180 Tage. BankPocket kann nur lesen.`,
     },
@@ -118,10 +114,8 @@
   let blz = $state('');
   let url = $state('');
   let zeigen = $state(false);
-  let ebVorhanden = $state(false);
+  let ebVorhanden = $state<number | null>(null); // eine Verbindung über Enable Banking, falls es schon eine gibt
   let ebRueckkehrFehlt = $state(false);
-  // Enable Banking nimmt nur https – ohne HTTPS führt der Rückweg über die Weiterleitungsseite
-  const redirectUrl = rueckkehrAdresse();
   let sendet = $state(false);
   let suche = $state('');
   let treffer = $state<any[]>([]);
@@ -157,7 +151,7 @@
   const quelle = $derived(bank?.art ? QUELLEN[bank.art] : null);
   const familie = $derived(bank?.familie ?? bank?.id);
   // Enable Banking schon eingerichtet? Dann braucht es weder Application-ID noch Schlüssel
-  const mitnutzen = $derived(bank?.art === 'enablebanking' && ebVorhanden);
+  const mitnutzen = $derived(bank?.art === 'enablebanking' && ebVorhanden !== null);
   const bereit = $derived(mitnutzen || (!!pin && (quelle ? !quelle.login || !!login : !!login)));
 
   // Schlüsseldatei von Enable Banking einlesen, damit niemand sie öffnen und den Inhalt kopieren muss
@@ -204,8 +198,8 @@
       api('/verbindungen')
         .then((v) => {
           const eb = v.filter((x: any) => x.art === 'enablebanking');
-          ebVorhanden = eb.length > 0;
-          ebRueckkehrFehlt = ebVorhanden && !eb.some(rueckkehrEingetragen);
+          ebVorhanden = eb[0]?.id ?? null;
+          ebRueckkehrFehlt = eb.length > 0 && !eb.some(rueckkehrEingetragen);
         })
         .catch(fehler);
   });
@@ -278,7 +272,9 @@
       </div>
     </div>
 
-    {#if quelle?.anleitung.length}
+    {#if bank.art === 'enablebanking' && !mitnutzen}
+      <EbEinrichtung bank={EB_NAME} />
+    {:else if quelle && (mitnutzen || quelle.anleitung.length)}
       <ol class="karte mb-3 space-y-2.5 p-4 text-[14px] leading-relaxed text-muted">
         {#each mitnutzen ? EB_WEITERE : quelle.anleitung as schritt, i (i)}
           <li class="flex gap-3"><span class="grid size-6 shrink-0 place-items-center rounded-full bg-accent-soft text-[12px] font-bold text-accent">{i + 1}</span><span>{schritt}</span></li>
@@ -291,11 +287,8 @@
       {/if}
     {/if}
 
-    {#if mitnutzen && ebRueckkehrFehlt}
-      <div class="karte mb-5 p-4">
-        <h2 class="mb-2 text-[17px] font-semibold">Freigabe ohne Kopieren</h2>
-        <RueckkehrHinweis />
-      </div>
+    {#if mitnutzen && ebRueckkehrFehlt && ebVorhanden !== null}
+      <RueckkehrHinweis id={ebVorhanden} klasse="mb-5" onfertig={() => (ebRueckkehrFehlt = false)} />
     {/if}
 
     <form class="space-y-4" onsubmit={verbinden} autocomplete="off">
@@ -319,12 +312,6 @@
             autocomplete="off"
             bind:value={login}
           />
-        </div>
-      {/if}
-      {#if quelle?.redirect && !mitnutzen}
-        <div>
-          <span class="label">Redirect-URL (bei Enable Banking eintragen)</span>
-          <div class="feld select-all break-all text-[14px]">{redirectUrl}</div>
         </div>
       {/if}
       {#if !mitnutzen}
