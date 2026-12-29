@@ -5,6 +5,7 @@
   <a href="#2-installation"><img src="bilder/button-install.png" alt="Install" height="40"></a>
   <a href="#3-connecting-accounts"><img src="bilder/button-banks.png" alt="Connect banks" height="40"></a>
   <a href="#what-leaves-your-server"><img src="bilder/button-privacy.png" alt="Privacy" height="40"></a>
+  <a href="https://ko-fi.com/wildwuchsleipzig"><img src="bilder/button-kofi.png" alt="Support on Ko-fi" height="40"></a>
 </p>
 
 <p align="center">
