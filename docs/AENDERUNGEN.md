@@ -22,7 +22,8 @@ Die wichtigsten Änderungen, neueste zuerst.
 - Mehrere Personen können dieselbe Installation nutzen, jede mit eigenem Passwort und eigenen Konten. Einladen geht unter
   *Einstellungen → Personen*. Wer den Server betreibt, kann technisch weiterhin alles lesen.
 - Das Passwort lässt sich in den Einstellungen ändern.
-- Ersteinrichtung im Browser mit Name, Bild und Passwort. Der Einrichtungscode dafür steht auf dem Server.
+- Ersteinrichtung im Browser mit Name, Bild und Passwort. Der Einrichtungscode dafür steht auf dem Server, abschalten
+  lässt er sich mit `BANKPOCKET_EINRICHTUNGSCODE=aus`.
 - *Passwort vergessen?* auf der Anmeldeseite: Mit einem Wiederherstellungscode setzt du selbst ein neues Passwort. Wer BankPocket
   schon nutzt, erstellt sich den Code einmal unter *Einstellungen → Wiederherstellungscode*.
 - Name und Bild lassen sich oben in den Einstellungen ändern.

@@ -13,6 +13,7 @@ export const ui = $state({
 
 export const auth = $state({
   geprueft: false, aktiv: true, angemeldet: false, passwort_gesetzt: true,
+  einrichtungscode_noetig: true,
   name_noetig: false, // erst ab der zweiten Person
   person: null as null | { id: number; name: string; betreiber: boolean; bild: string | null; wiederherstellung: boolean },
 });

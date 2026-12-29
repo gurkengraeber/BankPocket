@@ -134,6 +134,7 @@ class Zentrale:
         self.session_factory: sessionmaker = make_sessionmaker(
             f"sqlite:///{settings.data_dir / DATEI}", settings.db_schluessel(), basis=ZentraleBase)
         self._ordner = settings.data_dir
+        self.code_noetig = settings.einrichtungscode
         self._lock = threading.Lock()  # Namen und Einladungen prüfen und ändern in einem Zug
 
     def uebernehmen(self, erste_kasse: sessionmaker) -> None:
@@ -181,10 +182,10 @@ class Zentrale:
 
     # ---------- Ersteinrichtung, Profil, Passwort vergessen ----------
     def einrichtung_vorbereiten(self) -> str | None:
-        """Beim Start: der Einrichtungscode, solange der Betreiber noch kein Passwort hat."""
+        """Beim Start: der Einrichtungscode, solange der Betreiber noch kein Passwort hat und er nicht abgeschaltet ist."""
         with self.session_factory() as z:
             offen = not self.betreiber(z).passwort_hash
-        if offen:
+        if offen and self.code_noetig:
             return einrichtungscode(self._ordner)
         (self._ordner / CODE_DATEI).unlink(missing_ok=True)
         return None
@@ -195,7 +196,7 @@ class Zentrale:
             p = self.betreiber(z)
             if p.passwort_hash:
                 raise PersonenFehler("BankPocket ist schon eingerichtet. Bitte lade die Seite neu und melde dich an.")
-            if not hmac.compare_digest(_code_hash(code), _code_hash(einrichtungscode(self._ordner))):
+            if self.code_noetig and not hmac.compare_digest(_code_hash(code), _code_hash(einrichtungscode(self._ordner))):
                 raise PersonenFehler("Der Einrichtungscode stimmt nicht.")
             p.name = self._name_frei(z, name, ausser=p.id)
             passwort_setzen(p, passwort)

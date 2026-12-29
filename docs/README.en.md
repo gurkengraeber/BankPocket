@@ -128,7 +128,7 @@ docker compose exec -u bankpocket bankpocket python -m bankpocket.seed       # o
 
 Then open it in your home network: `http://<your-server-ip>:8000` and choose a name, picture and password. You need the setup
 code (“Einrichtungscode”) from `docker compose logs bankpocket | grep Einrichtungscode` (also in `data/einrichtungscode.txt`),
-so nobody else on the network can take over a fresh installation. At the end you get a recovery code in case you forget the
+so nobody else on the network can take over a fresh installation (turn it off with `BANKPOCKET_EINRICHTUNGSCODE=aus` in `.env`). At the end you get a recovery code in case you forget the
 password: keep it somewhere other than the server.
 
 **Important:** Do not set up port forwarding in your router – BankPocket does not belong on the open internet.

@@ -123,7 +123,7 @@ docker compose exec -u bankpocket bankpocket python -m bankpocket.seed       # o
 
 Dann im Heimnetz öffnen: `http://<IP-deines-Servers>:8000` und Name, Bild und Passwort festlegen. Den Einrichtungscode
 dafür zeigt `docker compose logs bankpocket | grep Einrichtungscode` (er steht auch in `data/einrichtungscode.txt`). So kann
-niemand anderes im Netz die Einrichtung übernehmen. Am Ende bekommst du einen Wiederherstellungscode für den Fall, dass du
+niemand anderes im Netz die Einrichtung übernehmen (abschaltbar in der `.env` mit `BANKPOCKET_EINRICHTUNGSCODE=aus`). Am Ende bekommst du einen Wiederherstellungscode für den Fall, dass du
 das Passwort vergisst: bitte außerhalb des Servers aufbewahren.
 
 **Wichtig:** Im Router keine Portfreigabe einrichten – BankPocket gehört nicht ins offene Internet. Für den Zugriff

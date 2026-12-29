@@ -72,7 +72,8 @@ def test_bestehende_installation_wird_uebernommen(tmp_path):
         s.commit()
     app = create_app(Settings(data_dir=tmp_path, scheduler=False))
     c = anmelden(app)  # gleiches Passwort, kein Name
-    assert c.get("/api/auth").json() == {"aktiv": True, "passwort_gesetzt": True, "angemeldet": True, "name_noetig": False,
+    assert c.get("/api/auth").json() == {"aktiv": True, "passwort_gesetzt": True, "einrichtungscode_noetig": True,
+                                         "angemeldet": True, "name_noetig": False,
                                          "person": {"id": 1, "name": "", "betreiber": True, "bild": None,
                                                     "wiederherstellung": False}}
     assert c.get("/api/push").json()["abos"] == 1

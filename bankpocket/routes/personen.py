@@ -35,7 +35,7 @@ class PasswortIn(BaseModel):
 
 
 class EinrichtenIn(BaseModel):
-    code: str = Field(max_length=100)
+    code: str = Field(default="", max_length=100)
     name: str = Field(max_length=60)
     passwort: str = Field(max_length=1000)
 
@@ -75,7 +75,7 @@ def auth_status(request: Request):
     ich = request.state.person
     with zentrale.session_factory() as z:
         return {"aktiv": aktiv, "passwort_gesetzt": bool(zentrale.betreiber(z).passwort_hash),
-                "angemeldet": ich is not None, "name_noetig": len(zentrale.mit_passwort(z)) > 1,
+                "einrichtungscode_noetig": zentrale.code_noetig, "angemeldet": ich is not None, "name_noetig": len(zentrale.mit_passwort(z)) > 1,
                 "person": {"id": ich.id, "name": ich.name, "betreiber": ich.betreiber, "bild": ich.bild_stand,
                            "wiederherstellung": bool(ich.wiederherstellung_hash)} if ich else None}
 
@@ -103,7 +103,8 @@ def login(body: LoginIn, request: Request, response: Response):
 
 @router.post("/einrichten")
 def einrichten(body: EinrichtenIn, request: Request, response: Response):
-    """Ersteinrichtung im Browser, nur mit dem Code vom Server und nur, solange es kein Passwort gibt."""
+    """Ersteinrichtung im Browser, nur solange es kein Passwort gibt und nur mit dem Code vom Server
+    (abschaltbar mit BANKPOCKET_EINRICHTUNGSCODE=aus)."""
     _nur_mit_anmeldung(request)
     zentrale = request.app.state.zentrale
     try:

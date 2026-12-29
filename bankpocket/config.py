@@ -32,6 +32,7 @@ class Settings:
     zeitzone: str = "Europe/Berlin"
     push_kontakt: str = "mailto:admin@localhost"
     auth: bool = True  # Login für die Web-App
+    einrichtungscode: bool = True  # Ersteinrichtung im Browser nur mit dem Code vom Server
     scheduler: bool = True  # automatische Abrufe
     frontend_dir: Path | None = None
     backup_passwort: str = ""  # verschlüsselt die tägliche Sicherung
@@ -79,6 +80,7 @@ class Settings:
             zeitzone=env("TZ", "Europe/Berlin"),
             push_kontakt=env("BANKPOCKET_PUSH_KONTAKT", "mailto:admin@localhost"),
             auth=env("BANKPOCKET_AUTH", "an").lower() != "aus",
+            einrichtungscode=env("BANKPOCKET_EINRICHTUNGSCODE", "an").lower() != "aus",
             scheduler=env("BANKPOCKET_SCHEDULER", "an").lower() != "aus",
             frontend_dir=Path(frontend) if frontend else None,
             backup_passwort=env("BANKPOCKET_BACKUP_PASSWORT", ""),

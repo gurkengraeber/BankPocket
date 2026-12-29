@@ -56,6 +56,17 @@ def test_einrichtung_auf_dem_server_oder_ohne_anmeldung(tmp_path, monkeypatch):
     assert einrichten(c, code).status_code == 422
 
 
+def test_einrichtungscode_abschalten(tmp_path, monkeypatch):
+    frisch(tmp_path)  # hat schon einen Code angelegt
+    monkeypatch.setenv("BANKPOCKET_EINRICHTUNGSCODE", "aus")
+    assert not Settings.from_env().einrichtungscode
+    c = TestClient(frisch(tmp_path, einrichtungscode=False))
+    assert not c.get("/api/auth").json()["einrichtungscode_noetig"]
+    assert not (tmp_path / "einrichtungscode.txt").exists()
+    assert c.post("/api/einrichten", json={"name": "Max", "passwort": PW}).status_code == 200
+    assert einrichten(TestClient(c.app), "", "Fremd", NEU).status_code == 422  # ein zweites Mal geht auch ohne Code nicht
+
+
 def test_wiederherstellungscode(zwei):  # noqa: F811
     app, ich, anna = zwei
     konto(anna, "Konto von Anna")

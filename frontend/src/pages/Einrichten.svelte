@@ -5,7 +5,7 @@
   import { api } from '../lib/api';
   import { bildHochladen } from '../lib/bild';
   import { angemeldet } from '../lib/sitzung';
-  import { fehler } from '../lib/store.svelte';
+  import { auth, fehler } from '../lib/store.svelte';
 
   let code = $state('');
   let name = $state('');
@@ -45,16 +45,18 @@
         <input id="r-name" class="feld" maxlength="60" autocomplete="username" autocapitalize="words" spellcheck="false" bind:value={name} />
       </div>
       <PasswortFeld id="r-passwort" label="Passwort (mindestens 10 Zeichen)" neu bind:wert={passwort} />
-      <div>
-        <label class="label" for="r-code">Einrichtungscode</label>
-        <input id="r-code" class="feld" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" bind:value={code} />
-        <p class="mt-2 px-1 text-[13px] leading-relaxed text-muted">
-          Er steht auf dem Server im Ordner von BankPocket in <code class="text-text">data/einrichtungscode.txt</code> und im Protokoll. So kann nur
-          einrichten, wer Zugang zum Server hat.
-        </p>
-      </div>
+      {#if auth.einrichtungscode_noetig}
+        <div>
+          <label class="label" for="r-code">Einrichtungscode</label>
+          <input id="r-code" class="feld" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" bind:value={code} />
+          <p class="mt-2 px-1 text-[13px] leading-relaxed text-muted">
+            Er steht auf dem Server im Ordner von BankPocket in <code class="text-text">data/einrichtungscode.txt</code> und im Protokoll. So kann nur
+            einrichten, wer Zugang zum Server hat.
+          </p>
+        </div>
+      {/if}
       {#if meldung}<p class="px-1 text-[14px] text-neg" role="alert">{meldung}</p>{/if}
-      <button class="knopf-primaer w-full" disabled={!name.trim() || passwort.length < 10 || !code.trim() || sendet}>Einrichten</button>
+      <button class="knopf-primaer w-full" disabled={!name.trim() || passwort.length < 10 || (auth.einrichtungscode_noetig && !code.trim()) || sendet}>Einrichten</button>
     </form>
   {/if}
 </div>
