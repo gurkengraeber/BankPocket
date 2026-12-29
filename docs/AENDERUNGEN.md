@@ -33,6 +33,8 @@ Die wichtigsten Änderungen, neueste zuerst.
 - **Nach dem Update musst du dich auf jedem Gerät einmal neu anmelden**, das Passwort bleibt dasselbe.
 - Die KI ist frei wählbar: jeder OpenAI-kompatible Dienst, auch ein lokales Modell.
 - PayPal lässt sich über Enable Banking abrufen.
+- Die Datenbank lässt sich auch mit Docker verschlüsseln (Server mit x86_64). Der Schlüssel liegt im neuen Ordner
+  `schluessel/` neben `data/`, der Ablauf steht in der README unter „Datensicherung“.
 - Verbinden über Enable Banking: Schritt-für-Schritt-Anleitung für Verknüpfung, Freigabe und die Fehlerseite unter
   `https://localhost`. Die eingefügte Adresse wird sofort erkannt, die Schlüsseldatei lässt sich direkt auswählen.
 - Freigaben über Enable Banking gehen auch ohne HTTPS von selbst weiter, wenn dort

@@ -9,6 +9,7 @@ __pycache__/
 .pytest_cache/
 .venv/
 data/
+schluessel/
 caddy-daten/
 tailscale-daten/
 demo-daten/

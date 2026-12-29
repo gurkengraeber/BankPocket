@@ -283,7 +283,19 @@ set -a; . ./.env; set +a
 .venv/bin/python -m bankpocket.datenbank verschluesseln        # legt den Schlüssel an, stellt um, prüft
 ```
 
-**Mit Docker** geht das noch nicht: Das Image enthält SQLCipher nicht.
+**Mit Docker** (Server mit x86_64) liegt der Schlüssel im Ordner `schluessel/` neben `data/`, ein anderer Ort geht mit
+`BANKPOCKET_SCHLUESSELORDNER=/eigener/ordner` in der `.env`:
+
+```bash
+docker compose build
+docker compose run --rm bankpocket python -m bankpocket.backup                      # Sicherung als Rückfallnetz
+docker compose stop bankpocket
+echo 'BANKPOCKET_DB_KEY_FILE=/schluessel/db.key' >> .env
+docker compose run --rm bankpocket python -m bankpocket.datenbank verschluesseln    # legt den Schlüssel an, stellt um, prüft
+docker compose up -d
+```
+
+Spätere Befehle laufen im Container, z. B. `docker compose exec -u bankpocket bankpocket python -m bankpocket.datenbank pruefen`.
 
 Danach liegt die alte, unverschlüsselte Datei noch als `bankpocket.db.klartext-…` da (ebenso frühere Kopien wie
 `bankpocket.db.vor-…`). Läuft BankPocket wieder, entfernst du sie mit `python -m bankpocket.datenbank klartext-loeschen`
