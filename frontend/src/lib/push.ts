@@ -27,9 +27,17 @@ export async function pushAktivieren() {
   await api('/push/abo', { body: abo.toJSON() });
 }
 
-export async function pushDeaktivieren() {
+/** Nach dem Anmelden: Ist Push in diesem Browser an, gehört er ab jetzt dieser Person. */
+export async function pushAbgleichen() {
+  if (!pushMoeglich()) return;
   const reg = await navigator.serviceWorker.getRegistration();
   const abo = await reg?.pushManager.getSubscription();
+  if (abo) await api('/push/abo', { body: abo.toJSON() });
+}
+
+export async function pushDeaktivieren() {
+  const reg = await navigator.serviceWorker?.getRegistration();
+  const abo = await reg?.pushManager?.getSubscription();
   if (!abo) return;
   await api('/push/abo', { method: 'DELETE', body: { endpoint: abo.endpoint } });
   await abo.unsubscribe();

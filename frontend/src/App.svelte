@@ -8,7 +8,9 @@
   import { auth } from './lib/store.svelte';
   import Analysen from './pages/Analysen.svelte';
   import Bereich from './pages/Bereich.svelte';
+  import Einladung from './pages/Einladung.svelte';
   import Gehalt from './pages/Gehalt.svelte';
+  import Personen from './pages/Personen.svelte';
   import Sparen from './pages/Sparen.svelte';
   import Versicherungen from './pages/Versicherungen.svelte';
   import Buchungen from './pages/Buchungen.svelte';
@@ -50,6 +52,8 @@
 
 {#if !auth.geprueft}
   <div class="grid min-h-dvh place-items-center"><img src="/icon.svg" alt="" class="size-16 animate-pulse rounded-2xl" /></div>
+{:else if seite === 'einladung'}
+  <Einladung token={route.teile[1] ?? ''} />
 {:else if auth.aktiv && !auth.angemeldet}
   <Login />
 {:else}
@@ -68,6 +72,7 @@
       {:else if seite === 'verbinden'}<Verbinden />
       {:else if seite === 'verbindung'}<Verbindung id={Number(route.teile[1])} neu={route.query.get('neu') === '1'} />
       {:else if seite === 'einstellungen'}<Einstellungen />
+      {:else if seite === 'personen'}<Personen />
       {:else if seite === 'hinweise'}<Hinweise />
       {:else if seite === 'budgets'}<Budgets />
       {:else if seite === 'kalender'}<Kalender />

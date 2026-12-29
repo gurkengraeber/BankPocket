@@ -164,3 +164,9 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
 - **Konten ordnen**: *Einstellungen → Konten sortieren*, dort am Griff ziehen (Reihenfolge je Gruppe). Über den Stift auf der Kontoseite
   lassen sich Name und Gruppe ändern und Konten ohne Bankverbindung löschen.
 - **Budgets ausblenden**: *Einstellungen → Budgets in der Übersicht zeigen* (gilt je Gerät).
+- **Mehrere Personen**: *Einstellungen → Personen → Person einladen* erstellt einen Link, der einmal und 24 Stunden lang
+  gilt. Die eingeladene Person wählt ihr Passwort selbst und beginnt mit einer leeren Übersicht. Konten, Verträge, Regeln,
+  Hinweise und Push sind getrennt. Ab der zweiten Person fragt die Anmeldung auch nach dem Namen. „Person entfernen“
+  löscht die Anmeldung und beendet die Abrufe; die Daten bleiben auf dem Server in `data/kassen/<Nummer>.entfernt`, bis du
+  den Ordner löschst.
+- **Passwort ändern**: *Einstellungen → Passwort ändern*. Alle anderen Geräte dieser Person werden abgemeldet.

@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
@@ -14,7 +14,7 @@ from fastapi.encoders import ENCODERS_BY_TYPE
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import func, select, update
 
-from .auth import COOKIE, LoginBremse, pruefe_token, session_secret
+from .auth import COOKIE, LoginBremse, person_im_token, pruefe_token
 from .config import Settings
 from .context import AppContext
 from .db import Connection, make_sessionmaker
@@ -25,10 +25,12 @@ from .fetchers.splitwise import SplitwiseSource
 from .fetchers.trade_republic import TradeRepublicSource
 from .kassen import ERSTE, Kassen, KasseUnklar
 from .notify import Notifier
+from .personen import Person, Zentrale, abos_der_kasse
 from . import backup, ki
 from .routes import analysen, budgets, kategorien, konten, system, verbindungen, vertraege
 from .routes import bereiche as bereiche_routen
 from .routes import ki as ki_routen
+from .routes import personen as personen_routen
 from .scheduler import Scheduler
 from .sync import SyncManager
 from .vault import Vault
@@ -38,7 +40,8 @@ BEENDEN_WARTEN = 90  # Sekunden, die ein laufender Abruf beim Beenden noch bekom
 
 # Die Rückkehr von der Bank kommt als Weiterleitung von einer fremden Seite – das Session-Cookie (SameSite=Strict)
 # wird dabei nicht mitgeschickt. Geschützt ist sie durch den zufälligen „state“ der laufenden Freigabe.
-OEFFENTLICH = {"/api/health", "/api/auth", "/api/login", "/api/logout", "/api/enablebanking/callback"}
+OEFFENTLICH = {"/api/health", "/api/auth", "/api/login", "/api/logout", "/api/enablebanking/callback",
+               "/api/einladung/pruefen", "/api/einladung/annehmen"}  # geschützt durch den zufälligen Einladungslink
 KASSE_KOPF = "x-kasse"  # Nummer der Kasse, für die eine Anfrage gilt
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
        "font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
@@ -72,11 +75,17 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
     settings = settings or Settings.from_env()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     vault = Vault.from_file(settings.key_file)
+    # Die Hauptdatenbank zuerst: Passt der Schlüssel nicht, bricht der Start hier ab, bevor eine zentrale Datei mit
+    # dem falschen Schlüssel entsteht
+    haupt = make_sessionmaker(settings.db_url, settings.db_schluessel())
+    zentrale = Zentrale(settings)
+    zentrale.uebernehmen(haupt)
 
     def kasse_oeffnen(nr: int, eigene: Settings) -> AppContext:
-        session_factory = make_sessionmaker(eigene.db_url, eigene.db_schluessel())
-        # Der Push-Schlüssel gehört zur Installation (ein Gerät kennt nur einen), die Abos liegen in der Kasse
-        melder = notifier if notifier and nr == ERSTE else Notifier(session_factory, settings.data_dir, settings.push_kontakt)
+        session_factory = haupt if nr == ERSTE else make_sessionmaker(eigene.db_url, eigene.db_schluessel())
+        # Der Push-Schlüssel gehört zur Installation (ein Gerät kennt nur einen), die Geräte zu den Personen
+        melder = notifier if notifier and nr == ERSTE else Notifier(
+            session_factory, settings.data_dir, settings.push_kontakt, geraete=(zentrale.session_factory, abos_der_kasse(nr)))
         ctx = AppContext(settings=eigene, session_factory=session_factory, vault=vault, notifier=melder,
                          today=today, now=now, source_factory=source_factory,
                          quellen={**STANDARD_QUELLEN, **(quellen or {})}, ki_client=ki_client, nr=nr)
@@ -90,7 +99,7 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
             s.commit()
         return ctx
 
-    kassen = Kassen(settings, kasse_oeffnen)
+    kassen = Kassen(settings, kasse_oeffnen, zentrale.belegte_kassen())
     erste = kassen.erste
 
     @asynccontextmanager
@@ -131,34 +140,46 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
 
     app = FastAPI(title="BankPocket", lifespan=lifespan, openapi_url="/api/openapi.json",
                   docs_url=None, redoc_url=None)  # die fertigen Doku-Seiten laden Skripte von einem fremden Server
-    app.state.kassen = kassen
+    app.state.kassen, app.state.zentrale = kassen, zentrale
     app.state.ctx = erste  # für Skripte und Tests; Anfragen nehmen routes/deps.py
     app.state.login_bremse = LoginBremse()
     app.state.scheduler = None
+
+    def wer_fragt(request: Request) -> tuple[Person | None, list[int]]:
+        """Die angemeldete Person und die Kassen, die sie sehen darf. Ohne Anmeldung (BANKPOCKET_AUTH=aus) ist es
+        immer der Betreiber."""
+        with zentrale.session_factory() as z:
+            if settings.auth:
+                token = request.cookies.get(COOKIE)
+                nr = person_im_token(token)
+                person = z.get(Person, nr) if nr else None
+                if person is None or not pruefe_token(person.geheimnis.encode(), token):
+                    return None, []
+            else:
+                person = zentrale.betreiber(z)
+            return person, zentrale.kassen(z, person.id)
 
     @app.middleware("http")
     async def sicherheit(request: Request, call_next):
         # Derselbe Pfad, nach dem auch die Route gewählt wird. request.url wird aus dem Host-Header gebaut, und den
         # bestimmt der Aufrufer – ältere Starlette-Versionen ließen sich damit über den Pfad täuschen.
         pfad = request.scope["path"]
-        if settings.auth and pfad.startswith("/api/") and pfad not in OEFFENTLICH:
-            with erste.session_factory() as s:  # das Passwort steht in der ersten Kasse
-                ok = pruefe_token(session_secret(s), request.cookies.get(COOKIE))
-            if not ok:
-                return JSONResponse({"detail": "Nicht angemeldet"}, status_code=401)
+        person, erlaubt = wer_fragt(request) if pfad.startswith("/api/") else (None, [])
+        if person is None and pfad.startswith("/api/") and pfad not in OEFFENTLICH:
+            return JSONResponse({"detail": "Nicht angemeldet"}, status_code=401)
         if pfad.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS") and fremde_seite(request):
             return JSONResponse({"detail": "Anfrage von einer fremden Seite abgelehnt."}, status_code=403)
         if not pfad.startswith("/api/") or pfad in OEFFENTLICH or pfad.startswith("/api/logo/"):
-            kasse = erste  # Anmeldung, Oberfläche und Logos hängen an keiner Kasse
+            kasse = None  # Anmeldung, Oberfläche und Logos hängen an keiner Kasse
         else:
             try:
-                kasse = kassen.waehlen(request.headers.get(KASSE_KOPF))
+                kasse = kassen.waehlen(request.headers.get(KASSE_KOPF), erlaubt)
             except KasseUnklar:
                 return JSONResponse({"detail": "Bitte angeben, für welche Kasse die Anfrage gilt."}, status_code=400)
             if kasse is None:
                 return JSONResponse({"detail": "Diese Kasse gibt es nicht."}, status_code=404)
-        request.state.kasse = kasse
-        with kasse.aktiv():
+        request.state.person, request.state.kasse = person, kasse
+        with kasse.aktiv() if kasse else nullcontext():
             response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
@@ -168,7 +189,7 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
             response.headers.setdefault("Cache-Control", "no-store")
         return response
 
-    for modul in (system, konten, vertraege, verbindungen, analysen, budgets, kategorien, ki_routen, bereiche_routen):
+    for modul in (personen_routen, system, konten, vertraege, verbindungen, analysen, budgets, kategorien, ki_routen, bereiche_routen):
         app.include_router(modul.router)
 
     dist = Path(settings.frontend_dir) if settings.frontend_dir else None

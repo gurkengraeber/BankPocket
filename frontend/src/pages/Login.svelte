@@ -1,7 +1,9 @@
 <script lang="ts">
   import { api } from '../lib/api';
-  import { auth } from '../lib/store.svelte';
+  import { angemeldet } from '../lib/sitzung';
+  import { auth, merker } from '../lib/store.svelte';
 
+  let name = $state(merker.lesen('bp_name') ?? '');
   let passwort = $state('');
   let meldung = $state('');
   let sendet = $state(false);
@@ -11,8 +13,8 @@
     sendet = true;
     meldung = '';
     try {
-      await api('/login', { body: { passwort } });
-      auth.angemeldet = true;
+      await api('/login', { body: { name, passwort } });
+      await angemeldet(auth.name_noetig ? name.trim() : '');
     } catch (err) {
       meldung = err instanceof Error ? err.message : String(err);
     } finally {
@@ -34,9 +36,12 @@
     </div>
   {:else}
     <form class="mt-10 w-full space-y-4" onsubmit={anmelden}>
-      <input class="feld" type="password" placeholder="Passwort" autocomplete="current-password" bind:value={passwort} />
+      {#if auth.name_noetig}
+        <input class="feld" placeholder="Name" aria-label="Name" autocomplete="username" autocapitalize="words" spellcheck="false" bind:value={name} />
+      {/if}
+      <input class="feld" type="password" placeholder="Passwort" aria-label="Passwort" autocomplete="current-password" bind:value={passwort} />
       {#if meldung}<p class="px-1 text-[14px] text-neg">{meldung}</p>{/if}
-      <button class="knopf-primaer w-full" disabled={!passwort || sendet}>Anmelden</button>
+      <button class="knopf-primaer w-full" disabled={!passwort || (auth.name_noetig && !name.trim()) || sendet}>Anmelden</button>
     </form>
   {/if}
 </div>

@@ -265,12 +265,14 @@ Everything important is in `data/`:
 | File | Content |
 |---|---|
 | `bankpocket.db` | Accounts, transactions, contracts, settings |
+| `zentrale.db` | People, passwords and push devices |
+| `kassen/<number>/bankpocket.db` | Accounts and transactions of each additional person |
 | `secret.key` | Key for the stored PINs – **without it the PINs cannot be read** |
 | `vapid_private.pem` | Key for push notifications |
 
 With Tailscale, also back up `tailscale-daten/` – otherwise `bankpocket` has to log in again.
 
-BankPocket backs up these three files once a day (after the first automatic sync) as one archive to
+BankPocket backs up these files once a day (after the first automatic sync) as one archive to
 `data/backups/` – the last 14 days and the first backup of each month, one year back. Status and “Jetzt sichern”
 are under *Einstellungen → Sicherung*; if a backup fails, a notice appears.
 
@@ -323,6 +325,8 @@ Encrypting the server's disk as well protects you if the server is stolen.
 - Bank PINs and FinTS session data are encrypted (Fernet/AES), the key is kept separate from the database
 - Optionally the whole database is encrypted (SQLCipher, AES-256, see “Backups”)
 - Web app with password (scrypt), session cookie `HttpOnly` + `SameSite=Strict`, throttling after failed logins
+- Several people: one database file per person, invitation links work once and for 24 hours. Whoever runs the server can
+  still technically read everything, including the others' bank credentials
 - The browser loads scripts only from your own server (Content Security Policy); the database is readable only
   by the user BankPocket runs as
 - Without HTTPS, password and session travel unencrypted through the home network – only use it in a Wi-Fi you
@@ -373,7 +377,11 @@ There is no BankPocket service and no usage tracking. Outgoing connections only 
 - **Is anyone between me and my bank?** Not for FinTS banks, Trade Republic and Binance. Bank Norwegian, N26, Revolut,
   Commerzbank, Santander, bunq, Wise and PayPal go through Enable Banking.
 - **Can BankPocket transfer money?** No, there is no code for it. Never approve a request you did not trigger yourself.
-- **Can several people use it?** Not separately yet: there is one password per installation.
+- **Can several people use it?** Yes, each with their own password and accounts. Create an invitation link under
+  *Einstellungen → Personen*. The other person must be able to reach the address, i.e. be on the same Wi-Fi or use
+  Tailscale (which can share a single device with others). Enable Banking needs a separate application per person.
+  Important: whoever runs the server can technically read everything. Forgotten password: create a new link or run
+  `python -m bankpocket.passwort <name>`. A joint account visible to several people does not exist yet.
 
 ## Features in detail
 
@@ -407,8 +415,8 @@ the content of the bank dialogs are not in there.
 - Consorsbank cannot be linked via Enable Banking (as of October 2026); it runs via FinTS.
 - ING and Consorsbank only return 90 days via sync; older data comes via CSV import.
 - Binance only provides balances, no individual transactions.
-- Sessions last 180 days and cannot be ended individually; a new password logs out all devices.
-- The throttle after failed logins applies to everyone together and is reset on restart.
+- Sessions last 180 days and cannot be ended individually; a new password logs out all devices of that person.
+- The throttle after failed logins counts per name and is reset on restart.
 - The interface is German only.
 
 ## Contributing

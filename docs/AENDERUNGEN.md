@@ -19,14 +19,18 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Neu**
 
+- Mehrere Personen können dieselbe Installation nutzen, jede mit eigenem Passwort und eigenen Konten. Einladen geht unter
+  *Einstellungen → Personen*. Wer den Server betreibt, kann technisch weiterhin alles lesen.
+- Das Passwort lässt sich in den Einstellungen ändern.
+- **Nach dem Update musst du dich auf jedem Gerät einmal neu anmelden**, das Passwort bleibt dasselbe.
 - Die KI ist frei wählbar: jeder OpenAI-kompatible Dienst, auch ein lokales Modell.
 - PayPal lässt sich über Enable Banking abrufen.
 - Häufige Fragen und das Ergebnis einer Sicherheitsprüfung stehen in der README.
 
 **Unter der Haube**
 
-- Vorbereitung für mehrere Personen und Gemeinschaftskonten: BankPocket kann intern mehrere getrennte Bestände führen,
-  jeden mit eigener Datenbankdatei. In der App ist davon noch nichts zu sehen, bestehende Daten bleiben unverändert.
+- Jede Person hat eine eigene Datenbankdatei, Anmeldungen stehen in `data/zentrale.db`. Bestehende Daten bleiben
+  unverändert. Das ist auch die Vorbereitung für Gemeinschaftskonten.
 
 ## 27.12.2026
 

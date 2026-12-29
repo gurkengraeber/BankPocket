@@ -9,13 +9,14 @@ from sqlalchemy import select
 
 from bankpocket import datenbank, ki
 from bankpocket.api import create_app
-from bankpocket.auth import passwort_setzen
 from bankpocket.config import DbSchluesselFehler, Settings
 from bankpocket.contracts import categorize, regeln_setzen, zuordnung
 from bankpocket.db import Account, Connection, KiKategorieRow, TransactionRow, ist_klartext, make_sessionmaker
 from bankpocket.fetchers.base import FetchedAccount, FetchResult
 from bankpocket.fetchers.enablebanking import rueckkehr_state, verbindung_aus_state
 from bankpocket.models import Transaction
+from bankpocket.personen import Mitgliedschaft
+from conftest import passwort_setzen
 
 HEUTE = date(2026, 10, 1)
 EINS, ZWEI = {"X-Kasse": "1"}, {"X-Kasse": "2"}
@@ -25,7 +26,10 @@ def bauen(tmp_path, zweite=True, **kw):
     felder = {"auth": False, "scheduler": False, **{k: kw.pop(k) for k in list(kw) if k in Settings.__dataclass_fields__}}
     app = create_app(Settings(data_dir=tmp_path, **felder), today=lambda: HEUTE, **kw)
     if zweite:
-        app.state.kassen.anlegen()
+        nr = app.state.kassen.anlegen().nr
+        with app.state.zentrale.session_factory() as z:  # eine Person, die beide Kassen sieht
+            z.add(Mitgliedschaft(person_id=1, kasse=nr))
+            z.commit()
     return app
 
 
@@ -109,9 +113,7 @@ def test_anfrage_muss_die_kasse_nennen_sobald_es_mehrere_gibt(app, tmp_path):
 
 def test_andere_kasse_braucht_dieselbe_anmeldung(tmp_path):
     app = bauen(tmp_path, auth=True)
-    with app.state.ctx.session_factory() as s:
-        passwort_setzen(s, "ein-langes-passwort")
-        s.commit()
+    passwort_setzen(app, "ein-langes-passwort")
     c = TestClient(app)
     assert c.get("/api/accounts", headers=ZWEI).status_code == 401
     assert c.post("/api/login", json={"passwort": "ein-langes-passwort"}).status_code == 200
@@ -214,7 +216,7 @@ def test_sicherung_enthaelt_alle_kassen(app, tmp_path):
     [archiv] = (tmp_path / "backups").iterdir()
     ziel = tmp_path / "zurueck"
     with tarfile.open(archiv) as tar:
-        assert {"bankpocket.db", "kassen/2/bankpocket.db", "secret.key"} <= set(tar.getnames())
+        assert {"bankpocket.db", "zentrale.db", "kassen/2/bankpocket.db", "secret.key"} <= set(tar.getnames())
         tar.extractall(ziel, filter="data")
     zurueck = TestClient(bauen(ziel, zweite=False))
     namen = [zurueck.get("/api/accounts", headers=k).json()["gruppen"][0]["konten"][0]["name"] for k in (EINS, ZWEI)]
@@ -237,15 +239,15 @@ def test_verschluesseln_stellt_alle_kassen_um(tmp_path):
     pytest.importorskip("sqlcipher3.dbapi2")
     app = bauen(tmp_path / "data")
     konto(TestClient(app), ZWEI, "Haushalt")
-    for ctx in app.state.kassen.alle():
-        ctx.session_factory.kw["bind"].dispose()
+    for db in (*app.state.kassen.alle(), app.state.zentrale):
+        db.session_factory.kw["bind"].dispose()
     settings = Settings(data_dir=tmp_path / "data", auth=False, scheduler=False, db_key_file=tmp_path / "db.key")
-    assert len(datenbank.verschluesseln(settings, trotzdem=True)["klartext"]) == 2
+    assert len(datenbank.verschluesseln(settings, trotzdem=True)["klartext"]) == 3  # zwei Kassen und die zentrale
     pfad = tmp_path / "data" / "kassen" / "2" / "bankpocket.db"
     assert not ist_klartext(pfad) and datenbank.pruefen(settings)["zeilen"] >= 1
     with make_sessionmaker(f"sqlite:///{pfad}", settings.db_schluessel())() as s:
         assert s.get(Account, 1).name == "Haushalt"
-    assert len(datenbank.klartext_reste(settings)) == 2
+    assert len(datenbank.klartext_reste(settings)) == 3
     neu = create_app(settings)
     assert not ist_klartext(neu.state.kassen.anlegen().settings.data_dir / "bankpocket.db")  # neue gleich verschlüsselt
 

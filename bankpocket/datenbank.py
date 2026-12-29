@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .config import DbSchluesselFehler, Settings
 from .db import _sqlcipher, ist_klartext, roh_verbinden
-from .kassen import datenbanken
+from .kassen import alle_dateien, datenbanken
 
 
 def _db_datei(settings: Settings) -> Path:
@@ -62,13 +62,13 @@ def _zaehlen(con) -> dict[str, int]:
 
 
 def verschluesseln(settings: Settings, trotzdem: bool = False) -> dict:
-    """Die unverschlüsselten Datenbanken (eine je Kasse) in verschlüsselte umschreiben und prüfen, bevor sie die alten
+    """Die unverschlüsselten Datenbanken (eine je Kasse und die zentrale) in verschlüsselte umschreiben und prüfen, bevor sie die alten
     ersetzen. Die alten bleiben als bankpocket.db.klartext-… liegen (siehe klartext_loeschen). Bricht es bei einer
     ab, macht ein zweiter Aufruf mit den übrigen weiter."""
     datei = _db_datei(settings)
     if not datei.exists():
         raise DbSchluesselFehler(f"Keine Datenbank gefunden: {datei}")
-    offen = [p for p in datenbanken(settings).values() if ist_klartext(p)]
+    offen = [p for p in alle_dateien(settings).values() if ist_klartext(p)]
     if not offen:
         return {"schon": True}
     if not settings.db_key and not settings.db_key_file:
@@ -117,17 +117,17 @@ def _datei_verschluesseln(datei: Path, schluessel: str) -> tuple[dict[str, int],
     return nachher, klartext
 
 
-def _alle(settings: Settings) -> list[Path]:
-    """Die Datenbanken aller Kassen, die erste zuerst."""
+def _alle(settings: Settings, finden=datenbanken) -> list[Path]:
+    """Die Datenbanken aller Kassen, die erste zuerst. Mit finden=alle_dateien auch die zentrale."""
     datei = _db_datei(settings)
-    dbs = list(datenbanken(settings).values())
+    dbs = list(finden(settings).values())
     if not dbs:
         raise DbSchluesselFehler(f"Keine Datenbank gefunden: {datei}")
     return dbs
 
 
 def pruefen(settings: Settings) -> dict:
-    dbs = _alle(settings)
+    dbs = _alle(settings, alle_dateien)
     schluessel = settings.db_schluessel()
     if not schluessel:
         raise DbSchluesselFehler("Kein Schlüssel eingestellt.")
@@ -190,7 +190,7 @@ def _verbindungen(datei: Path, schluessel: str | None) -> list[str]:
 def klartext_reste(settings: Settings) -> list[Path]:
     """Unverschlüsselte Kopien der Datenbanken in data/ (aus früheren Eingriffen oder der Umstellung)."""
     treffer = []
-    kopien = (p for datei in _alle(settings) for p in sorted(datei.parent.glob(datei.name + ".*")))
+    kopien = (p for datei in _alle(settings, alle_dateien) for p in sorted(datei.parent.glob(datei.name + ".*")))
     for p in kopien:  # bankpocket.db.vor-…, .klartext-…, .neu
         if p.is_file() and (".klartext" in p.name or ".vor-" in p.name or ist_klartext(p)):
             treffer.append(p)
