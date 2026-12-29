@@ -39,13 +39,15 @@ def test_eigene_kategorie_und_regel_wirken_auf_alt_und_neu(tmp_path):
     vertraege_bestaetigen(c)
     assert c.get("/api/contracts").json()["ausgaben"][0]["vertraege"][0]["kategorie"] == "Abos"
     # künftige Buchungen ebenso
-    assert categorize("STREAMFLIX GMBH", "") == "Abos"
-    assert categorize("Musterfirma AG", "Gehalt", "einnahme") == "Lohn / Gehalt"  # nur gleicher Typ
+    with c.app.state.ctx.aktiv():
+        assert categorize("STREAMFLIX GMBH", "") == "Abos"
+        assert categorize("Musterfirma AG", "Gehalt", "einnahme") == "Lohn / Gehalt"  # nur gleicher Typ
     assert c.post("/api/budgets", json={"kategorie": "Abos", "limit": "30"}).status_code == 201
 
     regel_id = k["regeln"][0]["id"]
     assert c.delete(f"/api/regeln/{regel_id}").status_code == 204
-    assert categorize("STREAMFLIX GMBH", "") == "Sonstiges"
+    with c.app.state.ctx.aktiv():
+        assert categorize("STREAMFLIX GMBH", "") == "Sonstiges"
     assert c.delete("/api/kategorien/Abos").status_code == 204
     assert c.delete("/api/kategorien/Miete").status_code == 404  # eingebaute bleiben
 
@@ -53,10 +55,9 @@ def test_eigene_kategorie_und_regel_wirken_auf_alt_und_neu(tmp_path):
 def test_regeln_werden_beim_start_geladen(tmp_path):
     c = client(tmp_path)
     c.post("/api/regeln", json={"stichwort": "Bäckerei Krume", "kategorie": "Lebensmittel"})
-    from bankpocket.contracts import regeln_setzen
-    regeln_setzen([])
-    client(tmp_path)  # Neustart
-    assert categorize("BAECKEREI", "Bäckerei Krume Filiale 3") == "Lebensmittel"
+    neu = client(tmp_path)  # Neustart
+    with neu.app.state.ctx.aktiv():
+        assert categorize("BAECKEREI", "Bäckerei Krume Filiale 3") == "Lebensmittel"
 
 
 def test_kalender(tmp_path):
@@ -96,7 +97,8 @@ def test_unklare_buchungen_zuordnen(tmp_path):
     r = c.post("/api/unklar", json={"ids": erste["ids"], "kategorie": "Freizeit", "merken": True,
                                     "haendler": erste["haendler"]}).json()
     assert (r["zugeordnet"], r["offen"]) == (2, 2)
-    assert categorize("PAYPAL *BEISPIEL", "") == "Freizeit"
+    with c.app.state.ctx.aktiv():
+        assert categorize("PAYPAL *BEISPIEL", "") == "Freizeit"
     # Umbuchung und bewusstes „Sonstiges“ gelten ebenfalls als erledigt
     rest = {g["haendler"]: g for g in c.get("/api/unklar").json()["gruppen"]}
     c.post("/api/unklar", json={"ids": rest["Ich selbst"]["ids"], "umbuchung": True})

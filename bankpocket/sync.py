@@ -111,6 +111,10 @@ class SyncManager:
 
     def automatisch_abrufen(self) -> None:
         """Geplanter Lauf: Verbindungen nacheinander abrufen; ein Fehler stoppt nicht die anderen."""
+        with self.ctx.aktiv():  # die Budgets unten rechnen mit den Regeln dieser Kasse
+            self._automatisch_abrufen()
+
+    def _automatisch_abrufen(self) -> None:
         with self.ctx.session_factory() as s:
             ids = [c.id for c in s.scalars(select(Connection)) if c.status not in AUTOMATISCH_UEBERSPRINGEN]
         for conn_id in ids:
@@ -126,6 +130,10 @@ class SyncManager:
 
     # ---------- Ein Abruf ----------
     def _lauf(self, conn_id: int, job: Job, erstverbindung: bool) -> None:
+        with self.ctx.aktiv():  # läuft meist in einem eigenen Thread, der die Kasse der Anfrage nicht erbt
+            self._abruf(conn_id, job, erstverbindung)
+
+    def _abruf(self, conn_id: int, job: Job, erstverbindung: bool) -> None:
         ia = job.interaktion
         try:
             with self.ctx.session_factory() as s:
@@ -184,7 +192,7 @@ class SyncManager:
             interaktion=ia, client_data=vault.decrypt(conn.client_data_enc) if conn.client_data_enc else None,
             tan_medium=conn.tan_medium, letzte_buchung=letzte, heute=self.ctx.today(),
             bei_freigabe=None if ia.interaktiv else bei_freigabe,
-            arbeitsordner=self.ctx.settings.data_dir, verbindung_id=conn.id, bank=conn.bank,
+            arbeitsordner=self.ctx.settings.data_dir, verbindung_id=conn.id, bank=conn.bank, kasse=self.ctx.nr,
             fremde_wertpapiere=wertpapiere_ohne_verlauf(s, conn.id) if conn.art == "trade_republic" else None,
             verlauf_nachladen=conn.art == "binance" and self._verlauf_nachladen(s, conn),
         )

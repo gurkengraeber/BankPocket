@@ -61,7 +61,7 @@ def test_umstellen_prueft_und_laesst_das_original_als_klartext_liegen(tmp_path):
     assert not erg["schon"] and erg["tabellen"] > 5 and erg["zeilen"] >= 1
     datei = settings.data_dir / "bankpocket.db"
     assert not ist_klartext(datei) and b"Girokonto" not in datei.read_bytes()
-    assert ist_klartext(erg["klartext"]) and b"Girokonto" in erg["klartext"].read_bytes()
+    assert ist_klartext(erg["klartext"][0]) and b"Girokonto" in erg["klartext"][0].read_bytes()
     assert (tmp_path / "schluessel" / "db.key").exists() and datei.stat().st_mode & 0o077 == 0
     # die App öffnet sie mit dem Schlüssel, ein zweiter Lauf ändert nichts
     with make_sessionmaker(settings.db_url, settings.db_schluessel())() as s:
@@ -70,7 +70,7 @@ def test_umstellen_prueft_und_laesst_das_original_als_klartext_liegen(tmp_path):
     assert datenbank.pruefen(settings)["zeilen"] == erg["zeilen"]
     # die Reste werden gefunden, überschrieben und gelöscht – die verschlüsselte Datenbank bleibt
     (settings.data_dir / "bankpocket.db.vor-test").write_bytes(b"irgendwas")
-    assert {p.name for p in datenbank.klartext_reste(settings)} == {erg["klartext"].name, "bankpocket.db.vor-test"}
+    assert {p.name for p in datenbank.klartext_reste(settings)} == {erg["klartext"][0].name, "bankpocket.db.vor-test"}
     datenbank.klartext_loeschen(settings, ja=True)
     assert datenbank.klartext_reste(settings) == [] and datei.exists()
     assert datenbank.pruefen(settings)["zeilen"] == erg["zeilen"]

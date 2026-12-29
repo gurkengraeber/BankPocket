@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
@@ -172,9 +172,9 @@ def contracts(s: Session = Depends(get_db), ctx=Depends(get_ctx)):
 
 
 @router.get("/logo/{domain}")
-def logo(domain: str, ctx=Depends(get_ctx)):
+def logo(domain: str, request: Request):
     """Logo eines bekannten Anbieters – einmal geholt, dann aus `data/logos/`."""
-    datei = logos.logo_datei(ctx.settings.data_dir, domain.lower())
+    datei = logos.logo_datei(request.app.state.kassen.erste.settings.data_dir, domain.lower())
     if not datei:
         raise HTTPException(404, "Kein Logo")
     typ = logos.bildtyp(datei.read_bytes()[:16]) or "image/png"

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from pathlib import Path
@@ -22,6 +23,7 @@ from .fetchers.enablebanking import EnableBankingSource
 from .fetchers.fints_source import FinTSSource
 from .fetchers.splitwise import SplitwiseSource
 from .fetchers.trade_republic import TradeRepublicSource
+from .kassen import ERSTE, Kassen, KasseUnklar
 from .notify import Notifier
 from . import backup, ki
 from .routes import analysen, budgets, kategorien, konten, system, verbindungen, vertraege
@@ -37,6 +39,7 @@ BEENDEN_WARTEN = 90  # Sekunden, die ein laufender Abruf beim Beenden noch bekom
 # Die Rückkehr von der Bank kommt als Weiterleitung von einer fremden Seite – das Session-Cookie (SameSite=Strict)
 # wird dabei nicht mitgeschickt. Geschützt ist sie durch den zufälligen „state“ der laufenden Freigabe.
 OEFFENTLICH = {"/api/health", "/api/auth", "/api/login", "/api/logout", "/api/enablebanking/callback"}
+KASSE_KOPF = "x-kasse"  # Nummer der Kasse, für die eine Anfrage gilt
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
        "font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
        "frame-ancestors 'none'")
@@ -68,36 +71,50 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
                notifier: Notifier | None = None, quellen: dict | None = None, ki_client=None) -> FastAPI:
     settings = settings or Settings.from_env()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
-    session_factory = make_sessionmaker(settings.db_url, settings.db_schluessel())
-    ctx = AppContext(settings=settings, session_factory=session_factory, vault=Vault.from_file(settings.key_file),
-                     notifier=notifier or Notifier(session_factory, settings.data_dir, settings.push_kontakt),
-                     today=today, now=now, source_factory=source_factory,
-                     quellen={**STANDARD_QUELLEN, **(quellen or {})}, ki_client=ki_client)
-    ctx.manager = SyncManager(ctx)
+    vault = Vault.from_file(settings.key_file)
 
-    with session_factory() as s:
-        kategorien.regeln_laden(s)
-        ki.laden(s)
-    with session_factory() as s:  # nach einem Neustart hängengebliebene Abrufe freigeben
-        s.execute(update(Connection).where(Connection.status == "laeuft")
-                  .values(status="fehler", meldung="Abruf wurde durch einen Neustart unterbrochen."))
-        s.commit()
+    def kasse_oeffnen(nr: int, eigene: Settings) -> AppContext:
+        session_factory = make_sessionmaker(eigene.db_url, eigene.db_schluessel())
+        # Der Push-Schlüssel gehört zur Installation (ein Gerät kennt nur einen), die Abos liegen in der Kasse
+        melder = notifier if notifier and nr == ERSTE else Notifier(session_factory, settings.data_dir, settings.push_kontakt)
+        ctx = AppContext(settings=eigene, session_factory=session_factory, vault=vault, notifier=melder,
+                         today=today, now=now, source_factory=source_factory,
+                         quellen={**STANDARD_QUELLEN, **(quellen or {})}, ki_client=ki_client, nr=nr)
+        ctx.manager = SyncManager(ctx)
+        with ctx.aktiv(), session_factory() as s:
+            kategorien.regeln_laden(s)
+            ki.laden(s)
+            # nach einem Neustart hängengebliebene Abrufe freigeben
+            s.execute(update(Connection).where(Connection.status == "laeuft")
+                      .values(status="fehler", meldung="Abruf wurde durch einen Neustart unterbrochen."))
+            s.commit()
+        return ctx
+
+    kassen = Kassen(settings, kasse_oeffnen)
+    erste = kassen.erste
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if settings.scheduler:
             def lauf() -> None:
                 try:
-                    ctx.manager.automatisch_abrufen()
+                    for ctx in kassen.alle():
+                        try:
+                            ctx.manager.automatisch_abrufen()
+                        except Exception:  # noqa: BLE001 – eine Kasse hält die anderen nicht auf
+                            log.exception("Automatischer Abruf der Kasse %s fehlgeschlagen", ctx.nr)
                 finally:
-                    backup.taeglich(ctx)  # einmal am Tag, nach dem ersten Abruf
+                    backup.taeglich(erste)  # einmal am Tag, nach dem ersten Abruf
 
             def verpasst(geplant) -> bool:
                 """Seit der letzten geplanten Zeit hat keine Verbindung einen Abruf versucht."""
-                with session_factory() as s:
-                    letzter = s.scalar(select(func.max(Connection.letzter_versuch)))
-                    hat_verbindungen = s.scalar(select(func.count()).select_from(Connection))
-                return bool(hat_verbindungen) and (letzter is None or letzter < geplant.replace(tzinfo=None))
+                hat_verbindungen, versuche = False, []
+                for ctx in kassen.alle():
+                    with ctx.session_factory() as s:
+                        versuche.append(s.scalar(select(func.max(Connection.letzter_versuch))))
+                        hat_verbindungen |= bool(s.scalar(select(func.count()).select_from(Connection)))
+                letzter = max((v for v in versuche if v), default=None)
+                return hat_verbindungen and (letzter is None or letzter < geplant.replace(tzinfo=None))
 
             app.state.scheduler = Scheduler(settings.abrufzeiten, settings.zeitzone, lauf, verpasst=verpasst)
             app.state.scheduler.start()
@@ -105,13 +122,17 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
         if app.state.scheduler:
             app.state.scheduler.stop()
         # Laufende Abrufe (eine Anmeldung, auf deren Freigabe gewartet wird) nicht mitten im Schritt abreißen
-        if ctx.manager.laufende():
-            log.info("Beenden: warte auf laufende Abrufe %s (höchstens %s s)", ctx.manager.laufende(), BEENDEN_WARTEN)
-            await asyncio.to_thread(ctx.manager.warte_auf_ende, BEENDEN_WARTEN)
+        ende = time.monotonic() + BEENDEN_WARTEN  # für alle Kassen zusammen
+        for ctx in kassen.alle():
+            if ctx.manager.laufende():
+                log.info("Beenden: warte auf laufende Abrufe %s der Kasse %s (höchstens %s s)",
+                         ctx.manager.laufende(), ctx.nr, BEENDEN_WARTEN)
+                await asyncio.to_thread(ctx.manager.warte_auf_ende, max(0, ende - time.monotonic()))
 
     app = FastAPI(title="BankPocket", lifespan=lifespan, openapi_url="/api/openapi.json",
                   docs_url=None, redoc_url=None)  # die fertigen Doku-Seiten laden Skripte von einem fremden Server
-    app.state.ctx = ctx
+    app.state.kassen = kassen
+    app.state.ctx = erste  # für Skripte und Tests; Anfragen nehmen routes/deps.py
     app.state.login_bremse = LoginBremse()
     app.state.scheduler = None
 
@@ -121,13 +142,24 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
         # bestimmt der Aufrufer – ältere Starlette-Versionen ließen sich damit über den Pfad täuschen.
         pfad = request.scope["path"]
         if settings.auth and pfad.startswith("/api/") and pfad not in OEFFENTLICH:
-            with session_factory() as s:
+            with erste.session_factory() as s:  # das Passwort steht in der ersten Kasse
                 ok = pruefe_token(session_secret(s), request.cookies.get(COOKIE))
             if not ok:
                 return JSONResponse({"detail": "Nicht angemeldet"}, status_code=401)
         if pfad.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS") and fremde_seite(request):
             return JSONResponse({"detail": "Anfrage von einer fremden Seite abgelehnt."}, status_code=403)
-        response = await call_next(request)
+        if not pfad.startswith("/api/") or pfad in OEFFENTLICH or pfad.startswith("/api/logo/"):
+            kasse = erste  # Anmeldung, Oberfläche und Logos hängen an keiner Kasse
+        else:
+            try:
+                kasse = kassen.waehlen(request.headers.get(KASSE_KOPF))
+            except KasseUnklar:
+                return JSONResponse({"detail": "Bitte angeben, für welche Kasse die Anfrage gilt."}, status_code=400)
+            if kasse is None:
+                return JSONResponse({"detail": "Diese Kasse gibt es nicht."}, status_code=404)
+        request.state.kasse = kasse
+        with kasse.aktiv():
+            response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("X-Frame-Options", "DENY")
