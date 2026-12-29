@@ -51,18 +51,18 @@ class SyncManager:
             return None
         return {**job.interaktion.zustand(), "laeuft": not job.fertig}
 
-    def _job_anlegen(self, conn_id: int, interaktiv: bool) -> Job | None:
+    def _job_anlegen(self, conn_id: int, interaktiv: bool, adresse: str = "") -> Job | None:
         with self._lock:
             job = self._jobs.get(conn_id)
             if job and not job.fertig:
                 return None
-            job = Job(Interaktion(interaktiv))
+            job = Job(Interaktion(interaktiv, adresse))
             self._jobs[conn_id] = job
             return job
 
-    def starten(self, conn_id: int, interaktiv: bool = True, erstverbindung: bool = False) -> bool:
+    def starten(self, conn_id: int, interaktiv: bool = True, erstverbindung: bool = False, adresse: str = "") -> bool:
         """Abruf im Hintergrund starten (für die Web-App). False, wenn bereits einer läuft."""
-        job = self._job_anlegen(conn_id, interaktiv)
+        job = self._job_anlegen(conn_id, interaktiv, adresse)
         if job is None:
             return False
         threading.Thread(target=self._lauf, args=(conn_id, job, erstverbindung), daemon=True,
@@ -103,11 +103,11 @@ class SyncManager:
             time.sleep(0.2)
         return not self.laufende()
 
-    def alle_starten(self) -> list[int]:
+    def alle_starten(self, adresse: str = "") -> list[int]:
         """„Aktualisieren“-Knopf: alle Verbindungen abrufen, bei denen du nichts ändern musst."""
         with self.ctx.session_factory() as s:
             ids = [c.id for c in s.scalars(select(Connection)) if c.status not in MANUELL_UEBERSPRINGEN]
-        return [i for i in ids if self.starten(i, interaktiv=True)]
+        return [i for i in ids if self.starten(i, interaktiv=True, adresse=adresse)]
 
     def automatisch_abrufen(self) -> None:
         """Geplanter Lauf: Verbindungen nacheinander abrufen; ein Fehler stoppt nicht die anderen."""

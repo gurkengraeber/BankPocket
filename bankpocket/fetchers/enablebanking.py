@@ -46,6 +46,8 @@ SITZUNG_VORBEI = ("SESSION", "EXPIRED", "CONSENT", "REVOKED", "CLOSED", "ACCESS"
 BANKEN = {"norwegian": "Bank Norwegian", "consorsbank": "Consorsbank", "n26": "N26", "revolut": "Revolut",
           "commerzbank": "Commerzbank", "santander": "Santander", "bunq": "bunq", "wise": "Wise",
           "paypal": "PayPal"}
+# Öffentliche Seite (docs/webseite/rueckkehr), die nach der Freigabe zu einem BankPocket ohne HTTPS weiterleitet
+WEITERLEITUNG = "https://gurkengraeber.github.io/BankPocket/rueckkehr/"
 OHNE_IBAN = {"paypal"}  # Guthabenkonten ohne IBAN – sonst gilt ein Konto ohne IBAN als Kreditkarte
 
 
@@ -79,15 +81,16 @@ def _state(text: str) -> str | None:
     return (parse_qs(urlparse(text).query or text.lstrip("?")).get("state") or [None])[0] if "state=" in text else None
 
 
-def rueckkehr_state(verbindung_id: int, kasse: int = 1) -> str:
+def rueckkehr_state(verbindung_id: int, kasse: int = 1, adresse: str = "") -> str:
     """Kennung der Freigabe, mit der die Bank zurückleitet. Ab der zweiten Kasse steht deren Nummer dabei, denn jede
-    Kasse zählt ihre Verbindungen selbst."""
-    return f"bp{'' if kasse == 1 else f'k{kasse}-'}{verbindung_id}-{uuid.uuid4().hex[:12]}"
+    Kasse zählt ihre Verbindungen selbst. Hinter einem Punkt folgt für die Weiterleitungsseite, wo BankPocket läuft."""
+    kennung = f"bp{'' if kasse == 1 else f'k{kasse}-'}{verbindung_id}-{uuid.uuid4().hex[:12]}"
+    return f"{kennung}.{_b64(adresse.encode())}" if adresse else kennung
 
 
 def verbindung_aus_state(state: str) -> tuple[int, int] | None:
     """(Kasse, Verbindung) zu einer Kennung aus rueckkehr_state."""
-    m = re.fullmatch(r"bp(?:k([0-9]{1,6})-)?([0-9]{1,9})-[0-9a-f]{12}", state)
+    m = re.fullmatch(r"bp(?:k([0-9]{1,6})-)?([0-9]{1,9})-[0-9a-f]{12}(?:\.[A-Za-z0-9_-]+)?", state)
     return (int(m.group(1) or 1), int(m.group(2))) if m else None
 
 
@@ -151,6 +154,7 @@ class EnableBankingSource:
         self.bank = bank
         self.bank_name, self.land = bank_name or BANKEN.get(bank, BANKEN["norwegian"]), land
         self.neu_freigegeben = False
+        self.redirect_urls: list[str] = []  # bei Enable Banking eingetragene Rückkehr-Adressen
         self.zugriff_tage = ZUGRIFF_TAGE
 
     # ---------- HTTP ----------
@@ -178,7 +182,7 @@ class EnableBankingSource:
 
     def _app_pruefen(self) -> None:
         try:
-            self._anfrage("GET", "/application")
+            self.redirect_urls = [str(u) for u in self._anfrage("GET", "/application").get("redirect_urls") or []]
         except FehlerAntwort as e:
             if e.status in (401, 403):
                 raise PinFalsch("Enable Banking lehnt Application-ID oder Schlüssel ab. "
@@ -202,19 +206,31 @@ class EnableBankingSource:
             self.zugriff_tage = ZUGRIFF_TAGE
         return {"name": wahl["name"], "country": wahl.get("country", self.land)}
 
+    def _rueckkehr(self) -> tuple[str, str]:
+        """(Rückkehr-Adresse, state). Am liebsten eine, von der es ohne Kopieren zurück zu BankPocket geht –
+        Enable Banking nimmt aber nur Adressen, die dort eingetragen sind."""
+        hier = self.ia.adresse
+        if hier.startswith("https://") and f"{hier}api/enablebanking/callback" in self.redirect_urls:
+            return f"{hier}api/enablebanking/callback", rueckkehr_state(self.verbindung_id, self.kasse)
+        if hier and self.redirect.startswith("https://localhost/"):
+            for url in self.redirect_urls:
+                if url.rstrip("/") == WEITERLEITUNG.rstrip("/"):
+                    return url, rueckkehr_state(self.verbindung_id, self.kasse, hier)
+        return self.redirect, rueckkehr_state(self.verbindung_id, self.kasse)
+
     def _freigeben(self) -> dict:
         if not self.ia.interaktiv:
             raise FreigabeNoetig("Die Freigabe bei der Bank ist abgelaufen – bitte in BankPocket neu freigeben.")
         if not self.redirect:
             raise FetchError("Für diese Verbindung ist keine Rückkehr-Adresse (Redirect-URL) gespeichert.")
-        state = rueckkehr_state(self.verbindung_id, self.kasse)
+        redirect, state = self._rueckkehr()
         bank = self._bank()
         ablauf = datetime.now(timezone.utc) + timedelta(days=self.zugriff_tage)
         start = self._anfrage("POST", "/auth", json={
             "access": {"valid_until": ablauf.strftime("%Y-%m-%dT%H:%M:%SZ")}, "aspsp": bank,
-            "state": state, "redirect_url": self.redirect, "psu_type": "personal", "language": "de"})
+            "state": state, "redirect_url": redirect, "psu_type": "personal", "language": "de"})
         self.ia.melden("link", "Öffne den Link und bestätige den Zugriff bei deiner Bank.", url=start["url"],
-                       redirect=self.redirect)
+                       redirect=redirect)
         ende = self.uhr() + WARTEN_AUF_BANK
         while True:
             eingabe = self.ia.warte_auf_eingabe(max(0.05, ende - self.uhr()))
@@ -231,8 +247,8 @@ class EnableBankingSource:
             # sondern weiter auf die richtige Rückkehr warten.
             if self.uhr() >= ende:
                 raise FetchError("Die eingefügte Adresse gehört zu einer anderen Freigabe – bitte den Link neu öffnen.")
-            self.ia.melden("link", "Diese Adresse gehört zu einer anderen Freigabe – bitte den Link neu öffnen.",
-                           url=start["url"], redirect=self.redirect)
+            self.ia.melden("link", "Diese Adresse gehört zu einer älteren Freigabe. Bitte die Freigabe noch einmal öffnen.",
+                           url=start["url"], redirect=redirect, falsche_adresse=True)
         self.ia.melden("abruf", "Freigabe erhalten – lade Konten …")
         try:
             s = self._anfrage("POST", "/sessions", json={"code": code})
@@ -257,9 +273,10 @@ class EnableBankingSource:
                 raise FetchError(f"Enable Banking nennt bei {self.bank_name} zwar ein Konto, gibt dafür aber keinen Abruf "
                                  f"frei – etwa weil es bei der Bank gesperrt oder geschlossen ist. {stand}")
             raise FetchError(
-                f"Enable Banking hat nach der Freigabe bei {self.bank_name} keine Konten geliefert. Prüfe: "
-                f"Hast du bei der Bank mindestens ein Konto ausgewählt? Ist dein {self.bank_name}-Konto bei "
-                "Enable Banking verknüpft („Activate by linking accounts“)? Ist es ein Privatkonto? "
+                f"Enable Banking hat nach der Freigabe bei {self.bank_name} keine Konten geliefert. Meist ist "
+                f"dein {self.bank_name}-Konto dort noch nicht verknüpft: Öffne enablebanking.com, tippe bei deiner "
+                "Anwendung auf „Link accounts“ und verknüpfe das Konto. Rufe danach hier neu ab und bestätige die "
+                "Freigabe noch einmal. Wähle dabei mindestens ein Konto aus; es muss ein Privatkonto sein. "
                 f"{stand}")
         self.neu_freigegeben = True
         return {"session_id": s.get("session_id"), "accounts": konten,
