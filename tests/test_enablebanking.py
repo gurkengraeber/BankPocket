@@ -611,3 +611,22 @@ def test_abbuchung_ohne_passenden_einkauf_und_zweite_abbuchung_zaehlen_weiter(tm
     ausgaben, _, _, _ = _paypal_abgleich(tmp_path, [(2, "-20", "Laden"), (3, "-20", "Laden"), (3, "-7", "Kiosk")],
                                          [(1, "-20", "Laden")])
     assert ausgaben == Decimal("-47")  # Einkauf 20, die zweite Abbuchung 20 und die 7 ohne Einkauf bei PayPal
+
+
+@pytest.mark.parametrize("gutschrift", [None, "", "Beispielshop"])
+def test_teilbetrag_vom_bankkonto_gehoert_zum_hoeheren_einkauf(tmp_path, gutschrift):
+    """100 € Einkauf, davon 30 € aus dem PayPal-Guthaben: Vom Bankkonto gehen nur 70 € ab."""
+    paypal = [(0, "-100", "Beispielshop")] + ([(0, "70", gutschrift)] if gutschrift is not None else [])
+    ausgaben, einnahmen, fragen, verbunden = _paypal_abgleich(tmp_path, [(3, "-70", "Beispielshop")], paypal)
+    assert (ausgaben, einnahmen, fragen, verbunden) == (-100, 0, 0, {"Beispielshop": "Beispielshop"})
+
+
+@pytest.mark.parametrize("giro, ausgaben", [
+    ([(2, "-60", "Laden"), (3, "-40", "Laden")], "-100"),  # zwei Teile ergeben den Einkauf
+    ([(2, "-60", "Laden"), (3, "-50", "Laden")], "-150"),  # mehr als der Einkauf kann nicht dazugehören
+    ([(2, "-60", "Kiosk")], "-160"),  # anderer Händler
+    ([(12, "-60", "Laden")], "-160"),  # zu spät
+    ([(2, "-110", "Laden")], "-210"),  # höher als der Einkauf
+    ([(2, "-100", "Laden"), (3, "-60", "Laden")], "-160")])  # schon ganz abgebucht
+def test_teilbetraege_werden_nur_bis_zur_hoehe_des_einkaufs_verbunden(tmp_path, giro, ausgaben):
+    assert _paypal_abgleich(tmp_path, giro, [(0, "-100", "Laden")])[0] == Decimal(ausgaben)
