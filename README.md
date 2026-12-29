@@ -25,10 +25,10 @@ Banken über Enable Banking), speichert sie nur bei dir und zeigt, was vom Gehal
 es nach außen gibt, steht unter [Was deinen Server verlässt](#was-deinen-server-verlässt).
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/bilder/uebersicht-dunkel.png"><img src="docs/bilder/uebersicht.png" alt="Übersicht mit frei verfügbarem Betrag, Budgets und Konten" width="165"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/bilder/vertraege-dunkel.png"><img src="docs/bilder/vertraege.png" alt="Erkannte Verträge zum Bestätigen" width="165"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/bilder/analysen-dunkel.png"><img src="docs/bilder/analysen.png" alt="Vermögensverlauf mit Prognose" width="165"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/bilder/unklar-dunkel.png"><img src="docs/bilder/unklar.png" alt="Unklare Buchungen mit Kategorie-Vorschlägen" width="165"></picture>
+  <img src="docs/bilder/uebersicht.png" alt="Übersicht mit frei verfügbarem Betrag, Budgets und Konten" width="165">
+  <img src="docs/bilder/vertraege-dunkel.png" alt="Erkannte Verträge zum Bestätigen" width="165">
+  <img src="docs/bilder/analysen.png" alt="Vermögensverlauf mit Prognose" width="165">
+  <img src="docs/bilder/unklar-dunkel.png" alt="Unklare Buchungen mit Kategorie-Vorschlägen" width="165">
 </p>
 
 <table>

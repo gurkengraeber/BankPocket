@@ -25,10 +25,10 @@ banks via Enable Banking), stores them only on your server and shows what is lef
 connection is listed under [What leaves your server](#what-leaves-your-server).
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="bilder/uebersicht-dunkel.png"><img src="bilder/uebersicht.png" alt="Overview with freely available amount, budgets and accounts" width="165"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="bilder/vertraege-dunkel.png"><img src="bilder/vertraege.png" alt="Detected contracts waiting for confirmation" width="165"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="bilder/analysen-dunkel.png"><img src="bilder/analysen.png" alt="Net worth over time with forecast" width="165"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="bilder/unklar-dunkel.png"><img src="bilder/unklar.png" alt="Unclear transactions with category suggestions" width="165"></picture>
+  <img src="bilder/uebersicht.png" alt="Overview with freely available amount, budgets and accounts" width="165">
+  <img src="bilder/vertraege-dunkel.png" alt="Detected contracts waiting for confirmation" width="165">
+  <img src="bilder/analysen.png" alt="Net worth over time with forecast" width="165">
+  <img src="bilder/unklar-dunkel.png" alt="Unclear transactions with category suggestions" width="165">
 </p>
 
 <table>
