@@ -53,7 +53,7 @@
 
 {#if !offen}
   <button {id} type="button" class="feld flex items-center justify-between text-left" onclick={oeffnen} aria-haspopup="listbox">
-    <span class={wert ? '' : 'text-faint'}>{wert ? `${emoji(wert)}  ${wert}` : platzhalter}{#if wert && oberVon[wert]}<span class="text-[13px] text-faint"> · {oberVon[wert]}</span>{/if}</span>
+    <span class={wert ? '' : 'text-faint'}>{wert ? `${emoji(wert)}  ${wert}` : platzhalter}{#if wert && oberVon[wert]}<span class="ml-2 text-[13px] text-muted">in {oberVon[wert]}</span>{/if}</span>
     <ChevronDown size={18} class="shrink-0 text-faint" />
   </button>
 {:else}
@@ -70,14 +70,14 @@
       onkeydown={(e) => e.key === 'Escape' && (offen = false)}
     />
   </form>
-  <div class="karte mt-1.5 max-h-60 overflow-y-auto" role="listbox">
+  <div class="karte mt-1.5 max-h-60 border border-line overflow-y-auto" role="listbox">
     {#each treffer as k (k)}
       <button
         type="button"
         class="flex w-full items-center gap-2 py-2.5 pr-4 text-left text-[15px] active:bg-card-hi {oberVon[k] ? 'pl-9' : 'pl-4'} {k === wert ? 'font-semibold text-accent' : ''}"
         role="option"
         aria-selected={k === wert}
-        onclick={() => waehlen(k)}>{emoji(k)}  {k}{#if oberVon[k] && gesucht}<span class="text-[12px] font-normal text-faint">in {oberVon[k]}</span>{/if}</button
+        onclick={() => waehlen(k)}>{emoji(k)}  {k}{#if oberVon[k] && gesucht}<span class="text-[12px] font-normal text-muted">in {oberVon[k]}</span>{/if}</button
       >
     {/each}
     {#if onneu && gesucht && !gibtEs}

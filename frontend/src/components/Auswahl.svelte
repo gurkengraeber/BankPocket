@@ -24,13 +24,13 @@
   {#each optionen as [w, label] (w)}
     <button
       type="button"
-      class="rounded-full px-3.5 py-2 text-[14px] font-semibold transition-colors {!offen && wert === w ? 'bg-accent text-white' : 'bg-card-hi text-muted'}"
+      class="rounded-full px-3.5 py-2 text-[14px] font-semibold transition-colors {!offen && wert === w ? 'bg-accent text-accent-ink' : 'bg-card-hi text-muted'}"
       aria-pressed={!offen && wert === w}
       onclick={() => waehlen(w)}>{label}</button
     >
   {/each}
   {#if andere}
-    <button type="button" class="rounded-full px-3.5 py-2 text-[14px] font-semibold {offen ? 'bg-accent text-white' : 'bg-card-hi text-muted'}" aria-pressed={offen} onclick={() => (frei = true)}>Andere</button>
+    <button type="button" class="rounded-full px-3.5 py-2 text-[14px] font-semibold {offen ? 'bg-accent text-accent-ink' : 'bg-card-hi text-muted'}" aria-pressed={offen} onclick={() => (frei = true)}>Andere</button>
   {/if}
 </div>
 {#if offen}

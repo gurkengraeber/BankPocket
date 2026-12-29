@@ -46,8 +46,8 @@
         {#if t.datum === 'ueberfaellig'}
           <h3 class="flex items-center gap-1.5 text-[15px] font-semibold text-warn"><Hourglass size={16} /> Überfällig</h3>
         {:else}
-          <h3 class="text-[15px] font-semibold">{tagUeberschrift(t.datum)} <span class="font-normal text-muted">· {inTagen(t.datum)}</span></h3>
-          <Amount wert={t.summe} vorzeichen farbig klasse="text-[14px] text-muted" />
+          <h3 class="text-[15px] font-semibold">{tagUeberschrift(t.datum)} <span class="ml-1.5 font-normal text-muted">{inTagen(t.datum)}</span></h3>
+          {#if t.eintraege.length > 1}<Amount wert={t.summe} vorzeichen farbig klasse="text-[14px] text-muted" />{/if}
         {/if}
       </div>
       <div class="karte overflow-hidden">
@@ -65,12 +65,12 @@
         {/each}
       </div>
     {:else}
-      <p class="py-16 text-center text-[15px] text-muted">Keine anstehenden Zahlungen – sobald Verträge erkannt sind, erscheinen sie hier.</p>
+      <p class="py-16 text-center text-[15px] text-muted">Hier stehen die nächsten Zahlungen deiner Verträge, sobald du welche bestätigt hast.</p>
     {/each}
 
     {#if zeitraum < 365 && daten.tage.length}
       <button class="knopf-sekundaer mt-6 w-full" onclick={() => { zeitraum = zeitraum < 90 ? 90 : 365; laden(); }}>
-        Weiter vorausschauen
+        Spätere Zahlungen anzeigen
       </button>
     {/if}
   {/if}

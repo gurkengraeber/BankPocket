@@ -59,26 +59,26 @@
       </div>
     </div>
     <div>
-      <div class="label">Kategorien, die dazugehören</div>
+      <div class="label">Kategorien</div>
       <div class="flex flex-wrap gap-1.5">
         {#each alleKategorien as k (k)}
-          <button type="button" class="rounded-full px-3 py-1.5 text-[14px] font-semibold {kategorien.includes(k) ? 'bg-accent text-white' : 'bg-card-hi text-muted'}" aria-pressed={kategorien.includes(k)} onclick={() => (kategorien = um(kategorien, k))}>
+          <button type="button" class="rounded-full px-3 py-1.5 text-[14px] font-semibold {kategorien.includes(k) ? 'bg-accent text-accent-ink' : 'bg-card-hi text-muted'}" aria-pressed={kategorien.includes(k)} onclick={() => (kategorien = um(kategorien, k))}>
             {emoji(k)} {k}
           </button>
         {/each}
       </div>
-      <p class="mt-1.5 text-[13px] text-muted">Alle Ausgaben dieser Kategorien zählen mit. Einnahmen darin (z. B. Untermiete) mindern die Kosten.</p>
+      <p class="mt-1.5 text-[13px] text-muted">Einnahmen darin (z. B. Untermiete) mindern die Kosten.</p>
     </div>
     <div>
-      <div class="label">Einzelne Verträge dazu</div>
+      <div class="label">Einzelne Verträge</div>
       <div class="karte max-h-64 divide-y divide-line overflow-y-auto">
         {#each alleVertraege as c (c.id)}
           {@const drin = schonDrin(c)}
           <button type="button" class="flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-[15px] {drin ? 'opacity-60' : ''}" disabled={drin} onclick={() => (vertraege = um(vertraege, c.id))} aria-pressed={drin || vertraege.includes(c.id)}>
-            <span class="grid size-6 shrink-0 place-items-center rounded-md border {drin || vertraege.includes(c.id) ? 'border-accent bg-accent text-white' : 'border-line'}">
+            <span class="grid size-6 shrink-0 place-items-center rounded-md border {drin || vertraege.includes(c.id) ? 'border-accent bg-accent text-accent-ink' : 'border-line'}">
               {#if drin || vertraege.includes(c.id)}<Check size={15} />{/if}
             </span>
-            <span class="min-w-0 flex-1"><span class="block truncate">{c.name}</span><span class="block truncate text-[12px] text-muted">{c.kategorie}{drin ? ' · über die Kategorie dabei' : ''}</span></span>
+            <span class="min-w-0 flex-1"><span class="block truncate">{c.name}</span><span class="block truncate text-[12px] text-muted">{drin ? `Schon über ${c.kategorie} dabei` : c.kategorie}</span></span>
             <span class="shrink-0 text-[13px] text-muted">{euro(c.monatlich, { kurz: true })} / Monat</span>
           </button>
         {:else}

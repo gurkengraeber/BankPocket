@@ -33,16 +33,13 @@
 
 <div class="flex flex-col items-center px-2 py-4 text-center">
   {#if live.phase === 'freigabe'}
-    <div class="relative mb-8 mt-4 size-24">
-      <span class="puls absolute inset-0 rounded-full"></span>
-      <span class="relative grid size-24 place-items-center rounded-full bg-accent text-accent-ink"><Smartphone size={42} /></span>
-    </div>
+    <span class="mb-6 mt-4 grid size-20 place-items-center rounded-full bg-accent-soft text-accent"><Smartphone size={38} /></span>
     <h2 class="text-[24px] font-bold tracking-tight">{istLogin ? 'Anmeldung bestätigen' : `Freigabe in der ${app}`}</h2>
     <p class="mt-3 max-w-sm text-[15px] text-muted">{live.text}</p>
-    <p class="mt-4 max-w-sm text-[13px] text-faint">
+    <p class="mt-4 max-w-sm text-[13px] text-muted">
       {istLogin
         ? `Öffne die ${app} und bestätige die Anmeldung von BankPocket.`
-        : `${v.name} fragt, ob BankPocket deine Umsätze lesen darf.`} Sobald du bestätigst, geht es hier automatisch weiter.
+        : `${v.name} fragt, ob BankPocket deine Umsätze lesen darf.`}
     </p>
     {#if live.manuell_bestaetigen}
       <button class="knopf-primaer mt-7 w-full" disabled={sendet} onclick={() => senden({ bestaetigt: true })}>
@@ -57,9 +54,9 @@
     <a class="knopf-primaer mt-6 w-full" href={String(live.url).startsWith('https://') ? live.url : undefined} target="_blank" rel="noopener noreferrer">
       <ExternalLink size={18} />Link öffnen
     </a>
-    <p class="mt-4 max-w-sm text-[13px] text-faint">
-      Nach der Freigabe kehrt die Bank zu BankPocket zurück, und es geht hier automatisch weiter. Landest du auf einer
-      Fehlerseite („Seite nicht erreichbar“), kopiere die Adresse aus der Adresszeile und füge sie unten ein.
+    <p class="mt-4 max-w-sm text-[13px] text-muted">
+      Danach geht es hier automatisch weiter. Landest du auf einer Fehlerseite („Seite nicht erreichbar“), füge deren
+      Adresse unten ein.
     </p>
     <form class="mt-5 w-full" onsubmit={(e) => { e.preventDefault(); senden({ code: rueckkehr }); }}>
       <input class="feld" placeholder="Adresse oder Code einfügen" autocapitalize="off" spellcheck="false" bind:value={rueckkehr} />
@@ -95,7 +92,7 @@
           <div class="zeile">
             <div class="min-w-0 flex-1">
               <div class="truncate text-[17px]">{k.name}</div>
-              <div class="text-[13px] text-muted">{k.gruppe}{k.neu ? ' · neu' : ''}</div>
+              <div class="text-[13px] text-muted">{k.gruppe}{k.neu ? ' (neu)' : ''}</div>
             </div>
             <Amount wert={k.saldo} farbig klasse="text-[17px] font-medium" />
           </div>
@@ -111,6 +108,6 @@
   {:else}
     <LoaderCircle class="mb-5 mt-8 animate-spin text-accent" size={44} />
     <p class="text-[17px] font-medium">{live.text || 'Verbinde …'}</p>
-    <p class="mt-2 text-[13px] text-faint">{v.name}</p>
+    <p class="mt-2 text-[13px] text-muted">{v.name}</p>
   {/if}
 </div>

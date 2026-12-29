@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Lock, TrendingDown, TrendingUp } from '@lucide/svelte';
+  import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Plus } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import Amount from '../components/Amount.svelte';
   import BereichSheet from '../components/BereichSheet.svelte';
   import BuchungDetail from '../components/BuchungDetail.svelte';
+  import BuchungZeile from '../components/BuchungZeile.svelte';
   import Header from '../components/Header.svelte';
+  import Info from '../components/Info.svelte';
   import KategorieAvatar from '../components/KategorieAvatar.svelte';
   import KategorieTorte from '../components/KategorieTorte.svelte';
   import Laden from '../components/Laden.svelte';
@@ -12,9 +14,9 @@
   import Sheet from '../components/Sheet.svelte';
   import VermoegenChart from '../components/VermoegenChart.svelte';
   import { api } from '../lib/api';
-  import { datum, datumKurz, euro, monatName } from '../lib/format';
+  import { datum, monatName } from '../lib/format';
   import { emoji, TORTENFARBEN } from '../lib/kategorien';
-  import { gehe } from '../lib/router.svelte';
+  import { gehe, querySetzen, route } from '../lib/router.svelte';
   import { fehler, merker } from '../lib/store.svelte';
 
   const ZEITRAEUME: [number, string][] = [[90, '3 M'], [180, '6 M'], [365, '1 J'], [730, '2 J']];
@@ -50,6 +52,7 @@
     try {
       analyse = await api(`/analysen/jahr?jahr=${j}`);
       modus = 'jahr';
+      querySetzen({ jahr: String(j), monat: null });
     } catch (e) {
       fehler(e);
     }
@@ -74,6 +77,7 @@
     else if (m < plusMonate(fensterEnde, -5)) fensterEnde = plusMonate(m, 5);
     try {
       analyse = await api(`/analysen/monat?monat=${m}&verlauf_bis=${fensterEnde}`);
+      querySetzen({ monat: m, jahr: null });
     } catch (e) {
       fehler(e);
     }
@@ -108,7 +112,7 @@
   function trendBelege(kategorie: string, monat: string) {
     belegeMonat = monat;
     belegeFilter = { art: 'ausgabe', kategorie, tag: null, empfaenger: null };
-    belegeTitel = `${kategorie} · ${monatName(monat)}`;
+    belegeTitel = `${kategorie}, ${monatName(monat)}`;
     belege = null;
     belegeOffen = true;
     belegeLaden();
@@ -117,7 +121,7 @@
   function belegeZeigen(art: string, kategorie: string | null = null, tag: string | null = null, empfaenger: string | null = null) {
     belegeMonat = null;
     belegeFilter = { art, kategorie, tag, empfaenger };
-    belegeTitel = `${empfaenger ?? (tag ? `#${tag}` : (kategorie ?? ART_TITEL[art]))} · ${zeitraumText}`;
+    belegeTitel = `${empfaenger ?? (tag ? `#${tag}` : (kategorie ?? ART_TITEL[art]))}, ${zeitraumText}`;
     belege = null;
     belegeOffen = true;
     belegeLaden();
@@ -161,9 +165,6 @@
     return alleKategorien || alle.length <= KATEGORIEN_KURZ + 1 ? alle : alle.slice(0, KATEGORIEN_KURZ);
   });
   const kategorienMehr = $derived((analyse?.kategorien.length ?? 0) - kategorienSichtbar.length);
-  const kategorienRest = $derived(
-    (analyse?.kategorien ?? []).slice(kategorienSichtbar.length).reduce((s: number, k: any) => s + Number(k.summe), 0),
-  );
 
   // Lebensbereiche: „Was kostet meine Wohnung?“ – Kategorien und Verträge zu einem Thema
   let bereiche = $state<any>(null);
@@ -210,7 +211,10 @@
     // gegenseitig aus (gemessen: alle vier zusammen 1,1 s, nacheinander 0,4 s – und der Monat steht nach 60 ms).
     (async () => {
       // In den ersten Tagen eines Monats ist der Vormonat aussagekräftiger
-      await monatLaden(jetzt.getDate() <= 5 ? plusMonate(dieserMonat, -1) : dieserMonat);
+      const [m, j] = [route.query.get('monat') ?? '', route.query.get('jahr') ?? ''];
+      if (/^\d{4}$/.test(j)) await jahrLaden(Number(j));
+      else if (/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) await monatLaden(m);
+      else await monatLaden(jetzt.getDate() <= 5 ? plusMonate(dieserMonat, -1) : dieserMonat);
       await vermoegenLaden();
       await bereicheLaden();
       await api('/analysen/kategorien-verlauf').then((d) => (trend = d)).catch(() => (trend = { monate: [], kategorien: [] }));
@@ -237,23 +241,20 @@
             <Amount wert={vermoegen.aktuell} klasse="text-[30px] font-bold tracking-tight" />
             {#if vermoegen.punkte.length > 1}
               <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[14px] font-semibold {steigt ? 'bg-accent-soft text-pos' : 'bg-neg-soft text-neg'}">
-                  {#if steigt}<TrendingUp size={16} />{:else}<TrendingDown size={16} />{/if}
+                <span class="whitespace-nowrap text-[15px] font-semibold {steigt ? 'text-pos' : 'text-neg'}">
                   <Amount wert={vermoegen.veraenderung} vorzeichen kurz />
                   {#if vermoegen.veraenderung_prozent !== null}
-                    <span class="font-medium opacity-80">({vermoegen.veraenderung_prozent > 0 ? '+' : ''}{(vermoegen.veraenderung_prozent * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %)</span>
+                    ({vermoegen.veraenderung_prozent > 0 ? '+' : ''}{(vermoegen.veraenderung_prozent * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %)
                   {/if}
                 </span>
                 <span class="text-[13px] text-muted">seit {datum(vermoegen.punkte[0].d)}</span>
               </div>
-            {:else}
-              <div class="text-[13px] text-muted">Gesamtvermögen heute</div>
             {/if}
             <div class="mt-6">
               {#if vermoegen.punkte.length > 1}
                 <VermoegenChart punkte={vermoegen.punkte} prognose={vermoegen.prognose} />
               {:else}
-                <p class="py-12 text-center text-[15px] text-muted">Noch zu wenig Daten – der Verlauf füllt sich mit jedem Abruf.</p>
+                <p class="py-12 text-center text-[15px] text-muted">Der Verlauf entsteht mit den nächsten Abrufen.</p>
               {/if}
             </div>
             <div class="mt-5 grid grid-cols-4 gap-1 rounded-2xl bg-bg p-1">
@@ -265,14 +266,14 @@
               {/each}
             </div>
             {#if vermoegen.prognose.length}
-              <p class="mt-3 text-[12px] text-faint">Gestrichelt: Prognose aus der Entwicklung der letzten 90 Tage.</p>
+              <p class="mt-3 text-[13px] text-muted">Gestrichelt: Prognose aus den letzten 90 Tagen</p>
             {/if}
           {/if}
         </section>
       </div>
 
       <div class="order-3">
-        <h2 class="abschnitt">Was kostet …?</h2>
+        <h2 class="abschnitt">Kosten nach Bereich<Info text="Ein Bereich bündelt Kategorien und Verträge zu einem Thema, zum Beispiel alles rund ums Auto. Angezeigt wird der Durchschnitt pro Monat." /></h2>
         <div class="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0">
           {#if !bereiche}
             {#each Array(3) as _, i (i)}
@@ -289,18 +290,18 @@
                 <div class="text-[22px]">{b.emoji}</div>
                 <div class="mt-1 truncate text-[15px] font-semibold">{b.name}</div>
                 <Amount wert={b.schnitt} kurz klasse="block text-[19px] font-bold tracking-tight" />
-                <div class="text-[12px] text-muted">im Monat · Ø {b.zeitraum} M</div>
+                <div class="text-[12px] text-muted">im Monat</div>
               </a>
             {/each}
             {#each bereiche.vorlagen as v (v.name)}
-              <button class="w-40 shrink-0 rounded-[var(--radius-card)] border border-dashed border-accent p-3.5 text-left text-accent active:bg-accent-soft" onclick={() => bereichAnlegen(v)}>
+              <button class="w-40 shrink-0 karte p-3.5 text-left active:bg-card-hi" onclick={() => bereichAnlegen(v)}>
                 <div class="text-[22px]">{v.emoji}</div>
                 <div class="mt-1 truncate text-[15px] font-semibold">{v.name}</div>
-                <div class="mt-1 text-[13px] leading-snug">Antippen: {v.kategorien.slice(0, 3).join(', ')}{v.vertraege.length ? ` + ${v.vertraege.length} ${v.vertraege.length === 1 ? 'Vertrag' : 'Verträge'}` : ''}</div>
+                <div class="mt-1 flex items-center gap-1 text-[13px] font-medium text-accent"><Plus size={14} />Anlegen</div>
               </button>
             {/each}
-            <button class="grid w-28 shrink-0 place-items-center rounded-[var(--radius-card)] border border-dashed border-line p-3.5 text-center text-[14px] font-semibold text-muted active:bg-card-hi" onclick={() => (bereichNeuOffen = true)}>
-              <span><span class="block text-[22px]">＋</span>Eigener Bereich</span>
+            <button class="karte grid w-28 shrink-0 place-items-center p-3.5 text-center text-[14px] font-semibold text-accent active:bg-card-hi" onclick={() => (bereichNeuOffen = true)}>
+              <span><Plus size={22} class="mx-auto mb-1" />Eigener Bereich</span>
             </button>
           {/if}
         </div>
@@ -308,7 +309,7 @@
 
       {#if !trend || (trend.kategorien.length && trendReihe)}
         <div class="order-3">
-          <h2 class="abschnitt">Verlauf je Kategorie</h2>
+          <h2 class="abschnitt">Verlauf je Kategorie<Info text="Die gestrichelte Linie ist der Durchschnitt ohne den laufenden Monat." /></h2>
           <div class="karte p-5">
             {#if !trend}
               <Laden form="block" />
@@ -316,7 +317,7 @@
               <div class="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
                 {#each trend.kategorien as k (k.kategorie)}
                   <button
-                    class="shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors {trendReihe.kategorie === k.kategorie ? 'bg-accent text-white' : 'bg-bg text-muted'}"
+                    class="shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors {trendReihe.kategorie === k.kategorie ? 'bg-accent text-accent-ink' : 'bg-bg text-muted'}"
                     onclick={() => { trendKategorie = k.kategorie; trendMonat = null; }}>{k.kategorie}</button
                   >
                 {/each}
@@ -329,7 +330,7 @@
                 <div class="pointer-events-none absolute inset-x-0 border-t border-dashed border-faint/60" style="bottom: {(Number(trendReihe.schnitt) / trendMax) * 100}%"></div>
                 {#each trend.monate as m, i (m)}
                   <button class="flex h-full flex-1 items-end justify-center rounded-lg {trendMonat === m ? 'bg-card-hi' : ''}" onclick={() => (trendMonat = trendMonat === m ? null : m)} aria-label={monatName(m)}>
-                    <span class="w-2.5 rounded-full transition-[height] duration-200" style="height: {Math.max(2, (Number(trendReihe.werte[i]) / trendMax) * 100)}%; background: {kategorieFarbe[trendReihe.kategorie] ?? 'var(--color-accent)'}"></span>
+                    <span class="w-2.5 transition-[height] duration-200" style="height: {Math.max(2, (Number(trendReihe.werte[i]) / trendMax) * 100)}%; background: {kategorieFarbe[trendReihe.kategorie] ?? 'var(--color-accent)'}"></span>
                   </button>
                 {/each}
               </div>
@@ -340,10 +341,10 @@
               </div>
               {#if trendMonat}
                 <button class="knopf-sekundaer mt-3 w-full !py-2.5" onclick={() => trendBelege(trendReihe.kategorie, trendMonat!)}>
-                  Buchungen {trendReihe.kategorie} · {monatName(trendMonat)}<ChevronRight size={17} />
+                  Buchungen anzeigen<ChevronRight size={17} />
                 </button>
               {:else}
-                <p class="mt-2 text-[12px] text-faint">Letzte zwölf Monate; die gestrichelte Linie ist der Durchschnitt (ohne den laufenden Monat). Monat antippen für die Buchungen.</p>
+                <p class="mt-3 grid h-11 place-items-center text-[13px] text-muted">Monat antippen, um die Buchungen zu sehen</p>
               {/if}
             {/if}
           </div>
@@ -351,16 +352,16 @@
       {/if}
 
       <div class="order-3">
-        <h2 class="abschnitt">Frag deine Zahlen</h2>
+        <h2 class="abschnitt">Frage zu deinen Buchungen<Info label="Was an die KI geht" text="An die KI gehen nur deine Frage und die Namen deiner Kategorien. Beträge, Buchungen und Empfänger bleiben auf deinem Server." /></h2>
         <section class="karte p-5">
           {#if kiBereit === false}
             <p class="text-[14px] leading-relaxed text-muted">
-              Dafür musst du zuerst eine KI einrichten: <a href="#/einstellungen" class="text-accent">Einstellungen → Kategorien mit KI</a>.
+              Richte dafür zuerst in den <a href="#/einstellungen" class="font-medium text-accent">Einstellungen</a> eine KI ein.
             </p>
           {:else}
             <form class="flex gap-2" onsubmit={(e) => { e.preventDefault(); fragen(); }}>
               <input class="feld flex-1 !py-3 text-[15px]" placeholder="z. B. Wie viel für Restaurants im Sommer?" maxlength="300" bind:value={frage} />
-              <button class="knopf-primaer !px-4 !py-3" disabled={fragt || frage.trim().length < 3}>{fragt ? '…' : 'Fragen'}</button>
+              <button class="knopf-primaer !px-4 !py-3" disabled={fragt || frage.trim().length < 3}>{fragt ? 'Fragt …' : 'Fragen'}</button>
             </form>
             {#if antwort}
               <div class="mt-4 rounded-2xl bg-bg p-4">
@@ -380,7 +381,7 @@
                     {/each}
                   </div>
                 {/if}
-                {#if antwort.verstanden}<p class="mt-3 text-[12px] text-faint">Verstanden als: {antwort.verstanden}</p>{/if}
+                {#if antwort.verstanden}<p class="mt-3 text-[12px] text-muted">Verstanden als: {antwort.verstanden}</p>{/if}
               </div>
             {:else}
               <div class="mt-3 flex flex-wrap gap-2">
@@ -389,10 +390,6 @@
                 {/each}
               </div>
             {/if}
-            <p class="mt-3 flex gap-1.5 text-[12px] leading-relaxed text-faint">
-              <Lock size={13} class="mt-0.5 shrink-0" />
-              <span>An die KI gehen nur deine Frage und die Namen deiner Kategorien. Beträge, Buchungen und Empfänger bleiben auf deinem Server – dort wird gerechnet.</span>
-            </p>
           {/if}
         </section>
       </div>
@@ -429,12 +426,12 @@
             </div>
             <div class="mt-4 grid grid-cols-3 gap-2 text-center">
               <button class="rounded-2xl bg-bg py-3 active:bg-card-hi" onclick={() => belegeZeigen('einnahme')}>
-                <div class="text-[12px] text-muted">Einnahmen</div>
-                <Amount wert={analyse.einnahmen} farbig kurz klasse="text-[17px] font-semibold" />
+                <div class="flex items-center justify-center gap-1.5 text-[12px] text-muted"><span class="size-2 bg-pos"></span>Einnahmen</div>
+                <Amount wert={analyse.einnahmen} kurz klasse="text-[17px] font-semibold" />
               </button>
               <button class="rounded-2xl bg-bg py-3 active:bg-card-hi" onclick={() => belegeZeigen('ausgabe')}>
-                <div class="text-[12px] text-muted">Ausgaben</div>
-                <Amount wert={analyse.ausgaben} kurz klasse="text-[17px] font-semibold text-neg" />
+                <div class="flex items-center justify-center gap-1.5 text-[12px] text-muted"><span class="size-2 bg-neg"></span>Ausgaben</div>
+                <Amount wert={analyse.ausgaben} kurz klasse="text-[17px] font-semibold" />
               </button>
               <button class="rounded-2xl bg-bg py-3 active:bg-card-hi" onclick={() => belegeZeigen('gespart')}>
                 <div class="text-[12px] text-muted">Gespart</div>
@@ -444,15 +441,11 @@
             {#if analyse.vorjahr}
               <p class="mt-3 text-center text-[13px] text-muted">
                 Vorjahr: <Amount wert={analyse.vorjahr.einnahmen} kurz /> Einnahmen, <Amount wert={analyse.vorjahr.ausgaben} kurz /> Ausgaben{#if veraenderung(analyse.ausgaben, analyse.vorjahr.ausgaben)}
-                  {' '}(seitdem {veraenderung(analyse.ausgaben, analyse.vorjahr.ausgaben)}){/if}
+                  {' '}({veraenderung(analyse.ausgaben, analyse.vorjahr.ausgaben)}){/if}
               </p>
             {/if}
             <div class="mt-5">
               <MonatsBalken daten={analyse.verlauf} aktiv={analyse.monat} onwahl={monatLaden} schmal={modus === 'jahr'} />
-            </div>
-            <div class="mt-2 flex justify-center gap-5 text-[12px] text-muted">
-              <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-pos"></span>Einnahmen</span>
-              <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-neg"></span>Ausgaben</span>
             </div>
           {/if}
         </section>
@@ -463,7 +456,7 @@
         {#if unklar}
           <a href="#/unklar" class="mb-3 flex items-center gap-3 rounded-2xl bg-warn-soft px-4 py-3.5 text-warn">
             <span class="flex-1 text-[14px] leading-snug">
-              <b class="font-semibold">{unklar} {unklar === 1 ? 'Buchung' : 'Buchungen'} zu klären</b> · Kategorien und Umbuchungen zuordnen
+              <b class="font-semibold">{unklar} {unklar === 1 ? 'Buchung' : 'Buchungen'} zuordnen</b>
             </span>
             <ChevronRight size={18} class="shrink-0" />
           </a>
@@ -474,7 +467,7 @@
           <!-- Torte und Liste gehören zusammen: eine Karte, dieselben Farben -->
           <div class="karte overflow-hidden">
             {#if analyse.kategorien.length}
-              <div class="border-b border-line p-5">
+              <div class="p-5">
                 <KategorieTorte
                   stuecke={tortenstuecke}
                   gesamt={analyse.ausgaben}
@@ -496,17 +489,14 @@
                     <span class="truncate text-[16px]">{k.kategorie}</span>
                     <Amount wert={k.summe} klasse="text-[16px] font-medium" />
                   </div>
-                  <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
-                    <div class="h-full rounded-full" style="width: {Math.max(2, k.anteil * 100)}%; background: {kategorieFarbe[k.kategorie]}"></div>
-                  </div>
-                  <div class="mt-1.5 text-[12px] text-muted">{k.anzahl} {k.anzahl === 1 ? 'Buchung' : 'Buchungen'} · {Math.round(k.anteil * 100)} %</div>
+                  <div class="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted"><span class="size-2" style="background: {kategorieFarbe[k.kategorie]}"></span>{Math.round(k.anteil * 100)} %</div>
                 </div>
                 <ChevronRight size={18} class="shrink-0 text-faint" />
               </button>
               {#each k.unter ?? [] as u (u.kategorie)}
                 <button class="flex w-full items-center gap-2.5 py-2 pl-[70px] pr-4 text-left text-[14px] active:bg-card-hi" onclick={() => belegeZeigen('ausgabe', u.kategorie)}>
                   <span>{emoji(u.kategorie)}</span>
-                  <span class="min-w-0 flex-1 truncate text-muted">{u.kategorie} · {u.anzahl}×</span>
+                  <span class="min-w-0 flex-1 truncate text-muted">{u.kategorie}</span>
                   <Amount wert={u.summe} klasse="shrink-0" />
                   <ChevronRight size={15} class="shrink-0 text-faint" />
                 </button>
@@ -516,7 +506,7 @@
             {/each}
             {#if kategorienMehr > 0 || alleKategorien}
               <button class="flex w-full items-center justify-center gap-1 border-t border-line py-3.5 text-[14px] font-semibold text-accent active:bg-card-hi" onclick={() => (alleKategorien = !alleKategorien)}>
-                {#if alleKategorien}Weniger zeigen<ChevronUp size={17} />{:else}{kategorienMehr} weitere {kategorienMehr === 1 ? 'Kategorie' : 'Kategorien'} · <Amount wert={kategorienRest} kurz /><ChevronDown size={17} />{/if}
+                {#if alleKategorien}Weniger zeigen<ChevronUp size={17} />{:else}{kategorienMehr} weitere {kategorienMehr === 1 ? 'Kategorie' : 'Kategorien'}<ChevronDown size={17} />{/if}
               </button>
             {/if}
           </div>
@@ -532,7 +522,6 @@
                 <span class="grid size-10 shrink-0 place-items-center rounded-[14px] bg-accent-soft text-[17px] font-bold text-accent">#</span>
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-[16px]">{t.tag}</span>
-                  <span class="block text-[12px] text-muted">{t.anzahl} {t.anzahl === 1 ? 'Buchung' : 'Buchungen'}</span>
                 </span>
                 <Amount wert={t.summe} klasse="text-[16px] font-medium" />
                 <ChevronRight size={18} class="shrink-0 text-faint" />
@@ -543,9 +532,9 @@
       {/if}
 
       {#if analyse?.steuer?.length}
-        <a href="#/sparen" class="karte order-2 mt-4 flex items-center gap-3 px-4 py-3.5 text-[15px]">
-          <span class="flex-1">Spenden, Beiträge und Versicherungen {analyse.jahr} für die Steuererklärung</span>
-          <span class="flex items-center gap-0.5 font-medium text-accent">Sparen<ChevronRight size={18} /></span>
+        <a href="#/sparen?bereich=steuern" class="karte order-2 mt-4 flex items-center gap-3 px-4 py-3.5 text-[15px]">
+          <span class="flex-1">Für die Steuererklärung {analyse.jahr}</span>
+          <span class="flex items-center gap-0.5 font-medium text-accent">Steuerliste<ChevronRight size={18} /></span>
         </a>
       {/if}
     </div>
@@ -560,14 +549,7 @@
   {:else}
     <div class="karte overflow-hidden">
       {#each belege as b (b.id)}
-        <button class="zeile" onclick={() => { detailId = b.id; detailOffen = true; }}>
-          <KategorieAvatar kategorie={b.kategorie} logo={b.logo} groesse={40} rund />
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-[16px]">{b.gegenpartei || b.verwendungszweck || b.buchungstext || 'Buchung'}</span>
-            <span class="block truncate text-[13px] text-muted">{datumKurz(b.datum)} · {b.mein_betrag ? `dein Anteil ${euro(Math.abs(Number(b.mein_betrag)))}` : b.konto_name}</span>
-          </span>
-          <Amount wert={b.betrag} vorzeichen farbig klasse="text-[16px] font-medium" />
-        </button>
+        <BuchungZeile {b} onclick={() => { detailId = b.id; detailOffen = true; }} />
       {/each}
     </div>
   {/if}

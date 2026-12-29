@@ -115,7 +115,6 @@
   <Header titel="Konto hinzufügen" gross={false} zurueckZu="#/" />
 
   <h2 class="abschnitt !pt-3">Automatisch abrufen</h2>
-  <p class="px-1 pb-3 text-[14px] text-muted">Einmal verbinden – Umsätze und Stände kommen danach von selbst.</p>
   <div class="grid grid-cols-3 gap-2 sm:grid-cols-4">
     {#each BELIEBT as [quelle, name, ziel] (name)}
       <a class="karte flex flex-col items-center gap-2 px-2 py-3.5 text-center active:bg-card-hi" href="#/verbinden{ziel}">
@@ -126,23 +125,22 @@
   </div>
   <div class="karte mt-2 overflow-hidden">
     <a class="zeile" href="#/verbinden">
-      <span class="grid size-11 shrink-0 place-items-center rounded-[14px] bg-accent text-accent-ink"><Search size={21} /></span>
+      <span class="grid size-11 shrink-0 place-items-center rounded-[14px] bg-card-hi text-text"><Search size={21} /></span>
       <span class="flex-1">
         <span class="block text-[17px] font-medium">Andere Bank suchen</span>
-        <span class="text-[13px] text-muted">Nach Name, Ort, BLZ oder IBAN – Postbank, Deutsche Bank & viele mehr</span>
+        <span class="text-[13px] text-muted">Nach Name, Ort, BLZ oder IBAN</span>
       </span>
       <ChevronRight size={20} class="text-faint" />
     </a>
   </div>
 
   <h2 class="abschnitt">Selbst eintragen</h2>
-  <p class="px-1 pb-3 text-[14px] text-muted">Für alles ohne Bankzugang.</p>
   <div class="karte overflow-hidden">
     <button class="zeile" onclick={() => (manuellOffen = true)}>
       <span class="grid size-11 shrink-0 place-items-center rounded-[14px] bg-card-hi text-text"><PenLine size={21} /></span>
       <span class="flex-1">
         <span class="block text-[17px] font-medium">Manuelles Konto</span>
-        <span class="text-[13px] text-muted">Bargeld, Kautionen, Schulden, Wallets – du trägst Buchungen selbst ein</span>
+        <span class="text-[13px] text-muted">Bargeld, Kautionen, Schulden, Wallets</span>
       </span>
       <ChevronRight size={20} class="text-faint" />
     </button>
@@ -150,7 +148,7 @@
       <BankAvatar quelle="splitwise" name="Splitwise" />
       <span class="flex-1">
         <span class="block text-[17px] font-medium">Splitwise</span>
-        <span class="text-[13px] text-muted">Wer wem was schuldet – Stand eintragen oder mit Pro automatisch</span>
+        <span class="text-[13px] text-muted">Was du bekommst oder schuldest</span>
       </span>
       <ChevronRight size={20} class="text-faint" />
     </button>
@@ -178,14 +176,14 @@
     <button class="zeile" onclick={splitwiseAnlegen}>
       <span class="flex-1">
         <span class="block text-[17px] font-medium">Stand selbst eintragen</span>
-        <span class="text-[13px] text-muted">Funktioniert ohne Pro – du tippst ein, was du bekommst oder schuldest</span>
+        <span class="text-[13px] text-muted">Geht ohne Splitwise Pro</span>
       </span>
       <ChevronRight size={20} class="text-faint" />
     </button>
     <a class="zeile" href="#/verbinden?quelle=splitwise">
       <span class="flex-1">
         <span class="block text-[17px] font-medium">Automatisch abrufen</span>
-        <span class="text-[13px] text-muted">Per API-Schlüssel – braucht Splitwise Pro</span>
+        <span class="text-[13px] text-muted">Braucht Splitwise Pro</span>
       </span>
       <ChevronRight size={20} class="text-faint" />
     </a>

@@ -1,10 +1,10 @@
 <script lang="ts">
   import { LoaderCircle } from '@lucide/svelte';
 
-  // Platzhalter, solange Daten laden: Das Gerüst der Seite steht sofort, über den grauen Balken läuft ein Schimmer.
-  // form: seite (Kennzahl-Karte + Liste), liste (nur Zeilen), kacheln (vier Kacheln + Karte), detail (Kopf + Zeilen),
+  // Platzhalter, solange Daten laden: Das Gerüst der Seite steht sofort.
+  // form: seite (Kennzahl-Karte + Liste), liste (nur Zeilen), detail (Kopf + Zeilen),
   //       block (Balken ohne Karte, für das Innere einer Karte), kreis (der alte Ladekreis, mit Text)
-  type Form = 'seite' | 'liste' | 'kacheln' | 'detail' | 'block' | 'kreis';
+  type Form = 'seite' | 'liste' | 'detail' | 'block' | 'kreis';
   let { text = '', form = 'seite', zeilen = 5 }: { text?: string; form?: Form; zeilen?: number } = $props();
   const breiten = ['w-2/3', 'w-1/2', 'w-3/5', 'w-2/5', 'w-1/2', 'w-3/4', 'w-2/5'];
 </script>
@@ -44,17 +44,6 @@
       <span class="schimmer mt-6 block h-32 rounded-2xl"></span>
     {:else if form === 'liste'}
       {@render liste(zeilen)}
-    {:else if form === 'kacheln'}
-      <div class="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        {#each Array(4) as _, i (i)}
-          <div class="karte space-y-2.5 p-3.5">
-            <span class="schimmer block h-3 w-1/2 rounded-full"></span>
-            <span class="schimmer block h-5 w-2/3 rounded-full"></span>
-            <span class="schimmer block h-2.5 w-3/4 rounded-full"></span>
-          </div>
-        {/each}
-      </div>
-      <div class="karte mt-5 p-5">{@render kennzahl()}<span class="schimmer mt-6 block h-32 rounded-2xl"></span></div>
     {:else if form === 'detail'}
       <div class="flex flex-col items-center gap-3 pb-2 pt-3">
         <span class="schimmer size-[72px] rounded-[20px]"></span>

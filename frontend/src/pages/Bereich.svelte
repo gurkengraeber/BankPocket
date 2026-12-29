@@ -5,13 +5,15 @@
   import Auswahl from '../components/Auswahl.svelte';
   import BereichSheet from '../components/BereichSheet.svelte';
   import BuchungDetail from '../components/BuchungDetail.svelte';
+  import BuchungZeile from '../components/BuchungZeile.svelte';
   import Header from '../components/Header.svelte';
   import IconKnopf from '../components/IconKnopf.svelte';
+  import Info from '../components/Info.svelte';
   import KategorieAvatar from '../components/KategorieAvatar.svelte';
   import Laden from '../components/Laden.svelte';
   import Sheet from '../components/Sheet.svelte';
   import { api } from '../lib/api';
-  import { datum, datumKurz, euro, monatName } from '../lib/format';
+  import { datum, euro, monatName } from '../lib/format';
   import { gehe } from '../lib/router.svelte';
   import { fehler, merker, toast } from '../lib/store.svelte';
 
@@ -92,62 +94,59 @@
     <Laden />
   {:else}
     <section class="karte p-5">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <span class="text-[15px] font-semibold text-muted">Kostet dich im Schnitt</span>
-        <Auswahl optionen={[[3, '3 Monate'], [6, '6 Monate'], [12, '12 Monate']]} bind:wert={fenster} onwahl={fensterWaehlen} />
+      <div class="flex flex-wrap items-center gap-2 text-[14px] text-muted">
+        Schnitt über
+        <Auswahl optionen={[[3, '3'], [6, '6'], [12, '12']]} bind:wert={fenster} onwahl={fensterWaehlen} />
+        Monate
+        <Info text="Es zählen nur volle Monate, blasse sind nicht im Schnitt. Bei geteilten Verträgen zählt dein Anteil, seltenere Zahlungen sind auf den Monat umgelegt." />
       </div>
       <div class="mt-2 flex flex-wrap items-baseline gap-x-2">
         <Amount wert={b.schnitt} klasse="text-[34px] font-bold tracking-tight" />
-        <span class="text-[15px] text-muted">pro Monat · <Amount wert={b.jahr} kurz /> im Jahr</span>
+        <span class="text-[15px] text-muted">im Monat</span>
       </div>
-      <p class="mt-1 text-[13px] text-muted">
-        Schnitt der letzten {b.zeitraum} {b.zeitraum === 1 ? 'vollen Monats' : 'vollen Monate'}{#if b.zeitraum < b.fenster} (mehr Daten gibt es noch nicht){/if}{#if Number(b.fix_monatlich) > 0} · davon <Amount wert={b.fix_monatlich} /> feste Verträge{/if}
+      <p class="mt-1 flex flex-wrap gap-x-4 text-[14px] text-muted">
+        <span><Amount wert={b.jahr} kurz /> im Jahr</span>
+        {#if Number(b.fix_monatlich) > 0}<span>davon <Amount wert={b.fix_monatlich} /> Verträge im Monat</span>{/if}
+        {#if b.zeitraum < b.fenster}<span>erst {b.zeitraum} {b.zeitraum === 1 ? 'Monat' : 'Monate'} Daten</span>{/if}
       </p>
 
       <div class="mt-5 flex h-32 items-end gap-1">
         {#each b.monate as m (m.monat)}
           <button class="flex h-full flex-1 items-end justify-center rounded-lg active:bg-card-hi {imFenster(m.monat) ? '' : 'opacity-40'}" onclick={() => monatZeigen(m.monat)} aria-label="{monatName(m.monat)}: {euro(m.summe)}">
-            <span class="w-2.5 rounded-full {Number(m.summe) < 0 ? 'bg-pos' : 'bg-accent'}" style="height: {Math.max(3, (Math.abs(Number(m.summe)) / max) * 100)}%"></span>
+            <span class="w-2.5 {Number(m.summe) < 0 ? 'bg-pos' : 'bg-accent'}" style="height: {Math.max(3, (Math.abs(Number(m.summe)) / max) * 100)}%"></span>
           </button>
         {/each}
       </div>
       <div class="mt-1 flex gap-1">
         {#each b.monate as m (m.monat)}<span class="flex-1 text-center text-[10px] font-medium text-muted">{monatName(m.monat, true).slice(0, 3)}</span>{/each}
       </div>
-      <p class="mt-2 text-[12px] text-faint">Einen Monat antippen zeigt die Buchungen. Blasse Monate zählen nicht in den Schnitt – der laufende nie.</p>
+      <p class="mt-3 text-center text-[13px] text-muted">Monat antippen, um die Buchungen zu sehen</p>
     </section>
 
-    <h2 class="abschnitt">Woraus es sich zusammensetzt</h2>
+    <h2 class="abschnitt">Zusammensetzung</h2>
     <div class="karte overflow-hidden">
       {#each b.posten as p (p.art + p.name)}
         <svelte:element this={p.art === 'vertrag' ? 'a' : 'button'} class="zeile" href={p.art === 'vertrag' ? `#/vertrag/${p.id}` : undefined} onclick={p.art === 'vertrag' ? undefined : () => postenZeigen(p)} role={p.art === 'vertrag' ? undefined : 'button'}>
           <KategorieAvatar kategorie={p.kategorie} groesse={38} />
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[16px]">{p.name}</span>
-            <span class="block truncate text-[13px] text-muted">{p.art === 'vertrag' ? `Vertrag · ${p.kategorie}` : 'Kategorie'} · {p.anzahl} {p.anzahl === 1 ? 'Buchung' : 'Buchungen'}</span>
+            <span class="block truncate text-[13px] text-muted">{p.art === 'vertrag' ? 'Vertrag' : 'Kategorie'}</span>
           </span>
-          <span class="shrink-0 text-right">
-            <Amount wert={p.schnitt} klasse="block text-[16px] font-medium" />
-            <span class="block text-[11px] text-muted">im Monat</span>
-          </span>
+          <Amount wert={p.schnitt} klasse="shrink-0 text-[16px] font-medium" />
           <ChevronRight size={18} class="shrink-0 text-faint" />
         </svelte:element>
       {:else}
         <div class="p-6 text-center text-[15px] text-muted">Noch keine Buchungen in diesem Bereich.</div>
       {/each}
     </div>
-    <p class="mt-3 px-1 text-[13px] leading-relaxed text-muted">
-      Bei geteilten Verträgen zählt dein Anteil. Jährliche und vierteljährliche Zahlungen sind auf den Monat umgelegt.
-    </p>
 
-    <button class="knopf-sekundaer mt-6 w-full" onclick={() => (aendernOffen = true)}><Pencil size={17} /> Kategorien und Verträge ändern</button>
-    <button class="knopf-gefahr mt-3 w-full" onclick={loeschen}>Bereich löschen</button>
+    <button class="knopf-gefahr mt-8 w-full" onclick={loeschen}>Bereich löschen</button>
   {/if}
 </div>
 
 <BereichSheet bind:offen={aendernOffen} bereich={b} ongespeichert={laden} />
 
-<Sheet bind:offen={belegeOffen} titel={filter ? `${filter.name} · letzte ${b?.zeitraum} Monate` : monat ? `${b?.name} · ${monatName(monat)}` : ''}>
+<Sheet bind:offen={belegeOffen} titel={filter ? `${filter.name}, letzte ${b?.zeitraum} Monate` : monat ? `${b?.name}, ${monatName(monat)}` : ''}>
   {#if !belege}
     <Laden form="liste" />
   {:else if !belege.length}
@@ -155,14 +154,7 @@
   {:else}
     <div class="karte overflow-hidden">
       {#each belege as x (x.id)}
-        <button class="zeile" onclick={() => { detailId = x.id; detailOffen = true; }}>
-          <KategorieAvatar kategorie={x.kategorie} logo={x.logo} groesse={40} rund />
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-[16px]">{x.gegenpartei || x.verwendungszweck || x.buchungstext || 'Buchung'}</span>
-            <span class="block truncate text-[13px] text-muted">{filter ? datum(x.datum) : datumKurz(x.datum)} · {x.mein_betrag ? `dein Anteil ${euro(Math.abs(Number(x.mein_betrag)))}` : x.kategorie}</span>
-          </span>
-          <Amount wert={x.betrag} vorzeichen farbig klasse="text-[16px] font-medium" />
-        </button>
+        <BuchungZeile b={x} {...(filter ? { tag: datum(x.datum) } : {})} dazu={x.kategorie} onclick={() => { detailId = x.id; detailOffen = true; }} />
       {/each}
     </div>
   {/if}

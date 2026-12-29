@@ -340,7 +340,7 @@ There is no BankPocket service and no usage tracking. Outgoing connections only 
 | Trade Republic | additionally the ISINs in your other portfolios, to fetch their price history | only if Trade Republic is connected |
 | Enable Banking | transactions and balances pass through this intermediary | only for Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal |
 | Google, DuckDuckGo as fallback | web address of known merchants (e.g. `netflix.com`) to fetch the logo – this reveals which merchants you use, but no amounts or transactions | once per merchant; cannot be switched off yet |
-| Mistral or your own AI service | merchant name and shortened payment reference; for “Frag deine Zahlen” the question and your categories | only if you set up an AI |
+| Mistral or your own AI service | merchant name and shortened payment reference; for “Frage zu deinen Buchungen” the question and your categories | only if you set up an AI |
 | Your browser's push service | end-to-end encrypted notifications | only with push enabled |
 | Your backup target | encrypted backup | only if set up |
 
