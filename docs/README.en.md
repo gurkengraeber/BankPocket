@@ -33,7 +33,7 @@ connection is listed under [What leaves your server](#what-leaves-your-server).
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="bilder/symbole/abruf.svg" alt="" width="40"><br><b>Automatic sync</b><br>ING, Consorsbank, Sparkassen, Volksbanken, DKB and around 2,000 more German banks via FinTS, four times a day.</td>
+<td width="50%" valign="top"><img src="bilder/symbole/abruf.svg" alt="" width="40"><br><b>Automatic sync</b><br>Sparkassen, Volksbanken, DKB, ING, comdirect and around 2,000 more German banks via FinTS, four times a day.</td>
 <td width="50%" valign="top"><img src="bilder/symbole/vertraege.svg" alt="" width="40"><br><b>Contracts and subscriptions</b><br>Detected from your transactions. You confirm them and get a warning when prices go up.</td>
 </tr>
 <tr>
@@ -56,9 +56,8 @@ Revolut, Commerzbank, Santander, bunq, Wise and PayPal · everything else by
 
 > [!NOTE]
 > **Status and liability:** BankPocket is a private project that comes without any warranty and is not affiliated
-> with any of the banks or services mentioned. It is read-only – it cannot initiate transfers. In daily use with
-> ING (Germany), Consorsbank, Trade Republic, Bank Norwegian and Binance; other FinTS banks (Sparkassen,
-> Volksbanken, DKB, comdirect …) use the same path but have not been tested individually. Feedback is welcome.
+> with any of the banks or services mentioned. It is read-only – it cannot initiate transfers. Not every
+> bank or service has been tested individually with a real account. Feedback is welcome.
 >
 > **Language:** The app itself is in German only, and it is built around German banks (FinTS). This page is a
 > translation of the German README; menu names are given as they appear in the app.
@@ -66,8 +65,8 @@ Revolut, Commerzbank, Santander, bunq, Wise and PayPal · everything else by
 <details>
 <summary><b>All features at a glance</b></summary>
 
-- **Automatic bank sync** via FinTS (ING, Consorsbank, Sparkassen, Volks- and Raiffeisenbanken, DKB, comdirect
-  and around 2,000 more German banks), four times a day
+- **Automatic bank sync** via FinTS (Sparkassen, Volks- and Raiffeisenbanken, DKB, ING, comdirect,
+  Consorsbank and around 2,000 more German banks), four times a day
 - **Approval in your banking app** (ING app, SecurePlus app) – confirm once roughly every 90 days
 - **Trade Republic** (cash account + portfolio with gain/loss since purchase and value history per position),
   **Bank Norwegian** (credit card), **N26**, **Revolut**, **Commerzbank**, **Santander**, **bunq**, **Wise** and **PayPal** (all via Enable Banking), **Binance** (crypto in euros) and **Splitwise**
@@ -113,7 +112,7 @@ Then open `http://localhost:8000`. `BANKPOCKET_AUTH=aus` switches the login off 
 1. A machine that runs around the clock (home server, Raspberry Pi, NAS with Docker) – easiest is Linux with
    Docker and Docker Compose; check with `bash scripts/check_server.sh`. Without Docker, Python 3.11+ is enough,
    plus Node.js 20+ to build the frontend.
-2. For banks via FinTS (ING, Consorsbank, Sparkassen, Volksbanken, DKB …) a **FinTS product ID** from Deutsche
+2. For banks via FinTS (Sparkassen, Volksbanken, DKB, ING, Consorsbank …) a **FinTS product ID** from Deutsche
    Kreditwirtschaft: https://www.fints.org/de/hersteller/produktregistrierung
    Registration is free, every installation needs its own ID, and according to Deutsche
    Kreditwirtschaft it usually takes 10 to 15 working days to arrive. Without it,
@@ -187,7 +186,7 @@ history as the source provides.
 | **ING, Consorsbank** | Enter credentials → confirm in the ING or SecurePlus app if the bank asks. Consorsbank: the login is the account number followed by `001`. Both only return the last 90 days |
 | **Sparkasse, Volksbank, DKB & co.** | Search the bank by name, city, BLZ or IBAN → enter credentials → confirm in the banking app (S-pushTAN, SecureGo plus, DKB app …) |
 | **Trade Republic** | Phone number with country code (+49 …) + PIN → confirm the login in the Trade Republic app; if two-factor login with an authenticator is set up there, enter the code first, then confirm in the app. Unofficial interface (pytr) – may break when Trade Republic changes something |
-| **Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal** | Register a free app for “Production” on enablebanking.com, enter the address shown in BankPocket as redirect URL, activate your own account via “Activate by linking accounts”, then enter the application ID and choose the `.pem` file in BankPocket. Link every further bank there via “Link accounts” first, then approve it in BankPocket. After approval you are sent back to BankPocket, without HTTPS via a small redirect page on GitHub. To avoid that page, enter `https://localhost/api/enablebanking/callback` as redirect URL and paste the address of the error page into BankPocket. Approval roughly every 90 to 180 days. The same application covers all banks, so the application ID and key are entered once. All except Bank Norwegian and PayPal have not been tried with real accounts yet – if Enable Banking does not offer a bank, use the CSV export (see below) |
+| **Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal** | Register a free app for “Production” on enablebanking.com, enter the address shown in BankPocket as redirect URL, activate your own account via “Activate by linking accounts”, then enter the application ID and choose the `.pem` file in BankPocket. Link every further bank there via “Link accounts” first, then approve it in BankPocket. After approval you are sent back to BankPocket, without HTTPS via a small redirect page on GitHub. To avoid that page, enter `https://localhost/api/enablebanking/callback` as redirect URL and paste the address of the error page into BankPocket. Approval roughly every 90 to 180 days. The same application covers all banks, so the application ID and key are entered once. Not every one of these banks has been tested with a real account. If Enable Banking does not offer a bank, use the CSV export (see below) |
 | **Binance** | Create a read-only key (Profile → API Management, “Reading” only), paste key + secret |
 | **Splitwise** | Without Pro: create it as an account and type in the current balance via “Stand eintragen”. With Splitwise Pro: register an app on secure.splitwise.com/apps and paste the “API key” |
 
