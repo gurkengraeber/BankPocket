@@ -21,6 +21,8 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 - Die KI ist frei wählbar: jeder OpenAI-kompatible Dienst, auch ein lokales Modell.
 - PayPal lässt sich über Enable Banking abrufen.
+- Verbinden über Enable Banking: Schritt-für-Schritt-Anleitung für Verknüpfung, Freigabe und die Fehlerseite unter
+  `https://localhost`. Die eingefügte Adresse wird sofort erkannt, die Schlüsseldatei lässt sich direkt auswählen.
 - Häufige Fragen und das Ergebnis einer Sicherheitsprüfung stehen in der README.
 
 **Unter der Haube**

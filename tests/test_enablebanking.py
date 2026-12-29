@@ -160,6 +160,7 @@ def test_fremde_adresse_wird_uebergangen(schluessel, monkeypatch):
     q.ia.eingabe({"code": f"{REDIRECT}?code=ABC&state=bp9-fremd"})
     with pytest.raises(FreigabeNoetig):
         q.abrufen()
+    assert q.ia.zustand()["falsche_adresse"]  # die Oberfläche zeigt den Hinweis statt der Anleitung
 
 
 def test_fremde_ablehnung_bricht_nichts_ab(schluessel, monkeypatch):
@@ -336,7 +337,7 @@ def test_keine_konten_nach_der_freigabe_wird_erklaert_statt_null_konten_zu_melde
     with pytest.raises(FetchError) as e:
         q.abrufen()
     text = str(e.value)
-    assert "keine Konten geliefert" in text and "Revolut" in text and "Activate by linking accounts" in text
+    assert "keine Konten geliefert" in text and "Revolut" in text and "„Link accounts“" in text
     assert "s9" not in text  # keine Inhalte der Antwort, nur die Feldnamen
 
 

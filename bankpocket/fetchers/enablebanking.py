@@ -231,8 +231,8 @@ class EnableBankingSource:
             # sondern weiter auf die richtige Rückkehr warten.
             if self.uhr() >= ende:
                 raise FetchError("Die eingefügte Adresse gehört zu einer anderen Freigabe – bitte den Link neu öffnen.")
-            self.ia.melden("link", "Diese Adresse gehört zu einer anderen Freigabe – bitte den Link neu öffnen.",
-                           url=start["url"], redirect=self.redirect)
+            self.ia.melden("link", "Diese Adresse gehört zu einer älteren Freigabe. Bitte die Freigabe noch einmal öffnen.",
+                           url=start["url"], redirect=self.redirect, falsche_adresse=True)
         self.ia.melden("abruf", "Freigabe erhalten – lade Konten …")
         try:
             s = self._anfrage("POST", "/sessions", json={"code": code})
@@ -257,9 +257,10 @@ class EnableBankingSource:
                 raise FetchError(f"Enable Banking nennt bei {self.bank_name} zwar ein Konto, gibt dafür aber keinen Abruf "
                                  f"frei – etwa weil es bei der Bank gesperrt oder geschlossen ist. {stand}")
             raise FetchError(
-                f"Enable Banking hat nach der Freigabe bei {self.bank_name} keine Konten geliefert. Prüfe: "
-                f"Hast du bei der Bank mindestens ein Konto ausgewählt? Ist dein {self.bank_name}-Konto bei "
-                "Enable Banking verknüpft („Activate by linking accounts“)? Ist es ein Privatkonto? "
+                f"Enable Banking hat nach der Freigabe bei {self.bank_name} keine Konten geliefert. Meist ist "
+                f"dein {self.bank_name}-Konto dort noch nicht verknüpft: Öffne enablebanking.com, tippe bei deiner "
+                "Anwendung auf „Link accounts“ und verknüpfe das Konto. Rufe danach hier neu ab und bestätige die "
+                "Freigabe noch einmal. Wähle dabei mindestens ein Konto aus; es muss ein Privatkonto sein. "
                 f"{stand}")
         self.neu_freigegeben = True
         return {"session_id": s.get("session_id"), "accounts": konten,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronRight, Eye, EyeOff, Search, ShieldCheck } from '@lucide/svelte';
+  import { ChevronRight, ExternalLink, Eye, EyeOff, FileKey, Search, ShieldCheck } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import BankAvatar from '../components/BankAvatar.svelte';
   import Header from '../components/Header.svelte';
@@ -27,9 +27,9 @@
   const EB_NAME = EB_BANKEN[ebBank];
   // Anleitung, wenn Enable Banking schon für eine andere Bank eingerichtet ist (Zugangsdaten werden mitgenutzt)
   const EB_WEITERE = [
-    'Im Control Panel von enablebanking.com deine Anwendung öffnen.',
-    `Dort dein Konto bei ${EB_NAME} (Deutschland) verknüpfen („link accounts“) – sonst lehnt Enable Banking die Freigabe ab.`,
-    'Hier auf „Verbinden“ tippen und den Zugriff bei der Bank bestätigen.',
+    'Öffne Enable Banking und melde dich an.',
+    `Tippe bei deiner Anwendung auf „Link accounts“ und verknüpfe dein Konto bei ${EB_NAME} (Deutschland). Ohne diesen Schritt findet BankPocket kein Konto.`,
+    `Komm hierher zurück und tippe auf „Verbinden“. ${EB_NAME} fragt dich dann noch einmal, diesmal für BankPocket.`,
   ];
 
   const QUELLEN: Record<string, Quelle> = {
@@ -63,13 +63,13 @@
       pinMehrzeilig: true,
       redirect: true,
       anleitung: [
-        'Auf enablebanking.com kostenlos anmelden und im Control Panel eine neue Anwendung für „Production“ registrieren (Haken bei Privatnutzung / „link accounts“).',
-        'Als Redirect-URL die unten angezeigte Adresse eintragen. Der private Schlüssel wird dabei als .pem-Datei heruntergeladen.',
-        `Die Anwendung aktivieren, indem du deine eigenen Konten verknüpfst („Activate by linking accounts“, ${EB_NAME}, Deutschland).`,
-        'Application-ID und den gesamten Inhalt der .pem-Datei hier einfügen.',
+        'Öffne Enable Banking, melde dich kostenlos an und lege unter „API applications“ eine neue Anwendung für „Production“ an.',
+        'Trage dort als Redirect-URL die Adresse ein, die weiter unten steht. Beim Anlegen lädt dein Browser eine Datei mit der Endung .pem herunter. Das ist dein Schlüssel.',
+        `Tippe bei der Anwendung auf „Activate by linking accounts“ und verknüpfe dein Konto bei ${EB_NAME} (Deutschland). Ohne diesen Schritt findet BankPocket kein Konto.`,
+        `Trage hier die Application-ID ein, wähle die .pem-Datei aus und tippe auf „Verbinden“. ${EB_NAME} fragt dich dann noch einmal, diesmal für BankPocket.`,
       ],
       hinweis:
-        `Enable Banking ist ein zugelassener Kontoinformationsdienst. Gleich öffnest du einen Link und bestätigst den Zugriff bei ${EB_NAME} – auf dem Handy auch direkt in der Banking-App. Danach je nach Bank alle 90 bis 180 Tage erneut. BankPocket kann nur lesen.`,
+        `Enable Banking ist ein zugelassener Kontoinformationsdienst. Die Freigabe wiederholst du je nach Bank alle 90 bis 180 Tage. BankPocket kann nur lesen.`,
     },
     splitwise: {
       name: 'Splitwise',
@@ -156,6 +156,17 @@
   // Enable Banking schon eingerichtet? Dann braucht es weder Application-ID noch Schlüssel
   const mitnutzen = $derived(bank?.art === 'enablebanking' && ebVorhanden);
   const bereit = $derived(mitnutzen || (!!pin && (quelle ? !quelle.login || !!login : !!login)));
+
+  // Schlüsseldatei von Enable Banking einlesen, damit niemand sie öffnen und den Inhalt kopieren muss
+  async function schluesselLesen(e: Event & { currentTarget: HTMLInputElement }) {
+    const feld = e.currentTarget;
+    const datei = feld.files?.[0];
+    if (!datei) return;
+    const text = datei.size < 20_000 ? await datei.text() : '';
+    if (text.includes('PRIVATE KEY')) pin = text;
+    else fehler(new Error('Das ist nicht die Schlüsseldatei. Sie endet auf .pem und liegt meist unter „Downloads“.'));
+    feld.value = ''; // dieselbe Datei lässt sich danach noch einmal wählen
+  }
 
   async function verbinden(e: SubmitEvent) {
     e.preventDefault();
@@ -261,11 +272,16 @@
     </div>
 
     {#if quelle?.anleitung.length}
-      <ol class="karte mb-5 space-y-2.5 p-4 text-[14px] leading-relaxed text-muted">
+      <ol class="karte mb-3 space-y-2.5 p-4 text-[14px] leading-relaxed text-muted">
         {#each mitnutzen ? EB_WEITERE : quelle.anleitung as schritt, i (i)}
           <li class="flex gap-3"><span class="grid size-6 shrink-0 place-items-center rounded-full bg-accent-soft text-[12px] font-bold text-accent">{i + 1}</span><span>{schritt}</span></li>
         {/each}
       </ol>
+      {#if quelle.redirect}
+        <a class="knopf-sekundaer mb-5 w-full" href="https://enablebanking.com/cp/applications" target="_blank" rel="noopener noreferrer">
+          <ExternalLink size={18} />Enable Banking öffnen
+        </a>
+      {/if}
     {/if}
 
     <form class="space-y-4" onsubmit={verbinden} autocomplete="off">
@@ -301,7 +317,11 @@
       <div>
         <label class="label" for="v-pin">{quelle?.pin ?? 'PIN'}</label>
         {#if quelle?.pinMehrzeilig}
-          <textarea id="v-pin" class="feld min-h-36 font-mono text-[12px]" autocomplete="off" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----" bind:value={pin}></textarea>
+          <label class="knopf-sekundaer mb-2 w-full cursor-pointer focus-within:outline-2 focus-within:outline-accent">
+            <FileKey size={18} />{pin.includes('PRIVATE KEY') ? 'Schlüssel eingelesen' : '.pem-Datei auswählen'}
+            <input class="sr-only" type="file" onchange={schluesselLesen} />
+          </label>
+          <textarea id="v-pin" class="feld min-h-24 font-mono text-[12px]" autocomplete="off" spellcheck="false" placeholder="oder den Inhalt der Datei hier einfügen" bind:value={pin}></textarea>
         {:else}
         <div class="relative">
           <input
