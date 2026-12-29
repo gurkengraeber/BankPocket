@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>Zurück zu BankPocket</title>
+  <style>
+    :root { --bg: #f5f3ee; --text: #16171c; --muted: #646874; --accent: #1f5fd0; --ink: #fff; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0e1016; --text: #eef0f6; --muted: #9aa1b3; --accent: #7fa8ff; --ink: #0b1630; } }
+    body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+    main { max-width: 24rem; padding: 2rem 1.5rem; text-align: center; }
+    h1 { margin: 0; font-size: 1.5rem; line-height: 1.25; }
+    p { margin: 0.75rem 0 0; color: var(--muted); }
+    a { display: block; margin-top: 1.75rem; padding: 0.9rem 1.25rem; border-radius: 1rem; background: var(--accent); color: var(--ink); font-weight: 600; text-decoration: none; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 id="titel">Zurück zu BankPocket</h1>
+    <p id="text">Diese Seite bringt dich nach der Freigabe bei deiner Bank zu deinem BankPocket zurück.</p>
+    <a id="weiter" hidden>Weiter zu BankPocket</a>
+  </main>
+  <script src="rueckkehr.js"></script>
+</body>
+</html>

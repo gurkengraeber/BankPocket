@@ -1,6 +1,7 @@
 <script lang="ts">
   import { CircleAlert, CircleCheck, ExternalLink, LoaderCircle, Smartphone } from '@lucide/svelte';
   import { api } from '../lib/api';
+  import { EB_ANWENDUNGEN, WEITERLEITUNG } from '../lib/enablebanking';
   import { fehler } from '../lib/store.svelte';
   import Amount from './Amount.svelte';
 
@@ -15,7 +16,6 @@
   );
   const istLogin = $derived(v.art === 'trade_republic');
 
-  const EB_ANWENDUNGEN = 'https://enablebanking.com/cp/applications';
   // Ohne HTTPS leitet die Bank auf https://localhost zurück: Dort läuft nichts, die Adresse muss von Hand herüber
   const vonHand = $derived(String(live.redirect ?? '').startsWith('https://localhost/'));
   const ADRESSE_FERTIG = /[?&](code|error)=[^&\s]/;
@@ -145,7 +145,16 @@
         </li>
       {/if}
     </ol>
-    {#if !vonHand}
+    {#if vonHand}
+      <details class="mt-6 w-full text-left">
+        <summary class="cursor-pointer py-2 text-[15px] font-medium text-accent">Beim nächsten Mal ohne Kopieren</summary>
+        <p class="mt-1 text-[14px] leading-relaxed text-muted">
+          Trage bei Enable Banking in deiner Anwendung diese Adresse zusätzlich als Redirect-URL ein. Ab der nächsten Freigabe
+          geht es dann von selbst weiter.
+        </p>
+        <div class="feld mt-3 select-all break-all text-[14px]">{WEITERLEITUNG}</div>
+      </details>
+    {:else}
       <details class="mt-6 w-full text-left">
         <summary class="cursor-pointer py-2 text-[15px] font-medium text-accent">Es geht nicht von selbst weiter?</summary>
         <label for="rueckkehr" class="mt-1 block text-[14px] leading-relaxed text-muted">

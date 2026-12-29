@@ -131,7 +131,8 @@ def get_conn(s: Session, conn_id: int) -> Connection:
 
 def _rueckkehr_adresse(request: Request) -> str:
     """Enable Banking leitet nach der Freigabe auf diese Adresse zurück (muss dort eingetragen sein) und nimmt
-    nur https. Ohne HTTPS dient https://localhost als Ziel: Die Seite lädt nicht, die Adresse wird eingefügt."""
+    nur https. Ohne HTTPS dient https://localhost als Ziel: Die Seite lädt nicht, die Adresse wird eingefügt.
+    Ist bei Enable Banking die Weiterleitungsseite eingetragen, nimmt der Abruf stattdessen sie."""
     basis = str(request.base_url) if request.url.scheme == "https" else "https://localhost/"
     return basis + "api/enablebanking/callback"
 
@@ -185,7 +186,7 @@ def verbindung_anlegen(body: VerbindungIn, request: Request, s: Session = Depend
                    login_enc=ctx.vault.encrypt(login), pin_enc=ctx.vault.encrypt(pin))
     s.add(c)
     s.commit()
-    ctx.manager.starten(c.id, interaktiv=True, erstverbindung=True)
+    ctx.manager.starten(c.id, interaktiv=True, erstverbindung=True, adresse=str(request.base_url))
     return {"id": c.id}
 
 
@@ -195,11 +196,12 @@ def verbindung(conn_id: int, s: Session = Depends(get_db), ctx=Depends(get_ctx))
 
 
 @router.post("/verbindungen/{conn_id}/abrufen")
-def verbindung_abrufen(conn_id: int, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
+def verbindung_abrufen(conn_id: int, request: Request, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
     c = get_conn(s, conn_id)
     if c.status in ("pin_falsch", "gesperrt"):
         raise HTTPException(409, "Bitte zuerst die Zugangsdaten prüfen.")
-    return {"gestartet": ctx.manager.starten(conn_id, interaktiv=True, erstverbindung=c.letzter_erfolg is None)}
+    return {"gestartet": ctx.manager.starten(conn_id, interaktiv=True, erstverbindung=c.letzter_erfolg is None,
+                                              adresse=str(request.base_url))}
 
 
 @router.post("/verbindungen/{conn_id}/eingabe")
@@ -264,5 +266,5 @@ def enablebanking_rueckkehr(request: Request, state: str = "", code: str = "", e
 
 
 @router.post("/aktualisieren")
-def aktualisieren(ctx=Depends(get_ctx)):
-    return {"gestartet": ctx.manager.alle_starten()}
+def aktualisieren(request: Request, ctx=Depends(get_ctx)):
+    return {"gestartet": ctx.manager.alle_starten(str(request.base_url))}

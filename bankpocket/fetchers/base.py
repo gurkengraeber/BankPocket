@@ -84,8 +84,9 @@ class Interaktion:
     regelmäßig ab und kann Eingaben zurückgeben (TAN, gewähltes TAN-Verfahren, „habe freigegeben“).
     """
 
-    def __init__(self, interaktiv: bool):
+    def __init__(self, interaktiv: bool, adresse: str = ""):
         self.interaktiv = interaktiv
+        self.adresse = adresse  # unter dieser Adresse ist BankPocket im Browser gerade offen, z. B. http://192.168.1.10:8000/
         self.abbruch = threading.Event()
         self._eingaben: queue.Queue[dict] = queue.Queue()
         self._lock = threading.Lock()

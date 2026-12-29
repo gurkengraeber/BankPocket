@@ -4,6 +4,7 @@
   import BankAvatar from '../components/BankAvatar.svelte';
   import Header from '../components/Header.svelte';
   import { api } from '../lib/api';
+  import { EB_ANWENDUNGEN, WEITERLEITUNG } from '../lib/enablebanking';
   import { gehe, route } from '../lib/router.svelte';
   import { fehler } from '../lib/store.svelte';
 
@@ -117,8 +118,8 @@
   let url = $state('');
   let zeigen = $state(false);
   let ebVorhanden = $state(false);
-  // Enable Banking nimmt nur https – ohne HTTPS dient https://localhost als Ziel (Adresse danach einfügen)
-  const redirectUrl = `${window.location.protocol === 'https:' ? window.location.origin : 'https://localhost'}/api/enablebanking/callback`;
+  // Enable Banking nimmt nur https – ohne HTTPS führt der Rückweg über die Weiterleitungsseite
+  const redirectUrl = window.location.protocol === 'https:' ? `${window.location.origin}/api/enablebanking/callback` : WEITERLEITUNG;
   let sendet = $state(false);
   let suche = $state('');
   let treffer = $state<any[]>([]);
@@ -278,7 +279,7 @@
         {/each}
       </ol>
       {#if quelle.redirect}
-        <a class="knopf-sekundaer mb-5 w-full" href="https://enablebanking.com/cp/applications" target="_blank" rel="noopener noreferrer">
+        <a class="knopf-sekundaer mb-5 w-full" href={EB_ANWENDUNGEN} target="_blank" rel="noopener noreferrer">
           <ExternalLink size={18} />Enable Banking öffnen
         </a>
       {/if}

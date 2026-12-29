@@ -10,8 +10,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from bankpocket.fetchers.base import FetchError, FreigabeNoetig, Interaktion, PinFalsch
-from bankpocket.fetchers.enablebanking import (EnableBankingSource, code_aus_eingabe, fehler_aus_eingabe, jwt_erzeugen,
-                                               umsatz)
+from bankpocket.fetchers.enablebanking import (WEITERLEITUNG, EnableBankingSource, code_aus_eingabe, fehler_aus_eingabe,
+                                               jwt_erzeugen, umsatz, verbindung_aus_state)
 
 APP_ID = "11111111-2222-3333-4444-555555555555"
 HEUTE = date(2026, 10, 3)
@@ -212,6 +212,29 @@ def test_eingabe_nimmt_eingefuegte_adresse_an():
 
     adresse = "https://localhost/api/enablebanking/callback?state=bp4-abc&code=XYZ"
     assert EingabeIn(code=adresse).model_dump(exclude_none=True) == {"code": adresse}
+
+
+def _rueckkehr(pem, urls, adresse, redirect="https://localhost/api/enablebanking/callback"):
+    q = EnableBankingSource(login=APP_ID, pin=pem, interaktion=Interaktion(True, adresse), url=redirect, verbindung_id=7,
+                            http=httpx.Client(transport=httpx.MockTransport(
+                                lambda req: httpx.Response(200, json={"redirect_urls": urls}))))
+    q._app_pruefen()
+    return q._rueckkehr()
+
+
+def test_weiterleitungsseite_nur_wenn_sie_eingetragen_ist(schluessel):
+    _, pem = schluessel
+    lokal, hier = "https://localhost/api/enablebanking/callback", "http://192.168.1.10:8000/"
+    url, state = _rueckkehr(pem, [lokal], hier)
+    assert url == lokal and "." not in state
+    url, state = _rueckkehr(pem, [lokal, WEITERLEITUNG], hier)
+    assert url == WEITERLEITUNG and _b64d(state.split(".")[1]).decode() == hier
+    assert verbindung_aus_state(state) == (1, 7)
+    ohne_strich = WEITERLEITUNG.rstrip("/")  # genau so zurückgeben, wie es bei Enable Banking steht
+    assert _rueckkehr(pem, [ohne_strich], hier)[0] == ohne_strich
+    # inzwischen per HTTPS erreichbar und so eingetragen: direkt zurück
+    eigene = "https://bank.example/api/enablebanking/callback"
+    assert _rueckkehr(pem, [WEITERLEITUNG, eigene], "https://bank.example/")[0] == eigene
 
 
 def test_kartenausgleich_ist_interne_umbuchung():
