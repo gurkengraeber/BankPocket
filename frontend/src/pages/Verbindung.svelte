@@ -4,7 +4,6 @@
   import AbrufStatus from '../components/AbrufStatus.svelte';
   import BankAvatar from '../components/BankAvatar.svelte';
   import Header from '../components/Header.svelte';
-  import Info from '../components/Info.svelte';
   import Laden from '../components/Laden.svelte';
   import RueckkehrHinweis from '../components/RueckkehrHinweis.svelte';
   import Sheet from '../components/Sheet.svelte';
@@ -135,13 +134,7 @@
     </div>
 
     {#if v.art === 'enablebanking' && !rueckkehrEingetragen(v)}
-      <div class="karte mt-3 p-4">
-        <h2 class="mb-2 flex items-center justify-between gap-2 text-[17px] font-semibold">
-          Freigabe ohne Kopieren
-          <Info text="Nach der nächsten Freigabe geht es dann von selbst in BankPocket weiter. Dieser Hinweis verschwindet, sobald ein Abruf die Adresse bei Enable Banking findet." />
-        </h2>
-        <RueckkehrHinweis />
-      </div>
+      <RueckkehrHinweis id={v.id} klasse="mt-3" onfertig={laden} />
     {/if}
 
     {#if v.konten.length}

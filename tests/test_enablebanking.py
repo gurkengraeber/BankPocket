@@ -254,6 +254,42 @@ def test_oberflaeche_erfaehrt_eingetragene_rueckkehr_adressen(tmp_path):
     assert urls({"redirect_urls": ["x"]}, art="fints") is None
 
 
+def test_rueckkehr_pruefen_fragt_nur_enable_banking(tmp_path, schluessel):
+    from fastapi.testclient import TestClient
+
+    from bankpocket.api import create_app
+    from bankpocket.config import Settings
+    from bankpocket.db import Connection
+
+    _, pem = schluessel
+    aufrufe, antwort = [], {"status": 200}
+
+    def handler(req):
+        aufrufe.append(req.url.path)
+        return httpx.Response(antwort["status"], json={"redirect_urls": [WEITERLEITUNG]})
+
+    def fabrik(**kw):
+        return EnableBankingSource(**kw, http=httpx.Client(transport=httpx.MockTransport(handler)))
+    app = create_app(Settings(data_dir=tmp_path, scheduler=False, auth=False), quellen={"enablebanking": fabrik})
+    ctx = app.state.ctx
+    with ctx.session_factory() as s:
+        for art, bank, app_id in (("enablebanking", "paypal", APP_ID), ("enablebanking", "n26", APP_ID),
+                                  ("enablebanking", "wise", "andere-app"), ("fints", "ing", "x")):
+            s.add(Connection(art=art, bank=bank, name=bank, blz="", server_url="", login_enc=ctx.vault.encrypt(app_id),
+                             pin_enc=ctx.vault.encrypt(pem), client_data_enc=ctx.vault.encrypt(b'{"session_id": "s1"}')))
+        s.commit()
+    c = TestClient(app)
+    assert c.post("/api/verbindungen/1/rueckkehr-pruefen").json() == {"redirect_urls": [WEITERLEITUNG]}
+    assert aufrufe == ["/application"]
+    # gilt für alle Banken derselben Anwendung, die Sitzung bleibt erhalten
+    assert [v["redirect_urls"] for v in c.get("/api/verbindungen").json()] == [[WEITERLEITUNG], [WEITERLEITUNG], None, None]
+    with ctx.session_factory() as s:
+        assert json.loads(ctx.vault.decrypt(s.get(Connection, 1).client_data_enc))["session_id"] == "s1"
+    assert c.post("/api/verbindungen/4/rueckkehr-pruefen").status_code == 422
+    antwort["status"] = 500
+    assert c.post("/api/verbindungen/1/rueckkehr-pruefen").status_code == 502
+
+
 def test_kartenausgleich_ist_interne_umbuchung():
     zahlung = {"entry_reference": "9", "transaction_amount": {"amount": "1000"}, "credit_debit_indicator": "CRDT",
                "booking_date": "2026-09-30", "status": "BOOK", "bank_transaction_code": {"code": "Einzahlung"},

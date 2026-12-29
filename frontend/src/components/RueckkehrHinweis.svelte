@@ -1,39 +1,89 @@
 <script lang="ts">
-  import { Check, Copy, ExternalLink } from '@lucide/svelte';
-  import { EB_ANWENDUNGEN, rueckkehrAdresse } from '../lib/enablebanking';
+  import { CircleCheck, ExternalLink, LoaderCircle } from '@lucide/svelte';
+  import { onMount } from 'svelte';
+  import { api } from '../lib/api';
+  import { EB_ANWENDUNGEN, rueckkehrAdresse, rueckkehrEingetragen } from '../lib/enablebanking';
   import { fehler } from '../lib/store.svelte';
+  import AdresseKopieren from './AdresseKopieren.svelte';
+  import EbBild from './EbBild.svelte';
+  import Schritt from './Schritt.svelte';
+  import Sheet from './Sheet.svelte';
 
-  // Zeigt, was bei Enable Banking einzutragen ist, damit es nach der Freigabe von selbst zurück zu BankPocket geht
-  let { klasse = '' }: { klasse?: string } = $props();
+  // Führt durch den einen Eintrag bei Enable Banking, mit dem es nach der Freigabe von selbst zurück zu BankPocket geht,
+  // und prüft ihn. `id` ist eine beliebige Verbindung über Enable Banking.
+  let { id, klasse = '', onfertig }: { id: number; klasse?: string; onfertig?: () => void } = $props();
   const adresse = rueckkehrAdresse();
-  let feld = $state<HTMLInputElement>();
-  let kopiert = $state(false);
+  let offen = $state(false);
+  let warDort = $state(false);
+  let prueft = $state(false);
+  let stand = $state<'offen' | 'fehlt' | 'fertig'>('offen');
 
-  function kopieren() {
-    // navigator.clipboard gibt es nur mit HTTPS – gerade hier fehlt das meist
-    feld?.select();
-    feld?.setSelectionRange(0, adresse.length);
-    if (document.execCommand('copy')) {
-      kopiert = true;
-      setTimeout(() => (kopiert = false), 2500);
-    } else fehler(new Error('Kopieren geht hier nicht. Halte die Adresse gedrückt und tippe auf „Kopieren“.'));
+  async function pruefen() {
+    if (prueft || stand === 'fertig') return;
+    prueft = true;
+    try {
+      stand = rueckkehrEingetragen(await api(`/verbindungen/${id}/rueckkehr-pruefen`, { method: 'POST' })) ? 'fertig' : 'fehlt';
+    } catch (e) {
+      fehler(e);
+    } finally {
+      prueft = false;
+    }
   }
+
+  // Erst beim Schließen melden: Sonst verschwände die Bestätigung mitsamt dem Hinweis
+  $effect(() => {
+    if (!offen && stand === 'fertig') onfertig?.();
+  });
+
+  onMount(() => {
+    // Zurück aus dem Fenster von Enable Banking: von selbst nachsehen
+    const zurueck = () => document.visibilityState === 'visible' && offen && warDort && pruefen();
+    document.addEventListener('visibilitychange', zurueck);
+    return () => document.removeEventListener('visibilitychange', zurueck);
+  });
 </script>
 
-<div class={klasse}>
-  <ol class="list-decimal space-y-1 pl-5 text-[14px] leading-relaxed text-muted">
-    <li>Kopiere diese Adresse.</li>
-    <li>Öffne Enable Banking und tippe links vor dem Namen deiner Anwendung auf ⋮ und dann auf „Edit“.</li>
-    <li>Füge sie im zweiten Feld von oben in einer neuen Zeile ein. Was dort schon steht, bleibt stehen.</li>
-    <li>Tippe auf „Save“. BankPocket merkt es beim nächsten Abruf.</li>
-  </ol>
-  <input bind:this={feld} class="feld mt-3 text-[14px]" readonly value={adresse} aria-label="Redirect-URL" />
-  <div class="mt-3 flex flex-wrap gap-2">
-    <button type="button" class="knopf-sekundaer flex-1 whitespace-nowrap" onclick={kopieren}>
-      {#if kopiert}<Check size={18} />Kopiert{:else}<Copy size={18} />Kopieren{/if}
-    </button>
-    <a class="knopf-sekundaer flex-1 whitespace-nowrap" href={EB_ANWENDUNGEN} target="_blank" rel="noopener noreferrer">
-      <ExternalLink size={18} />Enable Banking
-    </a>
-  </div>
+<div class="karte p-4 text-left {klasse}">
+  <h2 class="text-[17px] font-semibold">Freigabe ohne Kopieren</h2>
+  <p class="mt-1 text-[14px] leading-relaxed text-muted">Einmal einrichten, dann geht es nach jeder Freigabe von selbst in BankPocket weiter.</p>
+  <button type="button" class="knopf-sekundaer mt-3 w-full" onclick={() => (offen = true)}>Einrichten</button>
 </div>
+
+<Sheet bind:offen titel="Freigabe ohne Kopieren">
+  {#if stand === 'fertig'}
+    <div class="flex flex-col items-center pb-2 text-center">
+      <span class="grid size-20 place-items-center rounded-full bg-accent-soft text-accent"><CircleCheck size={44} /></span>
+      <p class="mt-4 text-[17px] font-medium">Alles eingerichtet</p>
+      <p class="mt-1 text-[15px] text-muted">Ab der nächsten Freigabe geht es von selbst weiter.</p>
+      <button type="button" class="knopf-primaer mt-6 w-full" onclick={() => (offen = false)}>Fertig</button>
+    </div>
+  {:else}
+    <ol class="space-y-7 text-left">
+      <Schritt nr={1} titel="Adresse kopieren">
+        <AdresseKopieren {adresse} label="Redirect-URL" />
+      </Schritt>
+      <Schritt nr={2} titel="Enable Banking öffnen">
+        Tippe dort auf die drei Punkte links vor „BankPocket“ und dann auf „Edit“.
+        <EbBild was="menue" />
+        <a class="knopf-primaer mt-3 w-full" href={EB_ANWENDUNGEN} target="_blank" rel="noopener noreferrer" onclick={() => (warDort = true)}>
+          <ExternalLink size={18} />Enable Banking öffnen
+        </a>
+      </Schritt>
+      <Schritt nr={3} titel="Adresse einfügen und speichern">
+        Tippe im zweiten Feld ans Ende, drücke Enter und füge die Adresse ein. Die alte Zeile bleibt stehen. Dann „Save“.
+        <EbBild was="felder" {adresse} />
+      </Schritt>
+      <Schritt nr={4} titel="Hierher zurückkommen">
+        BankPocket prüft dann von selbst, ob alles stimmt.
+        {#if stand === 'fehlt' && !prueft}
+          <p class="mt-3 rounded-2xl bg-warn-soft p-3 text-warn" role="alert">
+            Die Adresse steht noch nicht bei Enable Banking. Hast du dort auf „Save“ getippt? Sie muss in einer eigenen Zeile stehen.
+          </p>
+        {/if}
+        <button type="button" class="knopf-sekundaer mt-3 w-full" disabled={prueft} onclick={pruefen}>
+          {#if prueft}<LoaderCircle size={18} class="animate-spin" />Prüfe …{:else}Jetzt prüfen{/if}
+        </button>
+      </Schritt>
+    </ol>
+  {/if}
+</Sheet>

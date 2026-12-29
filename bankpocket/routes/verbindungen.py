@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from .. import bankliste
 from ..db import Account, Connection
+from ..fetchers.base import FetchError
 from ..fetchers.enablebanking import BANKEN as EB_BANKEN
 from ..fetchers.enablebanking import verbindung_aus_state
 from ..fetchers.fints_source import BANKEN
@@ -213,6 +214,28 @@ def verbindung_abrufen(conn_id: int, request: Request, s: Session = Depends(get_
         raise HTTPException(409, "Bitte zuerst die Zugangsdaten prüfen.")
     return {"gestartet": ctx.manager.starten(conn_id, interaktiv=True, erstverbindung=c.letzter_erfolg is None,
                                               adresse=str(request.base_url))}
+
+
+@router.post("/verbindungen/{conn_id}/rueckkehr-pruefen")
+def rueckkehr_pruefen(conn_id: int, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
+    """Welche Redirect-URLs stehen bei Enable Banking? Fragt nur dort nach, nicht bei der Bank."""
+    c = get_conn(s, conn_id)
+    if c.art != "enablebanking":
+        raise HTTPException(422, "Das gibt es nur bei Verbindungen über Enable Banking.")
+    login = ctx.vault.decrypt_str(c.login_enc)
+    quelle = ctx.quelle(c.art)(login=login, pin=ctx.vault.decrypt_str(c.pin_enc), interaktion=None, bank=c.bank)
+    try:
+        urls = quelle.eingetragene_adressen()
+    except FetchError as e:
+        raise HTTPException(502, e.meldung) from e
+    # Alle Banken über dieselbe Anwendung wissen es damit. Läuft gerade ein Abruf, speichert er es selbst.
+    for x in s.scalars(select(Connection).where(Connection.art == "enablebanking")):
+        live = ctx.manager.live(x.id)
+        if x.client_data_enc and not (live and live["laeuft"]) and ctx.vault.decrypt_str(x.login_enc) == login:
+            daten = json.loads(ctx.vault.decrypt(x.client_data_enc))
+            x.client_data_enc = ctx.vault.encrypt(json.dumps({**daten, "redirect_urls": urls}).encode())
+    s.commit()
+    return {"redirect_urls": urls}
 
 
 @router.post("/verbindungen/{conn_id}/eingabe")
