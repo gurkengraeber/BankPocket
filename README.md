@@ -33,7 +33,7 @@ es nach außen gibt, steht unter [Was deinen Server verlässt](#was-deinen-serve
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/bilder/symbole/abruf.svg" alt="" width="40"><br><b>Automatischer Abruf</b><br>ING, Consorsbank, Sparkassen, Volksbanken, DKB und rund 2.000 weitere deutsche Banken per FinTS, 4× täglich.</td>
+<td width="50%" valign="top"><img src="docs/bilder/symbole/abruf.svg" alt="" width="40"><br><b>Automatischer Abruf</b><br>Sparkassen, Volksbanken, DKB, ING, comdirect und rund 2.000 weitere deutsche Banken per FinTS, 4× täglich.</td>
 <td width="50%" valign="top"><img src="docs/bilder/symbole/vertraege.svg" alt="" width="40"><br><b>Verträge und Abos</b><br>Werden aus deinen Buchungen erkannt. Du bestätigst sie und wirst bei Preiserhöhungen gewarnt.</td>
 </tr>
 <tr>
@@ -55,15 +55,14 @@ Revolut, Commerzbank, Santander, bunq, Wise und PayPal · alles andere per [CSV-
 
 > [!NOTE]
 > **Stand und Haftung:** BankPocket ist ein privates Projekt ohne Gewähr und steht in keiner Verbindung zu den
-> genannten Banken und Diensten. Es liest nur – Überweisungen kann es nicht auslösen. Im Alltag erprobt mit
-> ING, Consorsbank, Trade Republic, Bank Norwegian und Binance; andere FinTS-Banken (Sparkassen, Volksbanken, DKB,
-> comdirect …) nutzen denselben Weg, sind aber nicht einzeln getestet. Rückmeldungen dazu sind willkommen.
+> genannten Banken und Diensten. Es liest nur – Überweisungen kann es nicht auslösen. Nicht jede
+> Bank und jeder Dienst ist einzeln mit einem echten Konto getestet. Rückmeldungen dazu sind willkommen.
 
 <details>
 <summary><b>Alle Funktionen im Überblick</b></summary>
 
-- **Automatische Bankabrufe** per FinTS (ING, Consorsbank, Sparkassen, Volks- und Raiffeisenbanken, DKB,
-  comdirect und rund 2.000 weitere deutsche Banken), 4× täglich
+- **Automatische Bankabrufe** per FinTS (Sparkassen, Volks- und Raiffeisenbanken, DKB, ING,
+  comdirect, Consorsbank und rund 2.000 weitere deutsche Banken), 4× täglich
 - **Freigabe per Banking-App** (ING-App, SecurePlus-App) – etwa alle 90 Tage einmal bestätigen
 - **Trade Republic** (Verrechnungskonto + Depot mit Plus/Minus seit Kauf und Wertverlauf je Position),
   **Bank Norwegian** (Kreditkarte), **N26**, **Revolut**, **Commerzbank**, **Santander**, **bunq**, **Wise** und **PayPal** (alle über Enable Banking), **Binance** (Krypto in Euro) und **Splitwise**
@@ -109,7 +108,7 @@ Dann `http://localhost:8000` öffnen. `BANKPOCKET_AUTH=aus` schaltet die Anmeldu
 1. Ein Rechner, der durchläuft (Heimserver, Raspberry Pi, NAS mit Docker) – am einfachsten Linux mit Docker und
    Docker Compose; prüfen mit `bash scripts/check_server.sh`. Ohne Docker genügen Python ab 3.11 und, zum Bauen
    der Oberfläche, Node.js ab 20.
-2. Für Banken über FinTS (ING, Consorsbank, Sparkassen, Volksbanken, DKB …) eine **FinTS-Produkt-ID** der
+2. Für Banken über FinTS (Sparkassen, Volksbanken, DKB, ING, Consorsbank …) eine **FinTS-Produkt-ID** der
    Deutschen Kreditwirtschaft: https://www.fints.org/de/hersteller/produktregistrierung
    Die Registrierung ist kostenlos, jede Installation braucht ihre eigene ID, und die Zusendung dauert laut
    Deutscher Kreditwirtschaft in der Regel 10 bis 15 Werktage. Ohne sie lehnen die Banken den Abruf ab – alles andere (Trade Republic, Binance, CSV-Import, manuelle
@@ -181,7 +180,7 @@ wie die Quelle hergibt.
 | **ING, Consorsbank** | Zugangsdaten eingeben → in der ING- bzw. SecurePlus-App bestätigen, falls die Bank danach fragt. Consorsbank: als Login die Kontonummer mit `001` am Ende. Beide liefern nur die letzten 90 Tage |
 | **Sparkasse, Volksbank, DKB & Co.** | Bank per Name, Ort, BLZ oder IBAN suchen → Zugangsdaten eingeben → in der Banking-App (S-pushTAN, SecureGo plus, DKB-App …) bestätigen |
 | **Trade Republic** | Handynummer mit Ländervorwahl (+49 …) + PIN → Anmeldung in der Trade-Republic-App bestätigen; ist dort die Zwei-Faktor-Anmeldung per Authenticator eingerichtet, erst den Code eingeben, dann in der App bestätigen. Inoffizielle Schnittstelle (pytr) – kann brechen, wenn Trade Republic etwas ändert |
-| **Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal** | Auf enablebanking.com kostenlos eine App für „Production“ registrieren, als Redirect-URL die in BankPocket angezeigte Adresse eintragen, das eigene Konto über „Activate by linking accounts“ freischalten, dann in BankPocket die Application-ID eintragen und die `.pem`-Datei auswählen. Jede weitere Bank erst dort über „Link accounts“ verknüpfen, danach in BankPocket freigeben. Nach der Freigabe geht es von selbst zurück zu BankPocket, ohne HTTPS über eine kleine Weiterleitungsseite auf GitHub (siehe [Was deinen Server verlässt](#was-deinen-server-verlässt)). Ohne diese Seite: als Redirect-URL `https://localhost/api/enablebanking/callback` eintragen und die Adresse der Fehlerseite in BankPocket einfügen. Freigabe etwa alle 90 bis 180 Tage. Die Anwendung gilt für alle Banken: Application-ID und Schlüssel müssen nur einmal eingegeben werden. Alle außer Bank Norwegian und PayPal sind noch nicht mit echten Konten erprobt – wird eine Bank von Enable Banking nicht angeboten, bleibt der CSV-Export (siehe unten) |
+| **Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal** | Auf enablebanking.com kostenlos eine App für „Production“ registrieren, als Redirect-URL die in BankPocket angezeigte Adresse eintragen, das eigene Konto über „Activate by linking accounts“ freischalten, dann in BankPocket die Application-ID eintragen und die `.pem`-Datei auswählen. Jede weitere Bank erst dort über „Link accounts“ verknüpfen, danach in BankPocket freigeben. Nach der Freigabe geht es von selbst zurück zu BankPocket, ohne HTTPS über eine kleine Weiterleitungsseite auf GitHub (siehe [Was deinen Server verlässt](#was-deinen-server-verlässt)). Ohne diese Seite: als Redirect-URL `https://localhost/api/enablebanking/callback` eintragen und die Adresse der Fehlerseite in BankPocket einfügen. Freigabe etwa alle 90 bis 180 Tage. Die Anwendung gilt für alle Banken: Application-ID und Schlüssel müssen nur einmal eingegeben werden. Nicht jede dieser Banken ist mit einem echten Konto getestet. Wird eine Bank von Enable Banking nicht angeboten, bleibt der CSV-Export (siehe unten) |
 | **Binance** | Lese-Schlüssel anlegen (Profil → API-Verwaltung, nur „Lesen“), Key + Secret einfügen |
 | **Splitwise** | Ohne Pro: als Konto anlegen und über „Stand eintragen“ den aktuellen Stand eintippen. Mit Splitwise Pro: auf secure.splitwise.com/apps eine App registrieren, den „API key“ einfügen |
 

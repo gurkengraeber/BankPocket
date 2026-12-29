@@ -1,4 +1,4 @@
-"""Legt die Konten ohne Bankanbindung aus dem Projekt-Brief an (nur wenn noch keine existieren).
+"""Legt übliche Konten ohne Bankanbindung an (nur wenn noch keine existieren).
 
 Bankkonten, Trade Republic, Binance und Splitwise entstehen automatisch, sobald du sie in der App verbindest.
 
@@ -13,7 +13,6 @@ KONTEN = [
     # (Quelle, Name, Typ, Gruppe) – „manuell“: Buchungen trägst du in der App ein
     ("manuell", "Bargeld", "giro", "Tägliche Konten"),
     ("paypal", "PayPal", "giro", "Tägliche Konten"),  # CSV-Import
-    ("norwegian", "Norwegian Kreditkarte", "kreditkarte", "Tägliche Konten"),  # CSV-Import
     ("manuell", "Krypto-Wallet", "krypto", "Crypto"),
     ("manuell", "Kautionen & Schulden", "virtuell", "Virtuell"),
 ]
