@@ -23,6 +23,11 @@ Die wichtigsten Änderungen, neueste zuerst.
 - PayPal lässt sich über Enable Banking abrufen.
 - Häufige Fragen und das Ergebnis einer Sicherheitsprüfung stehen in der README.
 
+**Unter der Haube**
+
+- Vorbereitung für mehrere Personen und Gemeinschaftskonten: BankPocket kann intern mehrere getrennte Bestände führen,
+  jeden mit eigener Datenbankdatei. In der App ist davon noch nichts zu sehen, bestehende Daten bleiben unverändert.
+
 ## 27.12.2026
 
 - Verträge bleiben erhalten, wenn sich Preis, Name oder Mandat ändert; neue Abos werden früher erkannt.

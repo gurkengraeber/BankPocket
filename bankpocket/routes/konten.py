@@ -11,8 +11,8 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from ..alltagsworte import alltagskategorie
-from ..contracts import (FALLBACK, KI_KATEGORIEN, categorize, haendler_schluessel, muster, naechster_termin, paypal_merchant,
-                         regelkategorie)
+from ..contracts import (FALLBACK, categorize, haendler_schluessel, muster, naechster_termin, paypal_merchant,
+                         regelkategorie, zuordnung)
 from ..csv_import import parse_depot, parse_transactions
 from .. import logos, umbuchungen
 from ..analysen import _kategorie, ist_steuer, kontostand_verlauf
@@ -128,7 +128,7 @@ def _kategorie_quelle(t: TransactionRow) -> str:
     typ = "einnahme" if t.betrag > 0 else "ausgabe"
     if regelkategorie(t.gegenpartei, t.verwendungszweck, typ, t.buchungstext):
         return "regel"
-    return "ki" if (typ, haendler_schluessel(t.gegenpartei, t.verwendungszweck)) in KI_KATEGORIEN else "standard"
+    return "ki" if (typ, haendler_schluessel(t.gegenpartei, t.verwendungszweck)) in zuordnung().ki else "standard"
 
 
 def tags_liste(text: str | None) -> list[str]:

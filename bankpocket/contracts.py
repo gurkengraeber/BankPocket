@@ -13,8 +13,10 @@ import calendar
 import math
 import re
 from collections import Counter, defaultdict
-from collections.abc import Set
-from dataclasses import replace
+from collections.abc import Mapping, Sequence, Set
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from difflib import SequenceMatcher
@@ -261,16 +263,48 @@ def haendler_schluessel(name: str, zweck: str = "") -> str:
     return normalize(_paypal_haendler(name, zweck) or name)
 
 
-# Vom Nutzer angelegte Regeln: (stichwort, kategorie, typ). Werden aus der DB geladen (regeln_laden).
-BENUTZER_REGELN: list[tuple[str, str, str]] = []
+@dataclass
+class Zuordnung:
+    """Was eine Kasse über die eingebauten Regeln hinaus weiß. Jede Kasse hat ihre eigene (AppContext.zuordnung);
+    welche gerade gilt, legt AppContext.aktiv() fest."""
+    # Vom Nutzer angelegte Regeln: (stichwort, kategorie, typ). Aus der DB geladen (regeln_laden).
+    regeln: Sequence[tuple[str, str, str]] = ()
+    # Von der KI eingeordnete Händler: (typ, händlerschlüssel) → Kategorie. Aus der DB geladen (ki.laden).
+    ki: Mapping[tuple[str, str], str] = field(default_factory=dict)
 
 
-# Von der KI eingeordnete Händler: (typ, händlerschlüssel) → Kategorie. Aus der DB geladen (ki.laden).
-KI_KATEGORIEN: dict[tuple[str, str], str] = {}
+_OHNE_KASSE = Zuordnung()  # nur eingebaute Regeln, z. B. für detect.py – wird nie beschrieben
+_aktive_zuordnung: ContextVar[Zuordnung | None] = ContextVar("aktive_zuordnung", default=None)
 
 
+def zuordnung() -> Zuordnung:
+    return _aktive_zuordnung.get() or _OHNE_KASSE
+
+
+@contextmanager
+def zuordnung_aktiv(z: Zuordnung):
+    """z gilt für alles, was in diesem Block läuft. Eigene Threads erben das nicht und brauchen einen eigenen Block."""
+    marke = _aktive_zuordnung.set(z)
+    try:
+        yield
+    finally:
+        _aktive_zuordnung.reset(marke)
+
+
+def _beschreibbar() -> Zuordnung:
+    z = _aktive_zuordnung.get()
+    if z is None:
+        raise RuntimeError("Regeln lassen sich nur innerhalb einer Kasse setzen (AppContext.aktiv).")
+    return z
+
+
+# Beide ersetzen den Inhalt in einem Schritt: Ein gleichzeitig laufender Abruf sieht nie eine halb gefüllte Liste.
 def regeln_setzen(regeln: list[tuple[str, str, str]]) -> None:
-    BENUTZER_REGELN[:] = sorted(((w.lower(), k, t) for w, k, t in regeln), key=lambda r: -len(r[0]))
+    _beschreibbar().regeln = tuple(sorted(((w.lower(), k, t) for w, k, t in regeln), key=lambda r: -len(r[0])))
+
+
+def ki_kategorien_setzen(kategorien: dict[tuple[str, str], str]) -> None:
+    _beschreibbar().ki = dict(kategorien)
 
 
 def _trifft(stichwort: str, text: str) -> bool:
@@ -287,7 +321,7 @@ def regelkategorie(name: str, purpose: str = "", typ: str = "ausgabe", buchungst
     """Kategorie nach Nutzer- und eingebauten Regeln – None, wenn keine Regel passt."""
     haystack = f"{name} {purpose} {buchungstext}".lower()
     if rules is None:
-        for stichwort, kategorie, regeltyp in BENUTZER_REGELN:  # längstes Stichwort zuerst
+        for stichwort, kategorie, regeltyp in zuordnung().regeln:  # längstes Stichwort zuerst
             if regeltyp == typ and stichwort in haystack:
                 return kategorie
     eingebaut = rules is None
@@ -306,7 +340,7 @@ def regelkategorie(name: str, purpose: str = "", typ: str = "ausgabe", buchungst
 def categorize(name: str, purpose: str = "", typ: str = "ausgabe",
                rules: dict[str, list[str]] | None = None, buchungstext: str = "") -> str:
     return (regelkategorie(name, purpose, typ, buchungstext, rules)
-            or (KI_KATEGORIEN.get((typ, haendler_schluessel(name, purpose))) if rules is None else None)
+            or (zuordnung().ki.get((typ, haendler_schluessel(name, purpose))) if rules is None else None)
             or FALLBACK[typ])
 
 

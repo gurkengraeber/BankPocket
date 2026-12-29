@@ -19,8 +19,8 @@ import httpx
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from .contracts import (AUSGABEN_REGELN, EINNAHMEN_REGELN, FALLBACK, KI_KATEGORIEN, haendler_schluessel,
-                        paypal_merchant, regelkategorie)
+from .contracts import (AUSGABEN_REGELN, EINNAHMEN_REGELN, FALLBACK, haendler_schluessel,
+                        ki_kategorien_setzen, paypal_merchant, regelkategorie, zuordnung)
 from .db import Account, KeyValue, KiKategorieRow, KategorieRow, TransactionRow
 from .service import _to_dataclass
 
@@ -117,13 +117,12 @@ def einstellungen_setzen(s: Session, vault, aktiv: bool | None = None, schluesse
 
 
 def laden(s: Session) -> None:
-    KI_KATEGORIEN.clear()
-    KI_KATEGORIEN.update({(r.typ, r.schluessel): r.kategorie for r in s.scalars(select(KiKategorieRow))})
+    ki_kategorien_setzen({(r.typ, r.schluessel): r.kategorie for r in s.scalars(select(KiKategorieRow))})
 
 
 def vergessen(s: Session) -> None:
     s.execute(delete(KiKategorieRow))
-    KI_KATEGORIEN.clear()
+    ki_kategorien_setzen({})
 
 
 # ---------- Was wird gefragt? ----------
@@ -153,7 +152,7 @@ def offene_haendler(s: Session) -> dict[tuple[str, str], dict]:
             continue
         typ = "einnahme" if t.betrag > 0 else "ausgabe"
         schluessel = haendler_schluessel(t.gegenpartei, t.verwendungszweck)
-        if not schluessel or (typ, schluessel) in KI_KATEGORIEN:
+        if not schluessel or (typ, schluessel) in zuordnung().ki:
             continue
         if regelkategorie(t.gegenpartei, t.verwendungszweck, typ, t.buchungstext) or not haendlerartig(t):
             continue

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from .. import bankliste
 from ..db import Account, Connection
 from ..fetchers.enablebanking import BANKEN as EB_BANKEN
+from ..fetchers.enablebanking import verbindung_aus_state
 from ..fetchers.fints_source import BANKEN
 from .deps import get_ctx, get_db
 
@@ -242,20 +243,23 @@ def verbindung_loeschen(conn_id: int, s: Session = Depends(get_db), ctx=Depends(
 
 
 @router.get("/enablebanking/callback")
-def enablebanking_rueckkehr(state: str = "", code: str = "", error: str = "", error_description: str = "",
-                           s: Session = Depends(get_db), ctx=Depends(get_ctx)):
+def enablebanking_rueckkehr(request: Request, state: str = "", code: str = "", error: str = "", error_description: str = ""):
     """Die Bank leitet hierher zurück; der Code geht an den wartenden Abruf, dann zurück in die App."""
-    m = re.fullmatch(r"bp(\d{1,9})-[0-9a-f]{12}", state)
+    kasse, nr = verbindung_aus_state(state) or (0, 0)
+    ctx = request.app.state.kassen.finden(kasse)  # steht im state, denn die Weiterleitung nennt keine Kasse
     # Diese Adresse ist ohne Anmeldung erreichbar: nur an Enable-Banking-Abrufe weitergeben, nie an andere
-    c = s.get(Connection, int(m.group(1))) if m else None
-    offen = c is not None and c.art == "enablebanking"
+    offen = False
+    if ctx:
+        with ctx.session_factory() as s:
+            c = s.get(Connection, nr)
+            offen = c is not None and c.art == "enablebanking"
     if offen and code:
         # samt state weiterreichen: Der Abruf nimmt den Code nur an, wenn der state zu seiner Freigabe gehört
-        ctx.manager.eingabe(int(m.group(1)), {"code": urlencode({"state": state, "code": code})})
+        ctx.manager.eingabe(nr, {"code": urlencode({"state": state, "code": code})})
     elif offen and error:
-        ctx.manager.eingabe(int(m.group(1)), {"code": urlencode({"state": state, "error": error,
-                                                                "error_description": error_description})})
-    ziel = f"/#/verbindung/{m.group(1)}" if m else "/"
+        ctx.manager.eingabe(nr, {"code": urlencode({"state": state, "error": error,
+                                                    "error_description": error_description})})
+    ziel = f"/#/verbindung/{nr}" if ctx else "/"
     return RedirectResponse(ziel, status_code=303)
 
 

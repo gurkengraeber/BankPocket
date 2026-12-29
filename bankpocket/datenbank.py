@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .config import DbSchluesselFehler, Settings
 from .db import _sqlcipher, ist_klartext, roh_verbinden
+from .kassen import datenbanken
 
 
 def _db_datei(settings: Settings) -> Path:
@@ -61,12 +62,14 @@ def _zaehlen(con) -> dict[str, int]:
 
 
 def verschluesseln(settings: Settings, trotzdem: bool = False) -> dict:
-    """Die unverschlüsselte Datenbank in eine verschlüsselte umschreiben und prüfen, bevor sie die alte ersetzt.
-    Die alte bleibt als bankpocket.db.klartext-… liegen (siehe klartext_loeschen)."""
+    """Die unverschlüsselten Datenbanken (eine je Kasse) in verschlüsselte umschreiben und prüfen, bevor sie die alten
+    ersetzen. Die alten bleiben als bankpocket.db.klartext-… liegen (siehe klartext_loeschen). Bricht es bei einer
+    ab, macht ein zweiter Aufruf mit den übrigen weiter."""
     datei = _db_datei(settings)
     if not datei.exists():
         raise DbSchluesselFehler(f"Keine Datenbank gefunden: {datei}")
-    if not ist_klartext(datei):
+    offen = [p for p in datenbanken(settings).values() if ist_klartext(p)]
+    if not offen:
         return {"schon": True}
     if not settings.db_key and not settings.db_key_file:
         raise DbSchluesselFehler("Bitte BANKPOCKET_DB_KEY_FILE setzen (Pfad der Schlüsseldatei, wird bei Bedarf angelegt).")
@@ -76,6 +79,13 @@ def verschluesseln(settings: Settings, trotzdem: bool = False) -> dict:
         schluessel = settings.db_schluessel()
     else:
         schluessel = neuer_schluessel(Path(settings.db_key_file))
+    fertig = [_datei_verschluesseln(p, schluessel) for p in offen]
+    return {"schon": False, "tabellen": len(fertig[0][0]), "zeilen": sum(sum(z.values()) for z, _ in fertig),
+            "klartext": [k for _, k in fertig]}
+
+
+def _datei_verschluesseln(datei: Path, schluessel: str) -> tuple[dict[str, int], Path]:
+    """Gibt (Zeilen je Tabelle, Pfad der zurückgelegten unverschlüsselten Datei) zurück."""
     neu = datei.with_name(datei.name + ".neu")
     neu.unlink(missing_ok=True)
     alt = _sqlcipher().connect(str(datei))  # ohne Schlüssel gelesen: eine normale SQLite-Datenbank, aber mit sqlcipher_export
@@ -104,30 +114,45 @@ def verschluesseln(settings: Settings, trotzdem: bool = False) -> dict:
             os.replace(rest, klartext.with_name(klartext.name + endung))
     os.replace(neu, datei)
     datei.chmod(0o600)
-    return {"schon": False, "tabellen": len(nachher), "zeilen": sum(nachher.values()), "klartext": klartext}
+    return nachher, klartext
+
+
+def _alle(settings: Settings) -> list[Path]:
+    """Die Datenbanken aller Kassen, die erste zuerst."""
+    datei = _db_datei(settings)
+    dbs = list(datenbanken(settings).values())
+    if not dbs:
+        raise DbSchluesselFehler(f"Keine Datenbank gefunden: {datei}")
+    return dbs
 
 
 def pruefen(settings: Settings) -> dict:
-    datei = _db_datei(settings)
+    dbs = _alle(settings)
     schluessel = settings.db_schluessel()
     if not schluessel:
         raise DbSchluesselFehler("Kein Schlüssel eingestellt.")
-    if ist_klartext(datei):
-        raise DbSchluesselFehler("Die Datenbank ist nicht verschlüsselt.")
-    con = roh_verbinden(datei, schluessel, nur_lesen=True)
-    try:
-        zaehlung = _zaehlen(con)
-    finally:
-        con.close()
-    return {"tabellen": len(zaehlung), "zeilen": sum(zaehlung.values())}
+    tabellen = zeilen = 0
+    for datei in dbs:
+        if ist_klartext(datei):
+            raise DbSchluesselFehler(f"Die Datenbank ist nicht verschlüsselt: {datei}")
+        con = roh_verbinden(datei, schluessel, nur_lesen=True)
+        try:
+            zaehlung = _zaehlen(con)
+        finally:
+            con.close()
+        tabellen, zeilen = max(tabellen, len(zaehlung)), zeilen + sum(zaehlung.values())
+    return {"tabellen": tabellen, "zeilen": zeilen}
 
 
 def abrufe_laufen(settings: Settings) -> int:
-    con = roh_verbinden(_db_datei(settings), settings.db_schluessel(), nur_lesen=True)
-    try:
-        return con.execute("select count(*) from connections where status=?", ("laeuft",)).fetchone()[0]
-    finally:
-        con.close()
+    summe = 0
+    for datei in _alle(settings):
+        con = roh_verbinden(datei, settings.db_schluessel(), nur_lesen=True)
+        try:
+            summe += con.execute("select count(*) from connections where status=?", ("laeuft",)).fetchone()[0]
+        finally:
+            con.close()
+    return summe
 
 
 ANMELDE_HINWEISE = ("freigabe_noetig", "pin_falsch", "gesperrt", "fehler", "auswahl_noetig")
@@ -136,7 +161,17 @@ ANMELDE_HINWEISE = ("freigabe_noetig", "pin_falsch", "gesperrt", "fehler", "ausw
 def verbindungen(settings: Settings) -> list[str]:
     """Zeilen zum Zustand der Bankverbindungen und der letzten Anmelde-Hinweise – ohne Umsätze, Salden oder Konten.
     Zum Nachsehen, wann und wie oft eine Bank eine neue Anmeldung verlangt hat."""
-    con = roh_verbinden(_db_datei(settings), settings.db_schluessel(), nur_lesen=True)
+    zeilen = []
+    dbs = _alle(settings)
+    for datei in dbs:
+        if len(dbs) > 1:
+            zeilen.append(f"Datenbank {datei}:")
+        zeilen += _verbindungen(datei, settings.db_schluessel())
+    return zeilen
+
+
+def _verbindungen(datei: Path, schluessel: str | None) -> list[str]:
+    con = roh_verbinden(datei, schluessel, nur_lesen=True)
     zeilen = []
     try:
         for c in con.execute("select id, art, bank, status, letzte_freigabe, letzter_erfolg, letzter_versuch, "
@@ -153,10 +188,10 @@ def verbindungen(settings: Settings) -> list[str]:
 
 
 def klartext_reste(settings: Settings) -> list[Path]:
-    """Unverschlüsselte Kopien der Datenbank in data/ (aus früheren Eingriffen oder der Umstellung)."""
-    datei = _db_datei(settings)
+    """Unverschlüsselte Kopien der Datenbanken in data/ (aus früheren Eingriffen oder der Umstellung)."""
     treffer = []
-    for p in sorted(datei.parent.glob(datei.name + ".*")):  # bankpocket.db.vor-…, .klartext-…, .neu
+    kopien = (p for datei in _alle(settings) for p in sorted(datei.parent.glob(datei.name + ".*")))
+    for p in kopien:  # bankpocket.db.vor-…, .klartext-…, .neu
         if p.is_file() and (".klartext" in p.name or ".vor-" in p.name or ist_klartext(p)):
             treffer.append(p)
     return treffer
@@ -201,7 +236,7 @@ def main() -> None:
                 print("Die Datenbank ist schon verschlüsselt.")
             else:
                 print(f"Verschlüsselt und geprüft: {erg['tabellen']} Tabellen, {erg['zeilen']} Zeilen.")
-                print(f"Die alte, unverschlüsselte Datei liegt noch als {erg['klartext'].name} – nach einem Test der App mit "
+                print(f"Unverschlüsselt liegt der alte Stand noch als {', '.join(str(p) for p in erg['klartext'])} – nach einem Test der App mit "
                       "„python -m bankpocket.datenbank klartext-loeschen“ entfernen.")
         elif befehl == "pruefen":
             erg = pruefen(settings)

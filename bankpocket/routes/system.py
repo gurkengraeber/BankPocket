@@ -135,7 +135,7 @@ def einstellungen(request: Request, s: Session = Depends(get_db), ctx=Depends(ge
             "automatisch": ctx.settings.scheduler,
             "produkt_id_gesetzt": bool(ctx.settings.fints_product_id),
             "eigene_namen": kv_get(s, "eigene_namen") or "",
-            "sicherung": _sicherung(s, ctx)}
+            "sicherung": _sicherung(request.app.state.kassen.erste)}
 
 
 class EigeneNamen(BaseModel):
@@ -175,13 +175,16 @@ def eigene_namen_setzen(body: EigeneNamen, s: Session = Depends(get_db), ctx=Dep
             "zurueckgenommen": max(vorher - nachher, 0) if zurueck else 0}
 
 
-def _sicherung(s: Session, ctx) -> dict:
-    return {**backup.stand(s), "passwort_gesetzt": bool(ctx.settings.backup_passwort),
+def _sicherung(ctx) -> dict:
+    """ctx: die erste Kasse. Die Sicherung umfasst immer alle, ihr Stand steht nur dort."""
+    with ctx.session_factory() as s:
+        stand = backup.stand(s)
+    return {**stand, "passwort_gesetzt": bool(ctx.settings.backup_passwort),
             "ziel": ctx.settings.backup_ziel.split(":")[0] if ctx.settings.backup_ziel else None}
 
 
 @router.post("/sicherung")
-def sicherung_jetzt(s: Session = Depends(get_db), ctx=Depends(get_ctx)):
-    backup.taeglich(ctx, erzwingen=True)
-    s.expire_all()
-    return _sicherung(s, ctx)
+def sicherung_jetzt(request: Request):
+    erste = request.app.state.kassen.erste
+    backup.taeglich(erste, erzwingen=True)
+    return _sicherung(erste)

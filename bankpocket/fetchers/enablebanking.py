@@ -14,6 +14,7 @@ import base64
 import hashlib
 import json
 import logging
+import re
 import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -78,6 +79,18 @@ def _state(text: str) -> str | None:
     return (parse_qs(urlparse(text).query or text.lstrip("?")).get("state") or [None])[0] if "state=" in text else None
 
 
+def rueckkehr_state(verbindung_id: int, kasse: int = 1) -> str:
+    """Kennung der Freigabe, mit der die Bank zurückleitet. Ab der zweiten Kasse steht deren Nummer dabei, denn jede
+    Kasse zählt ihre Verbindungen selbst."""
+    return f"bp{'' if kasse == 1 else f'k{kasse}-'}{verbindung_id}-{uuid.uuid4().hex[:12]}"
+
+
+def verbindung_aus_state(state: str) -> tuple[int, int] | None:
+    """(Kasse, Verbindung) zu einer Kennung aus rueckkehr_state."""
+    m = re.fullmatch(r"bp(?:k([0-9]{1,6})-)?([0-9]{1,9})-[0-9a-f]{12}", state)
+    return (int(m.group(1) or 1), int(m.group(2))) if m else None
+
+
 def fehler_aus_eingabe(text: str) -> str | None:
     """Lehnt die Bank ab, steht in der Rückkehr-Adresse statt des Codes ein Fehler (error, error_description)."""
     text = (text or "").strip()
@@ -123,7 +136,7 @@ def umsatz(e: dict, karte: bool = False) -> Transaction | None:
 class EnableBankingSource:
     def __init__(self, *, login: str, pin: str, interaktion: Interaktion, url: str = "",
                  client_data: bytes | None = None, letzte_buchung: dict[str, date] | None = None,
-                 heute: date | None = None, verbindung_id: int = 0, http: httpx.Client | None = None,
+                 heute: date | None = None, verbindung_id: int = 0, kasse: int = 1, http: httpx.Client | None = None,
                  uhr=time.time, bank_name: str | None = None, bank: str = "norwegian", land: str = "DE",
                  **_andere):
         self.app_id, self.pem = login.strip(), pin.strip()
@@ -132,7 +145,7 @@ class EnableBankingSource:
         self.sitzung = json.loads(client_data) if client_data else None
         self.letzte_buchung = letzte_buchung or {}
         self.heute = heute or date.today()
-        self.verbindung_id = verbindung_id
+        self.verbindung_id, self.kasse = verbindung_id, kasse
         self.http = http or httpx.Client(timeout=30)
         self.uhr = uhr
         self.bank = bank
@@ -194,7 +207,7 @@ class EnableBankingSource:
             raise FreigabeNoetig("Die Freigabe bei der Bank ist abgelaufen – bitte in BankPocket neu freigeben.")
         if not self.redirect:
             raise FetchError("Für diese Verbindung ist keine Rückkehr-Adresse (Redirect-URL) gespeichert.")
-        state = f"bp{self.verbindung_id}-{uuid.uuid4().hex[:12]}"
+        state = rueckkehr_state(self.verbindung_id, self.kasse)
         bank = self._bank()
         ablauf = datetime.now(timezone.utc) + timedelta(days=self.zugriff_tage)
         start = self._anfrage("POST", "/auth", json={
