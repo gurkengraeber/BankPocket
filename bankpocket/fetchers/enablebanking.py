@@ -189,6 +189,11 @@ class EnableBankingSource:
                                 "Automatische Abrufe sind gestoppt.") from e
             raise
 
+    def eingetragene_adressen(self) -> list[str]:
+        """Redirect-URLs, die gerade bei Enable Banking stehen – ohne Abruf bei der Bank."""
+        self._app_pruefen()
+        return self.redirect_urls
+
     # ---------- Freigabe ----------
     def _bank(self) -> dict:
         antwort = self._anfrage("GET", "/aspsps", params={"country": self.land, "service": "AIS"})

@@ -147,10 +147,7 @@
       {/if}
     </ol>
     {#if vonHand}
-      <details class="mt-6 w-full text-left">
-        <summary class="cursor-pointer py-2 text-[15px] font-medium text-accent">Beim nächsten Mal ohne Kopieren</summary>
-        <RueckkehrHinweis klasse="mt-2" />
-      </details>
+      <RueckkehrHinweis id={v.id} klasse="mt-8 w-full" />
     {:else}
       <details class="mt-6 w-full text-left">
         <summary class="cursor-pointer py-2 text-[15px] font-medium text-accent">Es geht nicht von selbst weiter?</summary>

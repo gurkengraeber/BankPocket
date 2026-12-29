@@ -28,8 +28,8 @@ Die wichtigsten Änderungen, neueste zuerst.
 - Verbinden über Enable Banking: Schritt-für-Schritt-Anleitung für Verknüpfung, Freigabe und die Fehlerseite unter
   `https://localhost`. Die eingefügte Adresse wird sofort erkannt, die Schlüsseldatei lässt sich direkt auswählen.
 - Freigaben über Enable Banking gehen auch ohne HTTPS von selbst weiter, wenn dort
-  `https://gurkengraeber.github.io/BankPocket/rueckkehr/` als Redirect-URL eingetragen ist. Die App zeigt
-  die Adresse zum Kopieren, solange sie fehlt.
+  `https://gurkengraeber.github.io/BankPocket/rueckkehr/` als Redirect-URL eingetragen ist. Eine
+  bebilderte Anleitung in der App führt durch den Eintrag und prüft ihn.
 - Häufige Fragen und das Ergebnis einer Sicherheitsprüfung stehen in der README.
 
 **Unter der Haube**
