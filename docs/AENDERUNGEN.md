@@ -4,6 +4,19 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 ## 30.12.2026
 
+**Datensicherung – bitte lesen**
+
+- **Zurückspielen:** Neben der Datenbank liegen Dateien mit der Endung `.db-wal` und `.db-shm`. Blieben sie beim Entpacken
+  stehen, kam nach dem Start still wieder der neuere Stand zum Vorschein. Neue Sicherungen ersetzen sie von selbst. **Bei
+  Sicherungen von vor diesem Update lösch sie vorher**, die Befehle stehen in der README unter „Datensicherung“.
+- **Verschlüsselte Datenbank ohne Sicherungspasswort:** Der Schlüssel liegt nicht mehr im Klartext in der Sicherung. Setz
+  `BANKPOCKET_BACKUP_PASSWORT` oder bewahre die Schlüsseldatei selbst getrennt auf, sonst lässt sich die Sicherung nach einem
+  Plattenausfall nicht öffnen. BankPocket weist einmal darauf hin.
+- Mit Sicherungspasswort werden frühere unverschlüsselte Sicherungen nachträglich verschlüsselt.
+- „Jetzt sichern“ ersetzt die Sicherung vom selben Tag erst, wenn die neue vollständig geschrieben ist.
+- War das Ziel in der Cloud nicht erreichbar, reicht die nächste Sicherung die fehlenden nach.
+- Ein falsches Passwort fällt beim Entschlüsseln jetzt immer auf.
+
 **Behoben**
 
 - Kann eine Bank über FinTS den Kontostand liefern, die Umsätze aber nicht (oder umgekehrt), galt die Verbindung trotzdem

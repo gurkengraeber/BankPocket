@@ -94,12 +94,34 @@ def test_sicherung_der_verschluesselten_datenbank_enthaelt_den_schluessel(tmp_pa
     archiv = tmp_path / "zurueck.tar.gz"
     archiv.write_bytes(backup.entschluesseln(erg.datei.read_bytes(), "sehr geheim"))
     with tarfile.open(archiv) as tar:
-        assert set(tar.getnames()) == {"bankpocket.db", "secret.key", "db.key"}
+        assert set(tar.getnames()) == {"bankpocket.db", "bankpocket.db-wal", "bankpocket.db-shm", "secret.key", "db.key"}
         tar.extractall(tmp_path / "zurueck", filter="data")
     kopie, schluessel = tmp_path / "zurueck" / "bankpocket.db", (tmp_path / "zurueck" / "db.key").read_text().strip()
     assert not ist_klartext(kopie)
     with make_sessionmaker(f"sqlite:///{kopie}", schluessel)() as s:
         assert s.get(Account, 1).name == "Girokonto"
+
+
+def test_ohne_sicherungspasswort_bleibt_der_schluessel_draussen(tmp_path, capsys):
+    settings = _plain(tmp_path, db_key_file=tmp_path / "schluessel" / "db.key")
+    datenbank.verschluesseln(settings, trotzdem=True)
+    erg = backup.sichern(settings, date(2026, 10, 9))
+    with tarfile.open(erg.datei) as tar:
+        assert "db.key" not in tar.getnames()
+    assert erg.ohne_db_schluessel
+    datenbank.klartext_loeschen(settings, ja=True)
+    assert "Sicherungen in data/backups: 1." in capsys.readouterr().out and erg.datei.exists()
+
+
+def test_app_warnt_wenn_der_schluessel_in_der_sicherung_fehlt(tmp_path):
+    datenbank.neuer_schluessel(tmp_path / "db.key")
+    settings = Settings(data_dir=tmp_path / "data", auth=False, scheduler=False, db_key_file=tmp_path / "db.key")
+    client = TestClient(create_app(settings))
+    for _ in range(2):
+        assert client.post("/api/sicherung").json()["ohne_db_schluessel"] is True
+    assert [h["titel"] for h in client.get("/api/hinweise").json()] == ["Schlüssel fehlt in der Sicherung"]
+    settings.backup_passwort = "sehr geheim"
+    assert client.post("/api/sicherung").json()["ohne_db_schluessel"] is False
 
 
 def test_app_laeuft_mit_verschluesselter_datenbank(tmp_path):

@@ -40,7 +40,12 @@ RUNDEN = 600_000
 TAGE_BEHALTEN = 14  # die letzten Tage lückenlos …
 MONATE_BEHALTEN = 12  # … und je Monat die erste Sicherung
 BEILAGEN = ("secret.key", "vapid_private.pem")  # ohne secret.key sind die gespeicherten Bank-Zugänge nicht lesbar
-_PREFIX, _MAGIC = "bankpocket-", b"Salted__"
+_PREFIX, _MAGIC, _GZIP = "bankpocket-", b"Salted__", b"\x1f\x8b"
+_UNFERTIG = ".unfertig-"  # beginnt anders als eine Sicherung: ein abgebrochener Lauf zählt nie als eine
+
+
+OHNE_SCHLUESSEL = ("Der Schlüssel deiner verschlüsselten Datenbank ist nicht mehr in der Sicherung, weil kein Sicherungspasswort gesetzt "
+                   "ist. Trag BANKPOCKET_BACKUP_PASSWORT in der .env ein oder bewahre die Schlüsseldatei selbst getrennt auf.")
 
 
 class BackupFehler(Exception):
@@ -53,6 +58,7 @@ class Ergebnis:
     verschluesselt: bool
     hochgeladen: bool
     ziel: str = ""
+    ohne_db_schluessel: bool = False  # verschlüsselte Datenbank, deren Schlüssel mangels Passwort nicht im Archiv ist
 
 
 def _schluessel(passwort: str, salt: bytes) -> tuple[bytes, bytes]:
@@ -75,14 +81,21 @@ def entschluesseln(daten: bytes, passwort: str) -> bytes:
     dec = Cipher(algorithms.AES(key), modes.CBC(iv)).decryptor()
     unpad = padding.PKCS7(128).unpadder()
     try:
-        return unpad.update(dec.update(daten[16:]) + dec.finalize()) + unpad.finalize()
+        klar = unpad.update(dec.update(daten[16:]) + dec.finalize()) + unpad.finalize()
     except ValueError as e:
         raise BackupFehler("Entschlüsselung fehlgeschlagen – falsches Passwort?") from e
+    if not klar.startswith(_GZIP):  # etwa jedes 256. falsche Passwort ergibt zufällig ein gültiges Ende
+        raise BackupFehler("Entschlüsselung fehlgeschlagen – falsches Passwort?")
+    return klar
 
 
 def _archiv(settings: Settings) -> bytes:
     """Datenbanken aller Kassen (als in sich stimmige Kopien, auch während die App läuft) plus Schlüsseldateien als
-    tar.gz. Die Pfade im Archiv sind die in data/, zum Zurückholen wird es dort entpackt."""
+    tar.gz. Die Pfade im Archiv sind die in data/, zum Zurückholen wird es dort entpackt.
+
+    Neben jeder Datenbank liegt dort ein Journal (-wal, -shm), auch nach dem Beenden. Bliebe es beim Entpacken stehen,
+    spielte SQLite es in die zurückgeholte Datenbank ein und stellte still den neueren Stand wieder her. Deshalb enthält
+    das Archiv leere Journale, die beim Entpacken das alte ersetzen."""
     dbs = datenbanken(settings)
     if not dbs:
         raise BackupFehler("Keine SQLite-Datenbank gefunden – nichts zu sichern.")
@@ -105,52 +118,103 @@ def _archiv(settings: Settings) -> bytes:
         with tarfile.open(fileobj=puffer, mode="w:gz") as tar:
             for name in dbs:
                 tar.add(Path(tmp) / name, arcname=name)
+                for endung in ("-wal", "-shm"):
+                    leer = tarfile.TarInfo(name + endung)
+                    leer.mode, leer.mtime = 0o600, int(datetime.now().timestamp())
+                    tar.addfile(leer)
             for name in BEILAGEN:
                 pfad = settings.key_file if name == "secret.key" else settings.data_dir / name
                 if pfad and Path(pfad).exists():
                     tar.add(pfad, arcname=name)
-            if schluessel:  # zur Wiederherstellung genügt dann das Sicherungspasswort
+            # Zur Wiederherstellung genügt so das Sicherungspasswort. Ohne Passwort bleibt der Schlüssel draußen: Im
+            # Klartext neben der Datenbank wäre deren Verschlüsselung wertlos.
+            if schluessel and settings.backup_passwort:
                 schluesseldatei = Path(tmp) / "db.key"
                 schluesseldatei.write_text(schluessel + "\n")
                 tar.add(schluesseldatei, arcname="db.key")
     return puffer.getvalue()
 
 
-def _tag(datei: Path) -> date | None:
+def _schreiben(datei: Path, daten: bytes) -> None:
+    """Erst vollständig auf die Platte, dann an seinen Platz: Eine vorhandene Datei bleibt heil, wenn es misslingt."""
+    neu = datei.with_name(_UNFERTIG + datei.name)
     try:
-        return date.fromisoformat(datei.name[len(_PREFIX):len(_PREFIX) + 10])
+        fd = os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(daten)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(neu, datei)
+    except BaseException:
+        neu.unlink(missing_ok=True)
+        raise
+
+
+def _tag(name: str) -> date | None:
+    if not name.startswith(_PREFIX):
+        return None
+    try:
+        return date.fromisoformat(name[len(_PREFIX):len(_PREFIX) + 10])
     except ValueError:
         return None
 
 
-def _ausmisten(ordner: Path, heute: date) -> list[str]:
-    """Alte Sicherungen löschen; gibt die Namen der gelöschten zurück (für das Ziel in der Cloud)."""
-    dateien = sorted((d for d in ordner.glob(f"{_PREFIX}*") if _tag(d)), key=_tag, reverse=True)
-    behalten = set(dateien[:TAGE_BEHALTEN])
-    monate: dict[tuple[int, int], Path] = {}
-    for d in dateien:
-        monate[(_tag(d).year, _tag(d).month)] = d  # absteigend sortiert: am Ende steht die früheste des Monats
-    behalten |= {d for (j, m), d in monate.items() if (heute.year - j) * 12 + heute.month - m < MONATE_BEHALTEN}
-    weg = [d for d in dateien if d not in behalten]
-    for d in weg:
-        d.unlink()
-    return [d.name for d in weg]
+def _ueberzaehlig(namen: list[str], heute: date) -> list[str]:
+    """Welche dieser Sicherungen sind alt genug zum Löschen? Andere Dateien im Ordner bleiben außen vor."""
+    sicherungen = sorted((n for n in namen if _tag(n)), key=_tag, reverse=True)
+    behalten = set(sicherungen[:TAGE_BEHALTEN])
+    monate: dict[tuple[int, int], str] = {}
+    for n in sicherungen:
+        monate[(_tag(n).year, _tag(n).month)] = n  # absteigend sortiert: am Ende steht die früheste des Monats
+    behalten |= {n for (j, m), n in monate.items() if (heute.year - j) * 12 + heute.month - m < MONATE_BEHALTEN}
+    return [n for n in sicherungen if n not in behalten]
 
 
-def _hochladen(datei: Path, ziel: str, geloescht: list[str]) -> None:
+def unverschluesselte(settings: Settings) -> list[Path]:
+    """Sicherungen aus der Zeit ohne Sicherungspasswort."""
+    return sorted((settings.data_dir / "backups").glob(f"{_PREFIX}*.tar.gz"))
+
+
+def _nachtraeglich_verschluesseln(settings: Settings) -> None:
+    from .datenbank import _ueberschreiben_und_loeschen
+    for alt in unverschluesselte(settings):
+        daten = alt.read_bytes()
+        neu = alt.with_name(alt.name + ".enc")
+        _schreiben(neu, verschluesseln(daten, settings.backup_passwort))
+        if entschluesseln(neu.read_bytes(), settings.backup_passwort) != daten:
+            log.warning("Alte Sicherung %s bleibt unverschlüsselt liegen: die verschlüsselte weicht ab", alt.name)
+            continue
+        _ueberschreiben_und_loeschen(alt)
+
+
+def _rclone(*args: str, timeout: int = 120) -> str:
+    r = subprocess.run(["rclone", *args], capture_output=True, text=True, timeout=timeout)
+    if r.returncode:
+        raise BackupFehler(f"Hochladen fehlgeschlagen: {r.stderr.strip()[-300:]}")
+    return r.stdout
+
+
+def _hochladen(datei: Path, ziel: str, heute: date) -> None:
+    """Die neue Sicherung kopieren, dazu alle, die im Ziel noch fehlen (etwa weil es einen Tag nicht erreichbar war).
+    Im Ziel gelten dieselben Fristen. Was dort liegt, zählt für sich: Nach einem Umzug auf einen neuen Server ist der
+    Ordner hier fast leer, die alten Sicherungen im Ziel müssen trotzdem bleiben."""
     if ":" in ziel and not Path(ziel).is_absolute():  # rclone-Ziel („pcloud:Ordner“)
         if not shutil.which("rclone"):
             raise BackupFehler("rclone ist nicht installiert – ohne geht kein Hochladen in die Cloud.")
-        r = subprocess.run(["rclone", "copy", str(datei), ziel], capture_output=True, text=True, timeout=600)
-        if r.returncode:
-            raise BackupFehler(f"Hochladen fehlgeschlagen: {r.stderr.strip()[-300:]}")
-        for name in geloescht:
-            subprocess.run(["rclone", "deletefile", f"{ziel.rstrip('/')}/{name}"], capture_output=True, timeout=120)
+        _rclone("copy", str(datei), ziel, timeout=600)
+        _rclone("copy", str(datei.parent), ziel, "--include", f"{_PREFIX}*.enc", "--ignore-existing", timeout=1800)
+        try:
+            for name in _ueberzaehlig(_rclone("lsf", ziel, "--files-only").splitlines(), heute):
+                _rclone("deletefile", f"{ziel.rstrip('/')}/{name}")
+        except (BackupFehler, subprocess.TimeoutExpired) as e:  # hochgeladen ist sie, aufräumen kann der nächste Lauf
+            log.warning("Alte Sicherungen im Ziel nicht gelöscht: %s", e)
         return
     ordner = Path(ziel)
     ordner.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(datei, ordner / datei.name)
-    for name in geloescht:
+    for d in sorted(datei.parent.glob(f"{_PREFIX}*.enc")):
+        if d == datei or not (ordner / d.name).exists():
+            _schreiben(ordner / d.name, d.read_bytes())
+    for name in _ueberzaehlig([d.name for d in ordner.iterdir()], heute):
         (ordner / name).unlink(missing_ok=True)
 
 
@@ -160,20 +224,22 @@ def sichern(settings: Settings, heute: date | None = None) -> Ergebnis:
     daten = _archiv(settings)
     ordner = settings.data_dir / "backups"
     ordner.mkdir(mode=0o700, exist_ok=True)
-    for alt in ordner.glob(f"{_PREFIX}{heute.isoformat()}*"):  # erneuter Lauf am selben Tag ersetzt die Sicherung
-        alt.unlink()
+    for rest in ordner.glob(f"{_UNFERTIG}*"):
+        rest.unlink()
     datei = ordner / f"{_PREFIX}{heute.isoformat()}.tar.gz{'.enc' if passwort else ''}"
-    fd = os.open(datei, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "wb") as fh:
-        fh.write(verschluesseln(daten, passwort) if passwort else daten)
-    geloescht = _ausmisten(ordner, heute)
-    hochgeladen = False
+    _schreiben(datei, verschluesseln(daten, passwort) if passwort else daten)
+    for alt in ordner.glob(f"{_PREFIX}{heute.isoformat()}*"):  # erneuter Lauf am selben Tag ersetzt die Sicherung
+        if alt != datei:
+            alt.unlink()
+    for name in _ueberzaehlig([d.name for d in ordner.iterdir()], heute):
+        (ordner / name).unlink()
+    if passwort:
+        _nachtraeglich_verschluesseln(settings)
     if ziel:
         if not passwort:
             raise BackupFehler("Ohne BANKPOCKET_BACKUP_PASSWORT wird nichts hochgeladen – die Sicherung wäre unverschlüsselt.")
-        _hochladen(datei, ziel, geloescht)
-        hochgeladen = True
-    return Ergebnis(datei, bool(passwort), hochgeladen, ziel)
+        _hochladen(datei, ziel, heute)
+    return Ergebnis(datei, bool(passwort), bool(ziel), ziel, bool(settings.db_schluessel()) and not passwort)
 
 
 def stand(session) -> dict:
@@ -202,6 +268,9 @@ def taeglich(ctx, erzwingen: bool = False) -> None:
             kv_set(s, "backup_zuletzt", datetime.now().isoformat(timespec="seconds"))
             kv_set(s, "backup_verschluesselt", "1" if erg.verschluesselt else "0")
             kv_set(s, "backup_hochgeladen", "1" if erg.hochgeladen else "0")
+            if erg.ohne_db_schluessel:  # einmal melden, danach steht es in den Einstellungen
+                ctx.notifier.hinweis(s, "sicherung", "Schlüssel fehlt in der Sicherung", OHNE_SCHLUESSEL,
+                                     link="#/einstellungen", schluessel="sicherung|ohne-schluessel")
         else:
             ctx.notifier.hinweis(s, "sicherung", "Sicherung fehlgeschlagen", fehler[:200], link="#/einstellungen",
                                  schluessel=f"sicherung|{heute}")
@@ -216,9 +285,13 @@ def main() -> None:
         if not settings.backup_passwort:
             sys.exit("BANKPOCKET_BACKUP_PASSWORT ist nicht gesetzt.")
         ziel = quelle.with_suffix("") if quelle.suffix == ".enc" else quelle.with_name(quelle.name + ".tar.gz")
-        ziel.write_bytes(entschluesseln(quelle.read_bytes(), settings.backup_passwort))
-        ziel.chmod(0o600)
-        print(f"Entschlüsselt: {ziel}  (enthält die Datenbanken und die Schlüsseldateien – nach data/ entpacken; db.key gehört an den Ort aus BANKPOCKET_DB_KEY_FILE)")
+        try:
+            _schreiben(ziel, entschluesseln(quelle.read_bytes(), settings.backup_passwort))
+        except BackupFehler as e:
+            sys.exit(str(e))
+        print(f"Entschlüsselt: {ziel}  (enthält die Datenbanken und die Schlüsseldateien). Zurückholen: BankPocket beenden, in data/ alle "
+              "Dateien mit der Endung .db-wal und .db-shm löschen, dann das Archiv dorthin entpacken. db.key gehört an den Ort aus "
+              "BANKPOCKET_DB_KEY_FILE.")
         return
     try:
         erg = sichern(settings)
@@ -226,6 +299,8 @@ def main() -> None:
         sys.exit(str(e))
     print(f"Gesichert: {erg.datei}" + (" (verschlüsselt)" if erg.verschluesselt else " (unverschlüsselt)")
           + (f", hochgeladen nach {erg.ziel}" if erg.hochgeladen else ""))
+    if erg.ohne_db_schluessel:
+        print("Achtung: " + OHNE_SCHLUESSEL)
 
 
 if __name__ == "__main__":

@@ -151,6 +151,7 @@ def _sicherung(ctx) -> dict:
     with ctx.session_factory() as s:
         stand = backup.stand(s)
     return {**stand, "passwort_gesetzt": bool(ctx.settings.backup_passwort),
+            "ohne_db_schluessel": bool(ctx.settings.db_schluessel()) and not ctx.settings.backup_passwort,
             "ziel": ctx.settings.backup_ziel.split(":")[0] if ctx.settings.backup_ziel else None}
 
 

@@ -310,7 +310,9 @@ Later commands run inside the container, e.g. `docker compose exec -u bankpocket
 
 The old unencrypted file stays behind as `bankpocket.db.klartext-…` (as do earlier copies such as `bankpocket.db.vor-…`).
 Once BankPocket runs again, remove them with `python -m bankpocket.datenbank klartext-loeschen` (overwrites and deletes).
-The daily backup puts the key into the archive as `db.key`, so the backup password is enough to restore. **Without the
+With `BANKPOCKET_BACKUP_PASSWORT` set (see below), the daily backup puts the key into the archive as `db.key`, so the backup
+password is enough to restore. Without a backup password the key is not in the archive; keep the key file somewhere else
+yourself. **Without the
 key and without a backup the database is lost.** This protects against copies of the file (backups, a stolen disk, other
 services on the machine) – not against someone working as BankPocket's user on the running server.
 
@@ -322,7 +324,8 @@ BANKPOCKET_BACKUP_ZIEL=mycloud:Backup/BankPocket
 ```
 
 The target is an [rclone](https://rclone.org) remote (set it up once with `rclone config`) or a folder, e.g. on
-a second disk. Uploads are always encrypted (AES-256); the cloud provider only sees an unreadable file. **With Docker**, rclone is missing from the image; copy
+a second disk. Uploads are always encrypted (AES-256); the cloud provider only sees an unreadable file. If the target was unreachable, the next backup
+uploads what is missing. Earlier unencrypted backups are encrypted with the new password. **With Docker**, rclone is missing from the image; copy
 `data/backups/` from the host instead (with a password set, the files are already encrypted). **The
 password belongs in your password manager** – if it only lives on the server, the backup is worthless after a
 failure.
@@ -333,8 +336,14 @@ Restoring:
 python -m bankpocket.backup entschluesseln bankpocket-2026-10-04.tar.gz.enc   # with the password from .env
 # or entirely without BankPocket:
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -in bankpocket-2026-10-04.tar.gz.enc -out backup.tar.gz
-tar -xzf backup.tar.gz -C data/     # stop BankPocket first
+# stop BankPocket, then:
+cp -a data data.before                                                        # in case you still need something from it
+find data \( -name '*.db-wal' -o -name '*.db-shm' \) -delete                   # otherwise the newer state reappears
+tar -xzf backup.tar.gz -C data/
 ```
+
+If the database is encrypted, move `data/db.key` to the path in `BANKPOCKET_DB_KEY_FILE`. Once everything works, delete
+`data.before` and the decrypted `backup.tar.gz`.
 
 Encrypting the server's disk as well protects you if the server is stolen.
 
