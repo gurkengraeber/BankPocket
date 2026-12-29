@@ -50,6 +50,19 @@ STANDARD_QUELLEN = {"trade_republic": TradeRepublicSource, "binance": BinanceSou
                     "enablebanking": EnableBankingSource}
 
 
+def fremde_seite(request: Request) -> bool:
+    """Kommt die Anfrage von einer anderen Webseite? SameSite=Strict lässt Seiten auf demselben Rechner mit anderem
+    Port durch (z. B. andere Dienste auf dem Heimserver) – die sollen in BankPocket nichts auslösen können."""
+    herkunft = request.headers.get("sec-fetch-site")
+    if herkunft:  # schicken Browser über HTTPS und localhost mit
+        return herkunft not in ("same-origin", "none")
+    origin = request.headers.get("origin")
+    if not origin:  # kein Browser
+        return False
+    eigene = {request.headers.get("host"), request.headers.get("x-forwarded-host")}
+    return origin.partition("://")[2] not in eigene
+
+
 def create_app(settings: Settings | None = None, today: Callable[[], date] = date.today,
                now: Callable[[], datetime] = datetime.now, source_factory=FinTSSource,
                notifier: Notifier | None = None, quellen: dict | None = None, ki_client=None) -> FastAPI:
@@ -96,26 +109,29 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
             log.info("Beenden: warte auf laufende Abrufe %s (höchstens %s s)", ctx.manager.laufende(), BEENDEN_WARTEN)
             await asyncio.to_thread(ctx.manager.warte_auf_ende, BEENDEN_WARTEN)
 
-    app = FastAPI(title="BankPocket", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json",
-                  redoc_url=None)
+    app = FastAPI(title="BankPocket", lifespan=lifespan, openapi_url="/api/openapi.json",
+                  docs_url=None, redoc_url=None)  # die fertigen Doku-Seiten laden Skripte von einem fremden Server
     app.state.ctx = ctx
     app.state.login_bremse = LoginBremse()
     app.state.scheduler = None
 
     @app.middleware("http")
     async def sicherheit(request: Request, call_next):
-        pfad = request.url.path
+        # Derselbe Pfad, nach dem auch die Route gewählt wird. request.url wird aus dem Host-Header gebaut, und den
+        # bestimmt der Aufrufer – ältere Starlette-Versionen ließen sich damit über den Pfad täuschen.
+        pfad = request.scope["path"]
         if settings.auth and pfad.startswith("/api/") and pfad not in OEFFENTLICH:
             with session_factory() as s:
                 ok = pruefe_token(session_secret(s), request.cookies.get(COOKIE))
             if not ok:
                 return JSONResponse({"detail": "Nicht angemeldet"}, status_code=401)
+        if pfad.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS") and fremde_seite(request):
+            return JSONResponse({"detail": "Anfrage von einer fremden Seite abgelehnt."}, status_code=403)
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("X-Frame-Options", "DENY")
-        if not pfad.startswith("/api/docs"):
-            response.headers.setdefault("Content-Security-Policy", CSP)
+        response.headers.setdefault("Content-Security-Policy", CSP)
         if pfad.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
         return response

@@ -71,15 +71,16 @@ class LoginBremse:
         self._fehler: list[float] = []
         self._lock = threading.Lock()
 
-    def gesperrt(self) -> bool:
+    def versuch(self) -> bool:
+        """Einen Versuch anmelden, bevor das Passwort geprüft wird – sonst kämen viele gleichzeitige Anfragen an der
+        Bremse vorbei. False, wenn gerade gesperrt ist."""
         with self._lock:
             grenze = time.time() - SPERRE_SEKUNDEN
             self._fehler = [t for t in self._fehler if t > grenze]
-            return len(self._fehler) >= MAX_FEHLVERSUCHE
-
-    def fehlversuch(self) -> None:
-        with self._lock:
+            if len(self._fehler) >= MAX_FEHLVERSUCHE:
+                return False
             self._fehler.append(time.time())
+            return True
 
     def erfolg(self) -> None:
         with self._lock:

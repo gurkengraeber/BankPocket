@@ -180,3 +180,40 @@ def test_bank_aus_der_liste_per_blz(tmp_path):
     assert (v["bank"], v["name"]) == ("sparkasse", "Stadt- und Kreissparkasse Leipzig")
     assert client.post("/api/verbindungen", json={"bank": "andere", "login": "x", "pin": "y",
                                                   "blz": "99999999"}).status_code == 422
+
+
+def _app_mit_passwort(tmp_path):
+    from bankpocket.auth import passwort_setzen
+    app = create_app(Settings(data_dir=tmp_path, scheduler=False, auth=True))
+    with app.state.ctx.session_factory() as s:
+        passwort_setzen(s, "ein-langes-passwort")
+        s.commit()
+    return app
+
+
+def test_host_header_umgeht_die_anmeldung_nicht(tmp_path, monkeypatch):
+    from starlette.requests import Request
+    # so verhielten sich ältere Starlette-Versionen: der Pfad aus dem Host-Header gewinnt
+    monkeypatch.setattr(Request, "url", property(lambda self: type("U", (), {"path": "/api/health", "scheme": "http"})()))
+    assert TestClient(_app_mit_passwort(tmp_path)).get("/api/accounts").status_code == 401
+
+
+def test_fremde_seiten_loesen_nichts_aus(tmp_path):
+    c = TestClient(_app_mit_passwort(tmp_path), base_url="http://192.168.1.10:8000")
+    anmelden = {"json": {"passwort": "ein-langes-passwort"}}
+    for kopf in ({"origin": "http://192.168.1.10:9000"}, {"origin": "null"}, {"sec-fetch-site": "same-site"},
+                 {"sec-fetch-site": "cross-site", "origin": "http://192.168.1.10:8000"}):
+        assert c.post("/api/login", headers=kopf, **anmelden).status_code == 403, kopf
+    for kopf in ({}, {"origin": "http://192.168.1.10:8000"}, {"sec-fetch-site": "same-origin", "origin": "https://proxy"},
+                 {"origin": "https://bank.example", "x-forwarded-host": "bank.example"}):
+        assert c.post("/api/login", headers=kopf, **anmelden).status_code == 200, kopf
+    assert c.post("/api/aktualisieren", headers={"origin": "http://192.168.1.10:9000"}).status_code == 403
+    assert "swagger" not in c.get("/api/docs").text.lower()  # die Doku-Seite lüde Skripte von einem fremden Server
+
+
+def test_bremse_zaehlt_gleichzeitige_versuche():
+    from bankpocket.auth import MAX_FEHLVERSUCHE, LoginBremse
+    b = LoginBremse()
+    assert [b.versuch() for _ in range(MAX_FEHLVERSUCHE + 2)] == [True] * MAX_FEHLVERSUCHE + [False] * 2
+    b.erfolg()
+    assert b.versuch()
