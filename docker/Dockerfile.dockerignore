@@ -11,3 +11,4 @@ frontend/dist
 *.db
 tailscale-daten/
 caddy-daten/
+schluessel/

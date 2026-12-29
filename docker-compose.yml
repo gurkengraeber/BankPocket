@@ -10,6 +10,8 @@ services:
     volumes:
       # Datenbank, Schlüsseldatei und Push-Schlüssel – regelmäßig sichern!
       - ./data:/data
+      # Schlüssel der verschlüsselten Datenbank (README, Abschnitt 6) – getrennt von data/ aufbewahren
+      - ${BANKPOCKET_SCHLUESSELORDNER:-./schluessel}:/schluessel
     ports:
       # Nur im Heimnetz erreichbar – im Router KEINE Portfreigabe einrichten.
       - "${BANKPOCKET_PORT:-8000}:8000"
