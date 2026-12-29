@@ -30,6 +30,7 @@ def main() -> None:
             raise SystemExit("Die Passwörter stimmen nicht überein.")
         passwort_setzen(person, pw)
         z.commit()
+    zentrale.einrichtung_vorbereiten()  # räumt den nicht mehr nötigen Einrichtungscode weg
     print("Passwort gesetzt. Bestehende Anmeldungen wurden abgemeldet.")
 
 

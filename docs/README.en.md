@@ -123,11 +123,13 @@ Then open `http://localhost:8000`. `BANKPOCKET_AUTH=aus` switches the login off 
 git clone https://github.com/gurkengraeber/BankPocket.git bankpocket && cd bankpocket
 cp docs/env.example .env          # enter the product ID, adjust sync times if you like
 docker compose up -d --build
-docker compose exec -u bankpocket bankpocket python -m bankpocket.passwort   # set the login password
 docker compose exec -u bankpocket bankpocket python -m bankpocket.seed       # optional: create cash account etc.
 ```
 
-Then open it in your home network: `http://<your-server-ip>:8000`
+Then open it in your home network: `http://<your-server-ip>:8000` and choose a name, picture and password. You need the setup
+code (“Einrichtungscode”) from `docker compose logs bankpocket | grep Einrichtungscode` (also in `data/einrichtungscode.txt`),
+so nobody else on the network can take over a fresh installation. At the end you get a recovery code in case you forget the
+password: keep it somewhere other than the server.
 
 **Important:** Do not set up port forwarding in your router – BankPocket does not belong on the open internet.
 For access on the go see section 4 (Tailscale).
@@ -145,11 +147,12 @@ python3 -m venv .venv && .venv/bin/pip install -r bankpocket/requirements.txt
 cd frontend && npm install && npm run build && cd ..      # or copy frontend/dist from another machine
 cp docs/env.example .env
 set -a; . ./.env; set +a
-BANKPOCKET_DATA_DIR=$PWD/data .venv/bin/python -m bankpocket.passwort     # set the login password
 umask 077                                                 # database and log readable only by you
 BANKPOCKET_DATA_DIR=$PWD/data BANKPOCKET_FRONTEND_DIR=$PWD/frontend/dist \
   .venv/bin/uvicorn bankpocket.main:app --host 0.0.0.0 --port 8000 --workers 1 --proxy-headers
 ```
+
+To set it up in the browser, enter the code from `data/einrichtungscode.txt` (also in the output of BankPocket).
 
 Exactly one worker – syncs and the schedule run in the same process. For permanent operation put the last
 command into a start script and launch it with `setsid nohup ./start.sh >> bankpocket.log 2>&1 &` (or as a
@@ -265,7 +268,7 @@ Everything important is in `data/`:
 | File | Content |
 |---|---|
 | `bankpocket.db` | Accounts, transactions, contracts, settings |
-| `zentrale.db` | People, passwords and push devices |
+| `zentrale.db` | People, profile pictures, passwords and push devices |
 | `kassen/<number>/bankpocket.db` | Accounts and transactions of each additional person |
 | `secret.key` | Key for the stored PINs – **without it the PINs cannot be read** |
 | `vapid_private.pem` | Key for push notifications |
@@ -381,8 +384,11 @@ There is no BankPocket service and no usage tracking. Outgoing connections only 
 - **Can several people use it?** Yes, each with their own password and accounts. Create an invitation link under
   *Einstellungen → Personen*. The other person must be able to reach the address, i.e. be on the same Wi-Fi or use
   Tailscale (which can share a single device with others). Enable Banking needs a separate application per person.
-  Important: whoever runs the server can technically read everything. Forgotten password: create a new link or run
-  `python -m bankpocket.passwort <name>`. A joint account visible to several people does not exist yet.
+  Important: whoever runs the server can technically read everything. A joint account visible to several people does not
+  exist yet.
+- **I forgot my password.** Tap *Passwort vergessen?* on the login page and enter your recovery code. Without a code, whoever
+  runs the server creates a new link under *Einstellungen → Personen* or runs `python -m bankpocket.passwort <name>` on the
+  server (without a name: their own). Your data stays.
 
 ## Features in detail
 

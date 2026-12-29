@@ -118,11 +118,13 @@ Dann `http://localhost:8000` öffnen. `BANKPOCKET_AUTH=aus` schaltet die Anmeldu
 git clone https://github.com/gurkengraeber/BankPocket.git bankpocket && cd bankpocket
 cp docs/env.example .env          # Produkt-ID eintragen, ggf. Abrufzeiten anpassen
 docker compose up -d --build
-docker compose exec -u bankpocket bankpocket python -m bankpocket.passwort   # Login-Passwort festlegen
 docker compose exec -u bankpocket bankpocket python -m bankpocket.seed       # optional: Bargeld & Co. anlegen
 ```
 
-Dann im Heimnetz öffnen: `http://<IP-deines-Servers>:8000`
+Dann im Heimnetz öffnen: `http://<IP-deines-Servers>:8000` und Name, Bild und Passwort festlegen. Den Einrichtungscode
+dafür zeigt `docker compose logs bankpocket | grep Einrichtungscode` (er steht auch in `data/einrichtungscode.txt`). So kann
+niemand anderes im Netz die Einrichtung übernehmen. Am Ende bekommst du einen Wiederherstellungscode für den Fall, dass du
+das Passwort vergisst: bitte außerhalb des Servers aufbewahren.
 
 **Wichtig:** Im Router keine Portfreigabe einrichten – BankPocket gehört nicht ins offene Internet. Für den Zugriff
 von unterwegs siehe Abschnitt 4 (Tailscale).
@@ -140,11 +142,12 @@ python3 -m venv .venv && .venv/bin/pip install -r bankpocket/requirements.txt
 cd frontend && npm install && npm run build && cd ..      # oder frontend/dist von einem anderen Rechner kopieren
 cp docs/env.example .env
 set -a; . ./.env; set +a
-BANKPOCKET_DATA_DIR=$PWD/data .venv/bin/python -m bankpocket.passwort     # Login-Passwort festlegen
 umask 077                                                 # Datenbank und Protokoll nur für dich lesbar
 BANKPOCKET_DATA_DIR=$PWD/data BANKPOCKET_FRONTEND_DIR=$PWD/frontend/dist \
   .venv/bin/uvicorn bankpocket.main:app --host 0.0.0.0 --port 8000 --workers 1 --proxy-headers
 ```
+
+Zum Einrichten im Browser den Code aus `data/einrichtungscode.txt` eingeben (er steht auch in der Ausgabe von BankPocket).
 
 Genau ein Worker – Abrufe und Zeitplan laufen im selben Prozess. Für den Dauerbetrieb den letzten Befehl in ein
 Startskript legen und mit `setsid nohup ./start.sh >> bankpocket.log 2>&1 &` starten (oder als systemd-Dienst).
@@ -258,7 +261,7 @@ Alles Wichtige liegt in `data/`:
 | Datei | Inhalt |
 |---|---|
 | `bankpocket.db` | Konten, Umsätze, Verträge, Einstellungen |
-| `zentrale.db` | Personen, Passwörter und Geräte für Push |
+| `zentrale.db` | Personen, Profilbilder, Passwörter und Geräte für Push |
 | `kassen/<Nummer>/bankpocket.db` | Konten und Umsätze jeder weiteren Person |
 | `secret.key` | Schlüssel für die gespeicherten PINs – **ohne ihn sind die PINs nicht lesbar** |
 | `vapid_private.pem` | Schlüssel für Push-Benachrichtigungen |
@@ -319,6 +322,8 @@ Die Server-Festplatte zusätzlich zu verschlüsseln schützt bei Diebstahl des S
 - Bank-PINs und FinTS-Sitzungsdaten verschlüsselt (Fernet/AES), Schlüssel getrennt von der Datenbank
 - Auf Wunsch die ganze Datenbank verschlüsselt (SQLCipher, AES-256, siehe „Datensicherung“)
 - Web-App mit Passwort (scrypt), Session-Cookie `HttpOnly` + `SameSite=Strict`, Bremse nach Fehlversuchen
+- Ersteinrichtung im Browser nur mit einem Code, der auf dem Server steht. Vom Wiederherstellungscode liegt nur ein Hash in der
+  Datenbank, er gilt einmal
 - Mehrere Personen: je Person eine eigene Datenbankdatei, Einladungslinks gelten einmal und 24 Stunden. Wer den Server
   betreibt, kann technisch trotzdem alles lesen, auch die Bankzugänge der anderen
 - Der Browser lädt Skripte nur vom eigenen Server (Content-Security-Policy); die Datenbank ist nur für den
@@ -398,9 +403,13 @@ API-Schlüssel, der nur lesen darf.
 **Können mehrere Personen BankPocket nutzen?** Ja, jede mit eigenem Passwort und eigenen Konten. Unter
 *Einstellungen → Personen* erstellst du einen Einladungslink. Die andere Person muss die Adresse erreichen können, also
 im selben WLAN sein oder über Tailscale (dort lässt sich ein einzelnes Gerät für andere freigeben). Bei Enable Banking
-braucht jede Person eine eigene Anwendung. Wichtig: Wer den Server betreibt, kann technisch alles lesen. Vergessenes
-Passwort: neuen Link erstellen oder `python -m bankpocket.passwort <Name>`. Ein Gemeinschaftskonto, das mehrere sehen,
-gibt es noch nicht.
+braucht jede Person eine eigene Anwendung. Wichtig: Wer den Server betreibt, kann technisch alles lesen. Ein Gemeinschaftskonto,
+das mehrere sehen, gibt es noch nicht.
+
+**Ich habe mein Passwort vergessen.** Tippe auf der Anmeldeseite auf *Passwort vergessen?* und gib deinen
+Wiederherstellungscode ein. Ohne Code: Wer den Server betreibt, erstellt dir unter *Einstellungen → Personen* einen neuen Link
+oder setzt das Passwort auf dem Server mit `python -m bankpocket.passwort <Name>` (ohne Name: das eigene). Die Daten bleiben
+dabei erhalten.
 
 **Was ist anders als bei Actual Budget?** [Actual Budget](https://actualbudget.org/) ist vor allem ein Haushaltsbuch: Du
 verteilst dein Geld auf Umschläge. BankPocket schaut auf das, was schon passiert: Es ruft deutsche Banken direkt per

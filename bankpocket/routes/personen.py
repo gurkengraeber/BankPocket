@@ -1,12 +1,12 @@
 """Anmeldung, Einladungen und die Verwaltung der Personen."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from ..auth import COOKIE, SESSION_TAGE, erzeuge_token, pruefe_passwort
-from ..personen import Person, PersonenFehler, passwort_setzen
+from ..personen import MAX_BILD, Person, PersonenFehler, neue_wiederherstellung, passwort_setzen
 from .deps import betreiber_noetig
 
 router = APIRouter(prefix="/api")
@@ -25,12 +25,32 @@ class TokenIn(BaseModel):
 
 
 class AnnehmenIn(TokenIn):
+    name: str | None = Field(default=None, max_length=60)
     passwort: str = Field(max_length=1000)
 
 
 class PasswortIn(BaseModel):
     alt: str = Field(max_length=1000)
     neu: str = Field(max_length=1000)
+
+
+class EinrichtenIn(BaseModel):
+    code: str = Field(max_length=100)
+    name: str = Field(max_length=60)
+    passwort: str = Field(max_length=1000)
+
+
+class VergessenIn(BaseModel):
+    code: str = Field(max_length=100)
+    passwort: str = Field(max_length=1000)
+
+
+class CodeIn(BaseModel):
+    passwort: str = Field(max_length=1000)
+
+
+class ProfilIn(BaseModel):
+    name: str = Field(max_length=60)
 
 
 class PersonIn(BaseModel):
@@ -44,6 +64,11 @@ def _anmelden(request: Request, response: Response, p: Person) -> None:
                         samesite="strict", secure=https, path="/")
 
 
+def _nur_mit_anmeldung(request: Request) -> None:
+    if not request.app.state.ctx.settings.auth:
+        raise HTTPException(409, "Die Anmeldung ist auf diesem Server ausgeschaltet.")
+
+
 @router.get("/auth")
 def auth_status(request: Request):
     zentrale, aktiv = request.app.state.zentrale, request.app.state.ctx.settings.auth
@@ -51,7 +76,8 @@ def auth_status(request: Request):
     with zentrale.session_factory() as z:
         return {"aktiv": aktiv, "passwort_gesetzt": bool(zentrale.betreiber(z).passwort_hash),
                 "angemeldet": ich is not None, "name_noetig": len(zentrale.mit_passwort(z)) > 1,
-                "person": {"name": ich.name, "betreiber": ich.betreiber} if ich else None}
+                "person": {"id": ich.id, "name": ich.name, "betreiber": ich.betreiber, "bild": ich.bild_stand,
+                           "wiederherstellung": bool(ich.wiederherstellung_hash)} if ich else None}
 
 
 @router.post("/login")
@@ -60,7 +86,7 @@ def login(body: LoginIn, request: Request, response: Response):
     with zentrale.session_factory() as z:
         personen = zentrale.mit_passwort(z)
         if not personen:
-            raise HTTPException(409, "Noch kein Passwort gesetzt (python -m bankpocket.passwort).")
+            raise HTTPException(409, "BankPocket ist noch nicht eingerichtet. Bitte lade die Seite neu.")
         allein = len(personen) == 1
         p = personen[0] if allein else zentrale.nach_name(z, body.name)
         # Je Name gezählt: Wer sich vertippt, sperrt nicht die anderen aus
@@ -72,7 +98,78 @@ def login(body: LoginIn, request: Request, response: Response):
             raise HTTPException(401, "Passwort falsch." if allein else "Name oder Passwort falsch.")
         bremse.erfolg(schluessel)
         _anmelden(request, response, p)
-    return {"ok": True}
+        return {"ok": True, "name": p.name}
+
+
+@router.post("/einrichten")
+def einrichten(body: EinrichtenIn, request: Request, response: Response):
+    """Ersteinrichtung im Browser, nur mit dem Code vom Server und nur, solange es kein Passwort gibt."""
+    _nur_mit_anmeldung(request)
+    zentrale = request.app.state.zentrale
+    try:
+        nr, code = zentrale.einrichten(body.code, body.name, body.passwort)
+    except PersonenFehler as e:
+        raise HTTPException(422, str(e)) from e
+    with zentrale.session_factory() as z:
+        _anmelden(request, response, z.get(Person, nr))
+    return {"wiederherstellungscode": code}
+
+
+@router.post("/passwort-vergessen")
+def passwort_vergessen(body: VergessenIn, request: Request, response: Response):
+    """Neues Passwort mit dem Wiederherstellungscode. Alle bisherigen Geräte der Person werden abgemeldet."""
+    _nur_mit_anmeldung(request)
+    zentrale = request.app.state.zentrale
+    try:
+        nr, code = zentrale.wiederherstellen(body.code, body.passwort)
+    except PersonenFehler as e:
+        raise HTTPException(422, str(e)) from e
+    with zentrale.session_factory() as z:
+        p = z.get(Person, nr)
+        _anmelden(request, response, p)
+        return {"wiederherstellungscode": code, "name": p.name}
+
+
+@router.post("/wiederherstellungscode")
+def wiederherstellungscode(body: CodeIn, request: Request):
+    """Neuen Code erstellen. Fragt nach dem Passwort: Eine offen gelassene Sitzung soll nicht dafür genügen."""
+    _nur_mit_anmeldung(request)
+    with request.app.state.zentrale.session_factory() as z:
+        p = _mit_passwort(request, z, body.passwort, "Das Passwort stimmt nicht.")
+        code = neue_wiederherstellung(p)
+        z.commit()
+    return {"wiederherstellungscode": code}
+
+
+@router.put("/profil")
+def profil(body: ProfilIn, request: Request):
+    try:
+        return {"name": request.app.state.zentrale.umbenennen(request.state.person.id, body.name)}
+    except PersonenFehler as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@router.put("/profil/bild")
+def bild_setzen(datei: UploadFile, request: Request):
+    try:
+        return {"bild": request.app.state.zentrale.bild_setzen(request.state.person.id, datei.file.read(MAX_BILD + 1))}
+    except PersonenFehler as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@router.delete("/profil/bild", status_code=204)
+def bild_loeschen(request: Request):
+    request.app.state.zentrale.bild_setzen(request.state.person.id, None)
+
+
+@router.get("/personen/{person_id}/bild")
+def bild(person_id: int, request: Request):
+    ich, zentrale = request.state.person, request.app.state.zentrale
+    with zentrale.session_factory() as z:
+        jpeg = zentrale.bild(z, person_id) if ich.betreiber or ich.id == person_id else None
+    if jpeg is None:
+        raise HTTPException(404, "Kein Bild")
+    return Response(jpeg, media_type="image/jpeg")
 
 
 @router.post("/logout")
@@ -86,38 +183,42 @@ def einladung_pruefen(body: TokenIn, request: Request):
     zentrale = request.app.state.zentrale
     with zentrale.session_factory() as z:
         p = zentrale.eingeladen(z, body.token, request.app.state.ctx.now())
-        return {"gueltig": p is not None, "name": p.name if p else None}
+        return {"gueltig": p is not None, "name": p.name if p else None, "neu": bool(p and not p.passwort_hash)}
 
 
 @router.post("/einladung/annehmen")
 def einladung_annehmen(body: AnnehmenIn, request: Request, response: Response):
-    if not request.app.state.ctx.settings.auth:
-        raise HTTPException(409, "Die Anmeldung ist auf diesem Server ausgeschaltet.")
+    _nur_mit_anmeldung(request)
     zentrale = request.app.state.zentrale
     try:
-        nr = zentrale.annehmen(body.token, body.passwort, request.app.state.ctx.now(),
-                               lambda: request.app.state.kassen.anlegen().nr)
+        nr, code = zentrale.annehmen(body.token, body.passwort, request.app.state.ctx.now(),
+                                     lambda: request.app.state.kassen.anlegen().nr, body.name)
     except PersonenFehler as e:
         raise HTTPException(422, str(e)) from e
     with zentrale.session_factory() as z:
         _anmelden(request, response, z.get(Person, nr))
-    return {"ok": True}
+    return {"wiederherstellungscode": code}
+
+
+def _mit_passwort(request: Request, z, passwort: str, meldung: str) -> Person:
+    """Die angemeldete Person, wenn sie ihr Passwort noch einmal richtig eingegeben hat."""
+    bremse = request.app.state.login_bremse
+    schluessel = f"#{request.state.person.id}"  # eigene Zählung: eine offene Sitzung soll kein Passwort durchprobieren
+    if not bremse.versuch(schluessel):
+        raise HTTPException(429, "Zu viele Fehlversuche – bitte 5 Minuten warten.")
+    p = z.get(Person, request.state.person.id)
+    if p is None or not pruefe_passwort(passwort, p.passwort_hash):
+        raise HTTPException(422, meldung)
+    bremse.erfolg(schluessel)
+    return p
 
 
 @router.put("/passwort")
 def passwort_aendern(body: PasswortIn, request: Request, response: Response):
     """Eigenes Passwort ändern. Andere Geräte werden dabei abgemeldet, dieses bleibt angemeldet."""
-    if not request.app.state.ctx.settings.auth:
-        raise HTTPException(409, "Die Anmeldung ist auf diesem Server ausgeschaltet.")
-    bremse = request.app.state.login_bremse
-    schluessel = f"#{request.state.person.id}"  # eigene Zählung: eine offene Sitzung soll kein Passwort durchprobieren
-    if not bremse.versuch(schluessel):
-        raise HTTPException(429, "Zu viele Fehlversuche – bitte 5 Minuten warten.")
+    _nur_mit_anmeldung(request)
     with request.app.state.zentrale.session_factory() as z:
-        p = z.get(Person, request.state.person.id)
-        if p is None or not pruefe_passwort(body.alt, p.passwort_hash):
-            raise HTTPException(422, "Das bisherige Passwort stimmt nicht.")
-        bremse.erfolg(schluessel)
+        p = _mit_passwort(request, z, body.alt, "Das bisherige Passwort stimmt nicht.")
         try:
             passwort_setzen(p, body.neu)
         except PersonenFehler as e:
@@ -132,7 +233,7 @@ def personen(request: Request):
     zentrale, ctx = request.app.state.zentrale, request.app.state.ctx
     with zentrale.session_factory() as z:
         return {"moeglich": ctx.settings.auth, "personen": [{
-            "id": p.id, "name": p.name, "betreiber": p.betreiber, "aktiv": bool(p.passwort_hash),
+            "id": p.id, "name": p.name, "betreiber": p.betreiber, "aktiv": bool(p.passwort_hash), "bild": p.bild_stand,
             "einladung_bis": p.einladung_bis if p.einladung_bis and p.einladung_bis > ctx.now() else None,
         } for p in z.scalars(select(Person).order_by(Person.id))]}
 

@@ -169,4 +169,9 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   Hinweise und Push sind getrennt. Ab der zweiten Person fragt die Anmeldung auch nach dem Namen. „Person entfernen“
   löscht die Anmeldung und beendet die Abrufe; die Daten bleiben auf dem Server in `data/kassen/<Nummer>.entfernt`, bis du
   den Ordner löschst.
+- **Profil**: Oben in den *Einstellungen* änderst du deinen Namen und dein Bild. Das Bild verkleinert schon der Browser, es liegt
+  nur auf deinem Server.
+- **Wiederherstellungscode**: Den ersten bekommst du bei der Einrichtung, einen neuen unter *Einstellungen → Wiederherstellungscode*.
+  Mit ihm setzt du auf der Anmeldeseite unter *Passwort vergessen?* ein neues Passwort. Er gilt einmal, danach zeigt BankPocket
+  den nächsten.
 - **Passwort ändern**: *Einstellungen → Passwort ändern*. Alle anderen Geräte dieser Person werden abgemeldet.

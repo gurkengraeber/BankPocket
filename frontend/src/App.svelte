@@ -8,6 +8,8 @@
   import { auth } from './lib/store.svelte';
   import Analysen from './pages/Analysen.svelte';
   import Bereich from './pages/Bereich.svelte';
+  import Einrichten from './pages/Einrichten.svelte';
+  import PasswortVergessen from './pages/PasswortVergessen.svelte';
   import Einladung from './pages/Einladung.svelte';
   import Gehalt from './pages/Gehalt.svelte';
   import Personen from './pages/Personen.svelte';
@@ -54,6 +56,10 @@
   <div class="grid min-h-dvh place-items-center"><img src="/icon.svg" alt="" class="size-16 animate-pulse rounded-2xl" /></div>
 {:else if seite === 'einladung'}
   <Einladung token={route.teile[1] ?? ''} />
+{:else if auth.aktiv && !auth.passwort_gesetzt}
+  <Einrichten />
+{:else if auth.aktiv && !auth.angemeldet && seite === 'passwort-vergessen'}
+  <PasswortVergessen />
 {:else if auth.aktiv && !auth.angemeldet}
   <Login />
 {:else}

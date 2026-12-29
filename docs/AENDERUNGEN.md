@@ -22,6 +22,10 @@ Die wichtigsten Änderungen, neueste zuerst.
 - Mehrere Personen können dieselbe Installation nutzen, jede mit eigenem Passwort und eigenen Konten. Einladen geht unter
   *Einstellungen → Personen*. Wer den Server betreibt, kann technisch weiterhin alles lesen.
 - Das Passwort lässt sich in den Einstellungen ändern.
+- Ersteinrichtung im Browser mit Name, Bild und Passwort. Der Einrichtungscode dafür steht auf dem Server.
+- *Passwort vergessen?* auf der Anmeldeseite: Mit einem Wiederherstellungscode setzt du selbst ein neues Passwort. Wer BankPocket
+  schon nutzt, erstellt sich den Code einmal unter *Einstellungen → Wiederherstellungscode*.
+- Name und Bild lassen sich oben in den Einstellungen ändern.
 - **Nach dem Update musst du dich auf jedem Gerät einmal neu anmelden**, das Passwort bleibt dasselbe.
 - Die KI ist frei wählbar: jeder OpenAI-kompatible Dienst, auch ein lokales Modell.
 - PayPal lässt sich über Enable Banking abrufen.
