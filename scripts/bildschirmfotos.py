@@ -33,10 +33,12 @@ KNOEPFE = [  # (Datei, Text, Art)
     ("knopf-installieren", "Installieren", "neben"),
     ("knopf-banken", "Banken verbinden", "neben"),
     ("knopf-datenschutz", "Datenschutz", "neben"),
+    ("knopf-kofi", "Auf Ko-fi unterstützen", "neben"),
     ("button-try", "Try the demo", "haupt"),
     ("button-install", "Install", "neben"),
     ("button-banks", "Connect banks", "neben"),
     ("button-privacy", "Privacy", "neben"),
+    ("button-kofi", "Support on Ko-fi", "neben"),
 ]
 p = subprocess.Popen(["chromium-browser", "--headless", "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
                       f"--remote-debugging-port={PORT}", f"--user-data-dir={tempfile.mkdtemp()}", "about:blank"],
