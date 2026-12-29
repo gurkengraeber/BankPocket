@@ -253,6 +253,10 @@
       {/if}
       {#if b.fehler}
         <p class="mt-1 text-[13px] text-warn">Letzter Versuch fehlgeschlagen: {b.fehler}</p>
+      {:else if b.ohne_db_schluessel}
+        <p class="mt-1 text-[13px] leading-relaxed text-warn">
+          Der Schlüssel deiner Datenbank ist nicht in der Sicherung. Trag BANKPOCKET_BACKUP_PASSWORT in der .env ein oder bewahre die Schlüsseldatei selbst getrennt auf.
+        </p>
       {:else if !b.passwort_gesetzt || !b.ziel}
         <p class="mt-1 text-[13px] leading-relaxed text-muted">
           Für eine verschlüsselte Kopie in der Cloud trag in der .env BANKPOCKET_BACKUP_PASSWORT und BANKPOCKET_BACKUP_ZIEL ein.

@@ -1,8 +1,8 @@
 """Verschlüsselung der Datenbank (SQLCipher, AES-256): auch eine kopierte Datei lässt sich ohne den Schlüssel nicht lesen.
 
 Der Schlüssel (64 Hexzeichen) liegt in einer eigenen Datei außerhalb von data/ (BANKPOCKET_DB_KEY_FILE, Rechte 600) –
-Datenbank und Schlüssel sind so nie zusammen in einer Kopie von data/. Die tägliche Sicherung legt ihn als db.key
-mit ins (passwortverschlüsselte) Archiv, damit zur Wiederherstellung das Sicherungspasswort genügt.
+Datenbank und Schlüssel sind so nie zusammen in einer Kopie von data/. Mit Sicherungspasswort legt die tägliche
+Sicherung ihn als db.key mit ins verschlüsselte Archiv, damit zur Wiederherstellung das Passwort genügt.
 
     python -m bankpocket.datenbank verschluesseln       einmalig: unverschlüsselte Datenbank umstellen (BankPocket vorher beenden)
     python -m bankpocket.datenbank pruefen              öffnet die Datenbank mit dem Schlüssel und nennt Tabellen und Zeilen
@@ -211,6 +211,10 @@ def _ueberschreiben_und_loeschen(pfad: Path) -> None:
 
 
 def klartext_loeschen(settings: Settings, ja: bool = False) -> list[Path]:
+    from .backup import unverschluesselte
+    if archive := unverschluesselte(settings):
+        print(f"Unverschlüsselte Sicherungen in data/backups: {len(archive)}. Setz BANKPOCKET_BACKUP_PASSWORT, dann "
+              "verschlüsselt sie die nächste Sicherung.")
     reste = klartext_reste(settings)
     if not reste:
         print("Keine unverschlüsselten Kopien gefunden.")

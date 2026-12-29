@@ -299,8 +299,9 @@ Spätere Befehle laufen im Container, z. B. `docker compose exec -u bankpocket b
 
 Danach liegt die alte, unverschlüsselte Datei noch als `bankpocket.db.klartext-…` da (ebenso frühere Kopien wie
 `bankpocket.db.vor-…`). Läuft BankPocket wieder, entfernst du sie mit `python -m bankpocket.datenbank klartext-loeschen`
-(überschreibt und löscht). Die tägliche Sicherung legt den Schlüssel als `db.key` mit ins Archiv: zur Wiederherstellung
-genügt das Sicherungspasswort. **Ohne Schlüssel und ohne Sicherung ist die Datenbank verloren.** Der Schutz gilt gegen
+(überschreibt und löscht). Mit gesetztem `BANKPOCKET_BACKUP_PASSWORT` (siehe unten) legt die tägliche Sicherung den Schlüssel
+als `db.key` mit ins Archiv: zur Wiederherstellung genügt das Sicherungspasswort. Ohne Sicherungspasswort fehlt er dort, bewahre
+die Schlüsseldatei dann selbst getrennt auf. **Ohne Schlüssel und ohne Sicherung ist die Datenbank verloren.** Der Schutz gilt gegen
 Kopien der Datei (Sicherungen, gestohlene Platte, andere Dienste auf dem Rechner) – nicht gegen jemanden, der als der
 Benutzer von BankPocket auf dem laufenden Server arbeitet.
 
@@ -317,7 +318,8 @@ BANKPOCKET_BACKUP_ZIEL=meinecloud:Backup/BankPocket
 
 Das Ziel ist ein [rclone](https://rclone.org)-Ziel (einmal mit `rclone config` einrichten – pCloud, Nextcloud,
 S3 und viele mehr) oder ein Ordner, z. B. auf einer zweiten Platte. Hochgeladen wird nur verschlüsselt (AES-256);
-der Cloud-Anbieter sieht nur eine unlesbare Datei. **Mit Docker** fehlt rclone im Image; dort `data/backups/` vom Server aus
+der Cloud-Anbieter sieht nur eine unlesbare Datei. War das Ziel nicht erreichbar, reicht die nächste Sicherung die fehlenden
+nach. Frühere unverschlüsselte Sicherungen werden mit dem neuen Passwort verschlüsselt. **Mit Docker** fehlt rclone im Image; dort `data/backups/` vom Server aus
 kopieren (mit gesetztem Passwort sind die Dateien schon verschlüsselt). **Das Passwort gehört in den Passwortmanager** – liegt es nur auf
 dem Server, ist die Sicherung nach einem Ausfall wertlos.
 
@@ -327,8 +329,14 @@ Wiederherstellen:
 python -m bankpocket.backup entschluesseln bankpocket-2026-10-04.tar.gz.enc   # mit dem Passwort aus der .env
 # oder ganz ohne BankPocket:
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -in bankpocket-2026-10-04.tar.gz.enc -out sicherung.tar.gz
-tar -xzf sicherung.tar.gz -C data/     # BankPocket vorher beenden
+# BankPocket beenden, dann:
+cp -a data data.vorher                                                        # falls doch noch etwas daraus gebraucht wird
+find data \( -name '*.db-wal' -o -name '*.db-shm' \) -delete                   # sonst kommt der neuere Stand wieder zum Vorschein
+tar -xzf sicherung.tar.gz -C data/
 ```
+
+Ist die Datenbank verschlüsselt, gehört `data/db.key` danach an den Ort aus `BANKPOCKET_DB_KEY_FILE`. Läuft alles, lösch
+`data.vorher` und die entschlüsselte `sicherung.tar.gz`.
 
 Die Server-Festplatte zusätzlich zu verschlüsseln schützt bei Diebstahl des Servers.
 
