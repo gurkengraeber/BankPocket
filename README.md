@@ -323,6 +323,22 @@ Die Server-Festplatte zusätzlich zu verschlüsseln schützt bei Diebstahl des S
 - Push-Inhalte Ende-zu-Ende verschlüsselt; FinTS-Protokoll landet nicht im Log
 - Container läuft ohne Root-Rechte
 
+### Sicherheitsprüfung
+
+Am 29.12.2026 hat Claude (KI) den Code auf Sicherheit geprüft: Anmeldung und Sitzungen, Verschlüsselung und Sicherung,
+die Anbindungen an Banken und Dienste, CSV-Import, Oberfläche und Docker-Aufbau. Dazu liefen automatische Prüfungen auf
+bekannte Lücken in den verwendeten Paketen. Was dabei auffiel, ist behoben und steht in den
+[Änderungen](docs/AENDERUNGEN.md).
+
+**Das ersetzt keine Prüfung durch unabhängige Fachleute.** Die gab es bisher nicht. Der Code entsteht zum großen Teil mit
+KI; schau ihn dir an, bevor du Bankdaten einträgst. Bekannte Schwachpunkte:
+
+- Wer den laufenden Server übernimmt, kommt an alles, auch an die Bank-PINs: BankPocket muss sie für den Abruf entschlüsseln.
+- Es gibt keinen zweiten Faktor für die Anmeldung. Deshalb gehört BankPocket ins Heimnetz oder ins VPN, nie offen ins Internet.
+- `scripts/auto_deploy.sh` übernimmt neue Stände ungeprüft von GitHub. Wer das nicht will, aktualisiert von Hand.
+
+Lücke gefunden? Bitte nicht als öffentliches Issue mit Einzelheiten, sondern erst nur kurz um Kontakt bitten.
+
 ## Was deinen Server verlässt
 
 Es gibt keinen BankPocket-Dienst und keine Nutzungsstatistik. Verbindungen nach außen gehen nur hierhin:
@@ -353,6 +369,38 @@ Es gibt keinen BankPocket-Dienst und keine Nutzungsstatistik. Verbindungen nach 
   Konto wird zum Depot mit allen Positionen, Kaufkursen und Plus/Minus seit Kauf; für einen neuen Stand einfach
   die nächste Depotübersicht in dasselbe Konto importieren.
 - Exodus (BTC/ETH-Adressen) und Monero gibt es noch nicht – bis dahin als manuelles Konto unter „Crypto“.
+
+## Häufige Fragen
+
+**Wird FinTS nicht wegen PSD2 abgeschaltet?** Nicht allgemein. Der Standard wird weiter gepflegt, die
+[letzte Änderung](https://www.fints.org/de/spezifikation/aenderungen) ist vom Dezember 2026. Einzelne Banken schränken
+FinTS aber ein: Bei der 1822direkt gehen seit September 2025
+[keine Überweisungen mehr, Kontostand und Umsätze weiterhin](https://help.outbankapp.com/en/kb/articles/1822direkt-fints-zalungen-zum-16092025-eingestellt).
+Ob weitere folgen, weiß niemand sicher. Für einige Banken gibt es den Weg über Enable Banking, für alle den CSV-Import.
+
+**Ist jemand zwischen mir und meiner Bank?** Bei FinTS-Banken, Trade Republic und Binance nicht, der Abruf geht direkt
+dorthin. Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise und PayPal laufen über den Dienst Enable
+Banking. Alles Weitere steht unter [Was deinen Server verlässt](#was-deinen-server-verlässt).
+
+**Kann BankPocket Geld überweisen?** Nein, dafür gibt es keinen Code. FinTS selbst kann je nach Bank Überweisungen, und
+deine Zugangsdaten liegen verschlüsselt auf deinem Server. Gib deshalb nie eine TAN oder App-Anfrage frei, die du nicht
+selbst ausgelöst hast. Ob deine Bank einen reinen Lesezugang anbietet, weiß nur sie. Bei Binance reicht ein
+API-Schlüssel, der nur lesen darf.
+
+**Kann ich eine eigene oder lokale KI nutzen?** Ja, jeden Dienst mit OpenAI-kompatibler Schnittstelle, siehe
+[Kategorien mit KI](#5-kategorien-mit-ki-optional). Ganz ohne KI geht es auch.
+
+**Können mehrere Personen BankPocket nutzen?** Noch nicht getrennt: Es gibt ein Passwort je Installation. Bis dahin hilft
+nur eine eigene Installation pro Person.
+
+**Was ist anders als bei Actual Budget?** [Actual Budget](https://actualbudget.org/) ist vor allem ein Haushaltsbuch: Du
+verteilst dein Geld auf Umschläge. BankPocket schaut auf das, was schon passiert: Es ruft deutsche Banken direkt per
+FinTS ab, erkennt Verträge und Abos und rechnet aus, was bis zum nächsten Gehalt frei ist. Wer streng nach Budget
+planen will, ist mit Actual Budget vermutlich besser bedient.
+
+**Was, wenn das Projekt einschläft?** BankPocket ist ein privates Hobbyprojekt, eine Zusage für die Zukunft gibt es
+nicht. Deine Daten liegen in einer SQLite-Datei auf deinem Server, und der Code ist frei (AGPL-3.0): Jeder darf ihn
+weiterführen. Was sich zuletzt getan hat, steht in den [Änderungen](docs/AENDERUNGEN.md).
 
 ## Funktionen im Detail
 
@@ -415,7 +463,7 @@ cd frontend && npm run dev
 
 Erkennung ohne Server testen: `python -m bankpocket.detect exports/mein-export.csv`
 
-API-Dokumentation (nach Login): `/api/docs`
+Beschreibung der API (OpenAPI, nach Login): `/api/openapi.json`
 
 ### Aufbau
 

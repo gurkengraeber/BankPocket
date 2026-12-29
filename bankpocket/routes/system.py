@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api")
 
 
 class LoginIn(BaseModel):
-    passwort: str
+    passwort: str = Field(max_length=1000)
 
 
 class GelesenIn(BaseModel):
@@ -58,13 +58,12 @@ def auth_status(request: Request, s: Session = Depends(get_db), ctx=Depends(get_
 @router.post("/login")
 def login(body: LoginIn, request: Request, response: Response, s: Session = Depends(get_db)):
     bremse = request.app.state.login_bremse
-    if bremse.gesperrt():
-        raise HTTPException(429, "Zu viele Fehlversuche – bitte 5 Minuten warten.")
     gespeichert = kv_get(s, "passwort_hash")
     if not gespeichert:
         raise HTTPException(409, "Noch kein Passwort gesetzt (python -m bankpocket.passwort).")
+    if not bremse.versuch():
+        raise HTTPException(429, "Zu viele Fehlversuche – bitte 5 Minuten warten.")
     if not pruefe_passwort(body.passwort, gespeichert):
-        bremse.fehlversuch()
         raise HTTPException(401, "Passwort falsch.")
     bremse.erfolg()
     https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"

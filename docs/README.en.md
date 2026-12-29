@@ -330,6 +330,15 @@ Encrypting the server's disk as well protects you if the server is stolen.
 - Push contents are end-to-end encrypted; the FinTS protocol does not end up in the log
 - The container runs without root privileges
 
+### Security review
+
+On 29 December 2026 Claude (AI) reviewed the code for security issues: login and sessions, encryption and backup, the
+connections to banks and services, CSV import, user interface and Docker setup. The findings are fixed and listed in the
+[changelog (German)](AENDERUNGEN.md). **This does not replace a review by independent experts**, which has not happened yet.
+Known weak points: whoever takes over the running server can read everything including bank PINs; there is no second
+factor for the login, so keep BankPocket on your home network or VPN; `scripts/auto_deploy.sh` installs new versions
+from GitHub unchecked.
+
 ## What leaves your server
 
 There is no BankPocket service and no usage tracking. Outgoing connections only go here:
@@ -355,6 +364,16 @@ There is no BankPocket service and no usage tracking. Outgoing connections only 
   added to the amount and pending or reverted rows are skipped; export one euro account per file
 - **Portfolio overview as CSV** (e.g. Consorsbank): same way, as a new account. It becomes a portfolio with all
   positions, purchase prices and gain/loss since purchase
+
+## Frequently asked questions
+
+- **Is FinTS being shut down because of PSD2?** Not in general; the standard is
+  [still maintained](https://www.fints.org/de/spezifikation/aenderungen). Some banks restrict it, though: 1822direkt
+  [dropped transfers in September 2025, balances and transactions still work](https://help.outbankapp.com/en/kb/articles/1822direkt-fints-zalungen-zum-16092025-eingestellt).
+- **Is anyone between me and my bank?** Not for FinTS banks, Trade Republic and Binance. Bank Norwegian, N26, Revolut,
+  Commerzbank, Santander, bunq, Wise and PayPal go through Enable Banking.
+- **Can BankPocket transfer money?** No, there is no code for it. Never approve a request you did not trigger yourself.
+- **Can several people use it?** Not separately yet: there is one password per installation.
 
 ## Features in detail
 
@@ -417,7 +436,7 @@ cd frontend && npm run dev
 
 Test detection without a server: `python -m bankpocket.detect exports/my-export.csv`
 
-API documentation (after login): `/api/docs`
+API description (OpenAPI, after login): `/api/openapi.json`
 
 Code, comments and identifiers are in German. The layout of the code base is listed in the
 [German README](../README.md#aufbau).

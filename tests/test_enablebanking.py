@@ -162,6 +162,37 @@ def test_fremde_adresse_wird_uebergangen(schluessel, monkeypatch):
         q.abrufen()
 
 
+def test_fremde_ablehnung_bricht_nichts_ab(schluessel, monkeypatch):
+    monkeypatch.setattr("bankpocket.fetchers.enablebanking.WARTEN_AUF_BANK", 0.3)
+    _, pem = schluessel
+    q = quelle(pem, api(), verbindung_id=3)
+    q.ia.eingabe({"code": "state=bp3-000000000000&error=access_denied&error_description=Ruf+hier+an"})
+    with pytest.raises(FreigabeNoetig):
+        q.abrufen()
+
+
+def test_rueckkehr_erreicht_nur_enable_banking(tmp_path, monkeypatch):
+    """Die Rückkehr-Adresse braucht keine Anmeldung – sie darf keinem wartenden FinTS-Abruf dazwischenfunken."""
+    from fastapi.testclient import TestClient
+
+    from bankpocket.api import create_app
+    from bankpocket.config import Settings
+    from bankpocket.db import Connection
+    app = create_app(Settings(data_dir=tmp_path, scheduler=False))
+    with app.state.ctx.session_factory() as s:
+        for art in ("fints", "enablebanking"):
+            s.add(Connection(art=art, bank="x", name="x", blz="", server_url="", login_enc="", pin_enc=""))
+            s.flush()
+        s.commit()
+    gesehen = []
+    monkeypatch.setattr(app.state.ctx.manager, "eingabe", lambda nr, daten: gesehen.append(nr))
+    c = TestClient(app, follow_redirects=False)
+    for nr in (1, 2, 77):
+        for rest in ({"code": "X"}, {"error": "X"}):
+            assert c.get("/api/enablebanking/callback", params={"state": f"bp{nr}-0123456789ab", **rest}).status_code == 303
+    assert gesehen == [2, 2]
+
+
 def test_rueckkehr_adresse_nur_https():
     from starlette.requests import Request
 

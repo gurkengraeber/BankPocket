@@ -73,6 +73,11 @@ def code_aus_eingabe(text: str) -> tuple[str, str | None]:
     return text, None
 
 
+def _state(text: str) -> str | None:
+    text = (text or "").strip()
+    return (parse_qs(urlparse(text).query or text.lstrip("?")).get("state") or [None])[0] if "state=" in text else None
+
+
 def fehler_aus_eingabe(text: str) -> str | None:
     """Lehnt die Bank ab, steht in der Rückkehr-Adresse statt des Codes ein Fehler (error, error_description)."""
     text = (text or "").strip()
@@ -203,9 +208,10 @@ class EnableBankingSource:
             if not eingabe or not eingabe.get("code"):
                 raise FreigabeNoetig("Die Freigabe bei der Bank wurde nicht abgeschlossen.")
             abgelehnt = fehler_aus_eingabe(str(eingabe["code"]))
-            if abgelehnt:
+            zurueck_state = _state(str(eingabe["code"]))
+            if abgelehnt and zurueck_state in (None, state):
                 raise FetchError(f"Die Freigabe bei {self.bank_name} ist gescheitert. Meldung: {abgelehnt}")
-            code, zurueck_state = code_aus_eingabe(str(eingabe["code"]))
+            code, _ = code_aus_eingabe(str(eingabe["code"]))
             if not zurueck_state or zurueck_state == state:
                 break
             # Fremder oder veralteter state (alte Adresse, fremder Aufruf der Rückkehr-Adresse): nicht abbrechen,

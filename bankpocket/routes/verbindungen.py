@@ -243,13 +243,16 @@ def verbindung_loeschen(conn_id: int, s: Session = Depends(get_db), ctx=Depends(
 
 @router.get("/enablebanking/callback")
 def enablebanking_rueckkehr(state: str = "", code: str = "", error: str = "", error_description: str = "",
-                           ctx=Depends(get_ctx)):
+                           s: Session = Depends(get_db), ctx=Depends(get_ctx)):
     """Die Bank leitet hierher zurück; der Code geht an den wartenden Abruf, dann zurück in die App."""
-    m = re.fullmatch(r"bp(\d+)-[0-9a-f]{12}", state)
-    if m and code:
+    m = re.fullmatch(r"bp(\d{1,9})-[0-9a-f]{12}", state)
+    # Diese Adresse ist ohne Anmeldung erreichbar: nur an Enable-Banking-Abrufe weitergeben, nie an andere
+    c = s.get(Connection, int(m.group(1))) if m else None
+    offen = c is not None and c.art == "enablebanking"
+    if offen and code:
         # samt state weiterreichen: Der Abruf nimmt den Code nur an, wenn der state zu seiner Freigabe gehört
         ctx.manager.eingabe(int(m.group(1)), {"code": urlencode({"state": state, "code": code})})
-    elif m and error:
+    elif offen and error:
         ctx.manager.eingabe(int(m.group(1)), {"code": urlencode({"state": state, "error": error,
                                                                 "error_description": error_description})})
     ziel = f"/#/verbindung/{m.group(1)}" if m else "/"
