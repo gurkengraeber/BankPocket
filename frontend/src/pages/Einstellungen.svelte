@@ -30,6 +30,9 @@
   let pushArbeitet = $state(false);
   let ki = $state<any>(null);
   let kiSchluessel = $state('');
+  let kiEigene = $state(false); // eigener Dienst statt Mistral
+  let kiAdresse = $state('');
+  let kiModell = $state('');
   let kiArbeitet = $state(false);
   let eigeneNamen = $state('');
   let namenArbeitet = $state(false);
@@ -233,11 +236,11 @@
   <h2 class="abschnitt">Kategorien mit KI</h2>
   <div class="karte p-4">
     <div class="flex items-center justify-between gap-2 text-[15px] font-semibold">
-      Mistral ordnet unbekannte Händler ein
-      <Info label="Was an Mistral geht" text="Gesendet werden nur Händlername und gekürzter Verwendungszweck, ohne IBAN, Beträge oder Nummern. Überweisungen an Privatpersonen bleiben auf deinem Server. Jeder Händler wird einmal gefragt." />
+      KI ordnet unbekannte Händler ein
+      <Info label="Was an die KI geht" text="Gesendet werden nur Händlername und gekürzter Verwendungszweck, ohne IBAN, Beträge oder Nummern. Überweisungen an Privatpersonen bleiben auf deinem Server. Jeder Händler wird einmal gefragt." />
     </div>
     {#if ki}
-      {#if ki.schluessel_gesetzt}
+      {#if ki.eingerichtet}
         <button class="zeile -mx-4 mt-2 w-[calc(100%+2rem)] !px-4" disabled={kiArbeitet} onclick={() => kiSpeichern({ aktiv: !ki.aktiv })}>
           <span class="flex-1 text-[15px]">Nach jedem Abruf automatisch</span>
           <Schalter an={ki.aktiv} />
@@ -245,24 +248,45 @@
         {#if ki.letzte_meldung}
           <p class="mt-2 rounded-xl bg-warn-soft p-3 text-[13px] text-warn">{ki.letzte_meldung}</p>
         {/if}
-        <div class="mt-3 text-[13px] text-muted">{ki.offen ? `${ki.offen} Händler offen` : 'Alle Händler eingeordnet'}</div>
+        <div class="mt-3 flex flex-wrap gap-x-3 break-all text-[13px] text-muted"><span>{ki.adresse ?? 'Mistral'}</span><span>{ki.modell}</span></div>
+        <div class="mt-1 text-[13px] text-muted">{ki.offen ? `${ki.offen} Händler offen` : 'Alle Händler eingeordnet'}</div>
         <div class="mt-3 flex gap-2">
           <button class="knopf-akzent flex-1 !py-3" disabled={kiArbeitet || !ki.offen} onclick={kiEinordnen}>
             {kiArbeitet ? 'Ordnet ein …' : 'Jetzt einordnen'}
           </button>
-          <button class="knopf-sekundaer !py-3" disabled={kiArbeitet} onclick={() => kiSpeichern({ schluessel: '', aktiv: false })}>Schlüssel entfernen</button>
+          <button class="knopf-sekundaer !py-3" disabled={kiArbeitet} onclick={() => kiSpeichern({ adresse: '', schluessel: '', aktiv: false })}>KI entfernen</button>
         </div>
         {#if ki.eingeordnet}
           <button class="mt-3 text-[13px] font-medium text-accent" onclick={kiVergessen}>KI-Einordnungen zurücksetzen</button>
         {/if}
       {:else}
-        <form class="mt-4 space-y-3" onsubmit={(e) => { e.preventDefault(); kiSpeichern({ schluessel: kiSchluessel, aktiv: true }); }}>
+        <form class="mt-4 space-y-3" onsubmit={(e) => { e.preventDefault(); kiSpeichern(kiEigene ? { adresse: kiAdresse, modell: kiModell, schluessel: kiSchluessel, aktiv: true } : { adresse: '', schluessel: kiSchluessel, aktiv: true }); }}>
           <div>
-            <label class="label" for="ki-key">API-Schlüssel von console.mistral.ai</label>
+            <label class="label" for="ki-dienst">Dienst</label>
+            <select id="ki-dienst" class="feld" value={kiEigene ? 'eigene' : 'mistral'} onchange={(e) => { kiEigene = e.currentTarget.value === 'eigene'; kiSchluessel = ''; }}>
+              <option value="mistral">Mistral</option>
+              <option value="eigene">Eigener Dienst (OpenAI-kompatibel)</option>
+            </select>
+          </div>
+          {#if kiEigene}
+            <div>
+              <label class="label" for="ki-adresse">Adresse</label>
+              <input id="ki-adresse" class="feld" type="url" placeholder="http://192.168.1.10:11434/v1" autocomplete="off" spellcheck="false" bind:value={kiAdresse} />
+            </div>
+            <div>
+              <label class="label" for="ki-modell">Modell</label>
+              <input id="ki-modell" class="feld" placeholder="Name, wie ihn der Dienst nennt" autocomplete="off" autocapitalize="off" spellcheck="false" bind:value={kiModell} />
+            </div>
+          {/if}
+          <div>
+            <label class="label" for="ki-key">{kiEigene ? 'API-Schlüssel (falls nötig)' : 'API-Schlüssel von console.mistral.ai'}</label>
             <input id="ki-key" class="feld" type="password" autocomplete="off" spellcheck="false" bind:value={kiSchluessel} />
           </div>
-          <button class="knopf-akzent w-full !py-3" disabled={!kiSchluessel || kiArbeitet}>Schlüssel speichern</button>
-          <p class="text-[13px] text-muted">Wird verschlüsselt auf deinem Server gespeichert. Kostet meist unter 10 Cent im Monat.</p>
+          <button class="knopf-akzent w-full !py-3" disabled={(kiEigene ? !kiAdresse.trim() || !kiModell.trim() : !kiSchluessel) || kiArbeitet}>Speichern</button>
+          <p class="text-[13px] leading-relaxed text-muted">
+            Der Schlüssel wird verschlüsselt auf deinem Server gespeichert.
+            {kiEigene ? 'Händlernamen und Verwendungszwecke gehen an diese Adresse. Nutze http:// nur im eigenen Netz.' : 'Kostet meist unter 10 Cent im Monat.'}
+          </p>
         </form>
       {/if}
     {/if}

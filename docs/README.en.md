@@ -79,7 +79,8 @@ Revolut, Commerzbank, Santander, bunq, Wise and PayPal · everything else by
 - **Transactions**: search by text, category and tag; per transaction category, tags, note, internal transfer
   and contract assignment; new transactions stay marked until you read them; unclear ones are sorted in bulk
 - **Categories** assigned automatically from a large merchant list and the bank's booking text; BankPocket learns
-  from your corrections. Optionally **Mistral** (Mistral API) classifies unknown merchants
+  from your corrections. Optionally an **AI** (Mistral or your own OpenAI-compatible service, local ones
+  included) classifies unknown merchants
 - **Web app** in a light or dark design: like an app on the phone (with push notifications), a dashboard with
   key figures on the desktop
 - **Privacy**: no BankPocket cloud – PINs are stored encrypted on your server, FinTS banks are contacted directly;
@@ -252,6 +253,11 @@ then classifies the merchants that no rule recognises – each one only once.
 - Your rules and your own corrections always take precedence.
 - Model: Mistral 5 Nano. Cost: a few cents on the first run, usually under 10 cents a month afterwards.
 
+**Another or a local AI:** choose “Eigener Dienst (OpenAI-kompatibel)” there and enter address and model, for example
+`http://192.168.1.10:11434/v1` for Ollama on your home network. A key is only needed if the service asks for one.
+When BankPocket runs in Docker, `localhost` means the container – use the machine's address on your home network.
+Small models classify less accurately.
+
 ## 6. Backup
 
 Everything important is in `data/`:
@@ -334,7 +340,7 @@ There is no BankPocket service and no usage tracking. Outgoing connections only 
 | Trade Republic | additionally the ISINs in your other portfolios, to fetch their price history | only if Trade Republic is connected |
 | Enable Banking | transactions and balances pass through this intermediary | only for Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal |
 | Google, DuckDuckGo as fallback | web address of known merchants (e.g. `netflix.com`) to fetch the logo – this reveals which merchants you use, but no amounts or transactions | once per merchant; cannot be switched off yet |
-| Mistral | merchant name and shortened payment reference; for “Frage zu deinen Buchungen” the question and your categories | only with your own API key |
+| Mistral or your own AI service | merchant name and shortened payment reference; for “Frage zu deinen Buchungen” the question and your categories | only if you set up an AI |
 | Your browser's push service | end-to-end encrypted notifications | only with push enabled |
 | Your backup target | encrypted backup | only if set up |
 

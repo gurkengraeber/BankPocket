@@ -117,7 +117,7 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   laufende und das letzte Jahr, antippbar bis zur Buchung (zum Nachschlagen, keine Steuerberatung).
 - **Verlauf je Kategorie**: In den Analysen unter den Kategorien – Kategorie wählen, zwölf Monate als Balken mit
   Durchschnitt.
-- **Frage zu deinen Buchungen** (Analysen, braucht den Mistral-Schlüssel): Fragen wie „Wie viel für Restaurants im
+- **Frage zu deinen Buchungen** (Analysen, braucht eine eingerichtete KI): Fragen wie „Wie viel für Restaurants im
   Sommer?“. An die KI gehen nur die Frage, das Datum und die Namen deiner Kategorien; sie übersetzt das in einen
   Auftrag (Summe, Durchschnitt, Verlauf, Rangliste, Vergleich), gerechnet und geantwortet wird auf deinem Server.
   Beträge, Buchungen und Empfänger werden nie gesendet – nenne in der Frage selbst nur, was du preisgeben willst.
