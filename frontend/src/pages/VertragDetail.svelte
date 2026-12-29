@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BellRing, CalendarDays, Check, ChevronRight, Hourglass, Link2, Pencil, Plus, Repeat, Search, TrendingDown, TrendingUp, Undo2 } from '@lucide/svelte';
+  import { BellRing, CalendarDays, Check, ChevronRight, Hourglass, Pencil, Plus, Search, TrendingDown, TrendingUp, Undo2 } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import Amount from '../components/Amount.svelte';
   import BuchungDetail from '../components/BuchungDetail.svelte';
@@ -7,6 +7,7 @@
   import Auswahl from '../components/Auswahl.svelte';
   import DatumFeld from '../components/DatumFeld.svelte';
   import KategorieWahl from '../components/KategorieWahl.svelte';
+  import Schalter from '../components/Schalter.svelte';
   import Sheet from '../components/Sheet.svelte';
   import VersicherungSheet from '../components/VersicherungSheet.svelte';
   import { VERWALTUNG } from '../lib/versicherung';
@@ -22,13 +23,8 @@
 
   let { id }: { id: number } = $props();
 
-  const METHODE: Record<string, string> = {
-    sepa: 'SEPA-Lastschrift (Mandat)',
-    gegenpartei: 'Empfänger, Betrag und Rhythmus',
-    paypal: 'PayPal-Händler',
-  };
-
   let v = $state<any>(null);
+  let alleZahlungen = $state(false);
   let kategorien = $state<{ ausgabe: string[]; einnahme: string[] } | null>(null);
   let bearbeiten = $state(false);
   let neuerName = $state('');
@@ -255,34 +251,20 @@
         <Amount wert={Math.abs(Number(v.betrag))} farbig={v.typ === 'einnahme'} klasse="text-[38px] font-bold tracking-tight" />
         <Pencil size={16} class="text-muted" />
       </button>
-      <button class="flex items-center gap-1.5 text-[15px] text-muted" onclick={() => (rhythmusOffen = true)} aria-label="Rhythmus ändern">
-        <span>{TURNUS[v.turnus]}{#if v.turnus !== 'monatlich'} · Ø <Amount wert={v.monatlich} /> pro Monat{/if}</span>
-        <Pencil size={14} class="text-muted" />
-      </button>
+      <span class="text-[15px] text-muted">{TURNUS[v.turnus]}{#if v.turnus !== 'monatlich'}, im Schnitt <Amount wert={v.monatlich} /> im Monat{/if}</span>
       <div class="mt-3 grid w-full max-w-sm grid-cols-2 gap-2 text-left">
         <div class="rounded-2xl bg-card px-3.5 py-2.5">
-          <div class="text-[12px] text-muted">Aufs Jahr gerechnet</div>
+          <div class="text-[12px] text-muted">Im Jahr</div>
           <Amount wert={Math.abs(Number(v.jaehrlich))} klasse="text-[17px] font-semibold" />
-          <div class="text-[11px] text-faint">aktueller Betrag</div>
         </div>
         <div class="rounded-2xl bg-card px-3.5 py-2.5">
-          <div class="text-[12px] text-muted">Letzte 12 Monate</div>
+          <div class="text-[12px] text-muted">Gezahlt in 12 Monaten</div>
           <Amount wert={Math.abs(Number(v.gezahlt_12_monate))} klasse="text-[17px] font-semibold" />
-          <div class="text-[11px] text-faint">tatsächlich gebucht{Number(v.rueckzahlungen) > 0 ? ', abzüglich Rückzahlungen' : ''}</div>
         </div>
       </div>
       <div class="mt-3 flex flex-wrap justify-center gap-2">
         {#if v.anteil_prozent < 100}
-          <span class="pill bg-accent-soft text-accent">Dein Anteil {v.anteil_prozent} % · {euro(Math.abs(Number(v.mein_betrag)))}</span>
-        {/if}
-        {#if v.betrag_fix}
-          <span class="pill bg-card-hi text-muted">Betrag von dir festgelegt</span>
-        {/if}
-        {#if v.turnus_fix}
-          <span class="pill bg-card-hi text-muted">Rhythmus von dir festgelegt</span>
-        {/if}
-        {#if v.gekuendigt_zum}
-          <span class="pill bg-card-hi text-muted"><Check size={14} /> Gekündigt zum {datum(v.gekuendigt_zum)}</span>
+          <span class="pill bg-accent-soft text-accent">Dein Anteil {euro(Math.abs(Number(v.mein_betrag)))}</span>
         {/if}
         {#if v.status === 'ueberfaellig'}
           <span class="pill bg-warn-soft text-warn"><Hourglass size={14} /> {v.tage_ueberfaellig} Tage überfällig</span>
@@ -293,7 +275,7 @@
           {@const gut = v.typ === 'einnahme' || v.sparen ? v.betrag_gestiegen : v.betrag_gesunken}
           <span class="pill {gut ? 'bg-accent-soft text-pos' : 'bg-warn-soft text-warn'}">
             {#if v.betrag_gestiegen}<TrendingUp size={14} />{:else}<TrendingDown size={14} />{/if}
-            {v.betrag_gestiegen ? 'gestiegen' : 'gesunken'} · vorher {euro(Math.abs(Number(v.vorheriger_betrag)))}
+            {v.betrag_gestiegen ? 'Gestiegen' : 'Gesunken'}, vorher {euro(Math.abs(Number(v.vorheriger_betrag)))}
           </span>
         {/if}
       </div>
@@ -302,14 +284,13 @@
     {#if v.turnus_vorschlag}
       <div class="karte mt-4 p-4">
         <div class="flex items-start gap-3">
-          <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"><Repeat size={20} /></span>
           <div class="min-w-0 flex-1">
             <div class="text-[16px] font-semibold">Läuft er jetzt {RHYTHMUS_TEXT[v.turnus_vorschlag]}?</div>
-            <p class="mt-0.5 text-[14px] text-muted">Die letzten Zahlungen kamen {RHYTHMUS_TEXT[v.turnus_vorschlag]} – bisher steht hier „{RHYTHMUS_TEXT[v.turnus]}“.</p>
+            <p class="mt-0.5 text-[14px] text-muted">Die letzten Zahlungen kamen {RHYTHMUS_TEXT[v.turnus_vorschlag]}, eingetragen ist „{RHYTHMUS_TEXT[v.turnus]}“.</p>
           </div>
         </div>
         <div class="mt-3 grid grid-cols-2 gap-2">
-          <button class="knopf-primaer" onclick={() => antworten('rhythmus', true)}>Ja, übernehmen</button>
+          <button class="knopf-akzent" onclick={() => antworten('rhythmus', true)}>Ja, übernehmen</button>
           <button class="knopf-sekundaer" onclick={() => antworten('rhythmus', false)}>Nein, so lassen</button>
         </div>
       </div>
@@ -319,18 +300,16 @@
       {@const f = v.folgezahlung.buchungen[v.folgezahlung.buchungen.length - 1]}
       <div class="karte mt-4 p-4">
         <div class="flex items-start gap-3">
-          <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"><Link2 size={20} /></span>
           <div class="min-w-0 flex-1">
             <div class="text-[16px] font-semibold">Ist das derselbe Vertrag?</div>
             <p class="mt-0.5 text-[14px] text-muted">
-              Nach der letzten Zahlung kam{v.folgezahlung.buchungen.length > 1 ? 'en' : ''} {v.folgezahlung.buchungen.length > 1 ? `${v.folgezahlung.buchungen.length} Buchungen` : 'eine Buchung'} von „{f.gegenpartei || f.verwendungszweck}“ –
-              ähnlich genug, dass es dieser Vertrag sein könnte.
+              Nach der letzten Zahlung kam{v.folgezahlung.buchungen.length > 1 ? 'en' : ''} {v.folgezahlung.buchungen.length > 1 ? `${v.folgezahlung.buchungen.length} Buchungen` : 'eine Buchung'} von „{f.gegenpartei || f.verwendungszweck}“.
             </p>
-            <div class="mt-1.5 text-[14px]">{datum(f.datum)} · <Amount wert={f.betrag} vorzeichen farbig /></div>
+            <div class="mt-1.5 flex gap-3 text-[14px]">{datum(f.datum)} <Amount wert={f.betrag} vorzeichen farbig /></div>
           </div>
         </div>
         <div class="mt-3 grid grid-cols-2 gap-2">
-          <button class="knopf-primaer" onclick={() => antworten('folgezahlung', true)}>Ja, gehört dazu</button>
+          <button class="knopf-akzent" onclick={() => antworten('folgezahlung', true)}>Ja, gehört dazu</button>
           <button class="knopf-sekundaer" onclick={() => antworten('folgezahlung', false)}>Nein, ein anderer</button>
         </div>
       </div>
@@ -339,13 +318,12 @@
     <div class="karte mt-6 divide-y divide-line text-[16px]">
       <a class="flex items-center justify-between gap-3 px-4 py-3.5 active:bg-card-hi" href="#/kalender">
         <span class="shrink-0 text-muted">{v.typ === 'einnahme' ? 'Nächster Eingang' : 'Nächste Zahlung'}</span>
-        <span class="flex items-center gap-1.5 whitespace-nowrap text-right">{datum(v.naechste_faelligkeit)}<span class="text-muted">· {inTagen(v.naechste_faelligkeit)}</span><CalendarDays size={16} class="shrink-0 text-faint" /></span>
+        <span class="flex items-center gap-1.5 whitespace-nowrap text-right"><span class="text-muted">{inTagen(v.naechste_faelligkeit)}</span>{datum(v.naechste_faelligkeit)}<CalendarDays size={16} class="shrink-0 text-faint" /></span>
       </a>
-      <!-- eine eigene Zeile statt nur eines Stifts hinter dem Text: so erkennt man, dass sich der Rhythmus einstellen lässt -->
       <button class="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left active:bg-card-hi" onclick={() => (rhythmusOffen = true)}>
         <span class="shrink-0 text-muted">Rhythmus</span>
         <span class="flex min-w-0 items-center gap-1.5 text-right">
-          <span class="truncate">{TURNUS[v.turnus]}</span>{#if v.turnus_fix}<span class="shrink-0 text-muted">· von dir</span>{/if}<ChevronRight size={18} class="shrink-0 text-faint" />
+          <span class="truncate">{TURNUS[v.turnus]}</span><ChevronRight size={18} class="shrink-0 text-faint" />
         </span>
       </button>
       {#if kategorien}
@@ -361,10 +339,6 @@
           />
         </div>
       {/if}
-      <div class="flex items-center justify-between gap-4 px-4 py-3.5">
-        <span class="text-muted">Erkannt über</span>
-        <span class="text-right">{v.quelle === 'manuell' ? 'Von dir angelegt' : (METHODE[v.methode] ?? v.methode)}</span>
-      </div>
     </div>
 
     <h2 class="abschnitt">Vertragsdaten</h2>
@@ -373,7 +347,7 @@
         <div class="px-4 py-3.5">
           <div class="flex items-center justify-between gap-4">
             <span class="text-muted">Kündigen bis</span>
-            <span class={v.kuendigung.tage <= 30 ? 'font-semibold text-warn' : ''}>{datum(v.kuendigung.kuendigen_bis)} <span class="font-normal text-muted">· {inTagen(v.kuendigung.kuendigen_bis)}</span></span>
+            <span class={v.kuendigung.tage <= 30 ? 'font-semibold text-warn' : ''}><span class="mr-1.5 font-normal text-muted">{inTagen(v.kuendigung.kuendigen_bis)}</span>{datum(v.kuendigung.kuendigen_bis)}</span>
           </div>
           <div class="mt-1 text-[13px] text-muted">
             {v.verlaengerung_monate ? `Sonst läuft der Vertrag bis ${datum(v.kuendigung.ende)} weiter.` : `Der Vertrag endet am ${datum(v.kuendigung.ende)}.`}
@@ -382,7 +356,7 @@
       {:else if v.kuendigung?.jederzeit}
         <div class="flex items-center justify-between gap-4 px-4 py-3.5">
           <span class="text-muted">Kündbar</span>
-          <span class="text-right">jederzeit · Frist {v.kuendigung.frist}<span class="block text-[13px] text-muted">heute gekündigt endet er am {datum(v.kuendigung.ende)}</span></span>
+          <span class="text-right">jederzeit<span class="block text-[13px] text-muted">bei Kündigung heute zum {datum(v.kuendigung.ende)}</span></span>
         </div>
       {:else if v.kuendigung?.verpasst}
         <div class="flex items-center justify-between gap-4 px-4 py-3.5"><span class="text-muted">Laufzeit</span><span>endete am {datum(v.kuendigung.ende)}</span></div>
@@ -397,56 +371,57 @@
         <button class="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left" onclick={() => (versOffen = true)}>
           <span class="text-muted">Verwaltet über</span>
           <span class="flex min-w-0 items-center gap-1.5 {v.verwaltet_ueber ? '' : 'text-accent'}">
-            <span class="truncate">{v.verwaltet_ueber ? [VERWALTUNG[v.verwaltet_ueber], v.verwaltet_name].filter(Boolean).join(' · ') : 'Makler, App, direkt …'}</span><ChevronRight size={18} class="shrink-0" />
+            <span class="truncate">{v.verwaltet_ueber ? [VERWALTUNG[v.verwaltet_ueber], v.verwaltet_name].filter(Boolean).join(', ') : 'Eintragen'}</span><ChevronRight size={18} class="shrink-0" />
           </span>
         </button>
       {/if}
-      <button class="flex w-full items-center justify-between px-4 py-3.5 text-accent" onclick={datenOeffnen}>
+      <button class="flex w-full items-center justify-between px-4 py-3.5 text-left text-accent" onclick={datenOeffnen}>
         <span>{v.kuendigung || v.art || v.vertragsnummer || v.notiz ? 'Vertragsdaten bearbeiten' : 'Art, Laufzeit und Kündigungsfrist eintragen'}</span>
         <ChevronRight size={18} />
       </button>
       {#if v.typ === 'ausgabe' && v.gekuendigt_zum}
         <div class="flex items-center gap-3 px-4 py-3">
           <Check size={20} class="shrink-0 text-pos" />
-          <span class="min-w-0 flex-1">Gekündigt zum {datum(v.gekuendigt_zum)}<span class="block text-[13px] text-muted">Danach rechnet BankPocket nicht mehr mit Abbuchungen.</span></span>
+          <span class="min-w-0 flex-1">Gekündigt zum {datum(v.gekuendigt_zum)}</span>
           <button class="shrink-0 text-[14px] font-medium text-accent" onclick={() => aendern({ gekuendigt_zum: null })}>Zurücknehmen</button>
         </div>
       {:else if v.typ === 'ausgabe'}
         <button class="flex w-full items-center gap-3 px-4 py-3 text-left" onclick={() => aendern({ kuendigen: !v.kuendigen })} aria-pressed={v.kuendigen}>
           <BellRing size={20} class="shrink-0 {v.kuendigen ? 'text-accent' : 'text-muted'}" />
           <span class="min-w-0 flex-1">
-            <span class="block">Will ich kündigen</span>
+            <span class="block">An die Kündigung erinnern</span>
             <span class="block text-[13px] text-muted">
-              {v.kuendigung?.kuendigen_bis ? 'Erinnert 30, 7 und 1 Tag vor dem letzten Termin' : 'Erinnert eine Woche vor der nächsten Abbuchung'}
+              {v.kuendigung?.kuendigen_bis ? '30, 7 und 1 Tag vor dem letzten Termin' : 'Eine Woche vor der nächsten Abbuchung'}
             </span>
           </span>
-          <span class="relative h-7 w-12 shrink-0 rounded-full transition-colors {v.kuendigen ? 'bg-accent' : 'bg-line'}">
-            <span class="absolute top-0.5 size-6 rounded-full bg-white shadow transition-all {v.kuendigen ? 'left-[22px]' : 'left-0.5'}"></span>
-          </span>
+          <Schalter an={v.kuendigen} />
         </button>
         <!-- eine Aktion, kein Status: ein Knopf zum Eintragen, kein Häkchen -->
         <div class="flex w-full items-center justify-between gap-3 px-4 py-3">
           <span class="min-w-0">
             <span class="block">Schon gekündigt?</span>
-            <span class="block text-[13px] text-muted">Dann trag es ein – der Vertrag endet zum {datum(v.kuendigung?.ende ?? heuteIso())}{v.kuendigung ? '' : ' (trag Laufzeit und Frist ein, dann stimmt das Datum)'}</span>
+            <span class="block text-[13px] text-muted">Endet dann zum {datum(v.kuendigung?.ende ?? heuteIso())}</span>
           </span>
           <button class="pill-accent shrink-0" onclick={() => aendern({ gekuendigt_zum: v.kuendigung?.ende ?? heuteIso() })}>Eintragen</button>
         </div>
       {/if}
     </div>
 
-    <h2 class="abschnitt">Zahlungen{#if v.zahlungen.length} <span class="font-semibold text-muted">({v.zahlungen.length}) · {euro(Math.abs(Number(v.gezahlt_gesamt)))}</span>{/if}</h2>
+    <h2 class="abschnitt flex items-baseline justify-between">Zahlungen{#if v.zahlungen.length}<Amount wert={Math.abs(Number(v.gezahlt_gesamt))} klasse="text-[15px] font-normal tracking-normal text-muted" />{/if}</h2>
     <div class="karte overflow-hidden">
-      {#each v.zahlungen as z (z.id)}
+      {#each alleZahlungen ? v.zahlungen : v.zahlungen.slice(0, 6) as z (z.id)}
         <button class="zeile" onclick={() => { detailId = z.id; detailOffen = true; }}>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2 text-[16px]">{datum(z.datum)}{#if z.rueckzahlung}<span class="pill bg-accent-soft text-accent"><Undo2 size={13} /> Rückzahlung</span>{/if}</div>
-            <div class="truncate text-[13px] text-muted">{z.konto_name}{z.verwendungszweck ? ` · ${z.verwendungszweck}` : ''}</div>
+            <div class="truncate text-[13px] text-muted">{z.konto_name}</div>
           </div>
           <Amount wert={z.betrag} vorzeichen farbig klasse="text-[16px] font-medium" />
           <ChevronRight size={18} class="shrink-0 text-faint" />
         </button>
       {/each}
+      {#if !alleZahlungen && v.zahlungen.length > 6}
+        <button class="zeile text-[15px] font-semibold text-accent" onclick={() => (alleZahlungen = true)}>{v.zahlungen.length - 6} weitere anzeigen</button>
+      {/if}
       <button class="zeile" onclick={zuordnenOeffnen}>
         <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"><Plus size={20} /></span>
         <span class="flex-1 text-[16px] text-accent">Buchung zuordnen</span>
@@ -456,7 +431,6 @@
           <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"><Undo2 size={20} /></span>
           <span class="min-w-0 flex-1 text-left">
             <span class="block text-[16px] text-accent">Rückzahlung eintragen</span>
-            <span class="block text-[13px] text-muted">Geld, das du von {v.name} zurückbekommen hast</span>
           </span>
         </button>
       {/if}
@@ -475,7 +449,6 @@
       <div class="label">{v?.kategorie === 'Versicherung' ? 'Was ist versichert?' : 'Was ist es?'}</div>
       {#if v?.kategorie === 'Versicherung' && versicherungsarten.length}
         <ArtenWahl arten={versicherungsarten} gewaehlt={f.art.split(',').map((x) => x.trim()).filter(Boolean)} onaendern={(liste) => (f.art = liste.join(', '))} />
-        <p class="mt-1.5 text-[13px] text-muted">Mehrere wählen, wenn der Vertrag mehrere Versicherungen bündelt (z. B. Hausrat mit Fahrrad).</p>
       {:else}
         <Auswahl optionen={ARTEN} bind:wert={f.art} andere platzhalter="z. B. Zeitungsabo" />
       {/if}
@@ -486,9 +459,9 @@
         <Auswahl optionen={ANTEILE} bind:wert={f.anteil} andere einheit="%" platzhalter="Mein Anteil" />
         <p class="mt-1.5 text-[13px] text-muted">
           {#if v && Number(f.anteil) > 0 && Number(f.anteil) < 100}
-            Dein Anteil: {euro(Math.abs(Number(v.betrag)) * Number(f.anteil) / 100)} von {euro(Math.abs(Number(v.betrag)))}. Überall – Analysen, Budgets, frei verfügbar – zählt dann nur dieser Teil.
+            Dein Anteil: {euro(Math.abs(Number(v.betrag)) * Number(f.anteil) / 100)} von {euro(Math.abs(Number(v.betrag)))}. Überall zählt nur dieser Teil.
           {:else}
-            Teilst du dir den Vertrag (WG-Miete, Familien-Abo), zählt überall nur dein Anteil.
+            Bei geteilten Verträgen zählt überall nur dein Anteil.
           {/if}
         </p>
       </div>
@@ -507,7 +480,7 @@
       <label class="label" for="vd-bis">Läuft bis</label>
       <Auswahl optionen={[['', 'Kein festes Ende'], [`${jahr}-12-31`, `Ende ${jahr}`], [`${jahr + 1}-12-31`, `Ende ${jahr + 1}`]]} bind:wert={f.laufzeit_bis} />
       <div class="mt-2"><DatumFeld id="vd-bis" bind:wert={f.laufzeit_bis} /></div>
-      <p class="mt-1.5 text-[13px] text-muted">Ende der aktuellen Laufzeit – oder über das Kalendersymbol wählen. Ohne festes Ende ist der Vertrag jederzeit kündbar.</p>
+      <p class="mt-1.5 text-[13px] text-muted">Ohne festes Ende ist der Vertrag jederzeit kündbar.</p>
     </div>
     {#if f.laufzeit_bis}
       <div>
@@ -542,7 +515,7 @@
         <button class="zeile" onclick={() => zuordnen(b)}>
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[16px]">{b.gegenpartei || b.verwendungszweck || b.buchungstext || 'Buchung'}</span>
-            <span class="block truncate text-[13px] text-muted">{datum(b.datum)} · {b.konto_name}{b.contract_id ? ' · gehört zu anderem Vertrag' : ''}</span>
+            <span class="block truncate text-[13px] text-muted">{datum(b.datum)}, {b.konto_name}{b.contract_id ? ' (gehört zu anderem Vertrag)' : ''}</span>
           </span>
           <Amount wert={b.betrag} vorzeichen farbig klasse="text-[16px] font-medium" />
           <Plus size={18} class="shrink-0 text-accent" />
@@ -554,7 +527,7 @@
 
 <Sheet bind:offen={rzOffen} titel="Rückzahlung eintragen">
   <p class="-mt-2 mb-3 text-[14px] text-muted">
-    Wähle den Geldeingang, der von {v?.name} zurückkam. Er zählt dann nicht als Einnahme, sondern mindert, was dich der Vertrag kostet.
+    Wähle den Geldeingang von {v?.name}. Er mindert dann die Kosten des Vertrags, statt als Einnahme zu zählen.
   </p>
   <label class="relative mb-3 block">
     <Search size={18} class="absolute left-4 top-1/2 -translate-y-1/2 text-faint" />
@@ -576,7 +549,7 @@
         <button class="zeile" onclick={() => rzEintragen(b)}>
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[16px]">{b.gegenpartei || b.verwendungszweck || b.buchungstext || 'Buchung'}</span>
-            <span class="block truncate text-[13px] text-muted">{datum(b.datum)} · {b.konto_name}{b.rueckzahlung ? ' · schon als Rückzahlung markiert' : ''}{b.contract_id ? ' · gehört zu anderem Vertrag' : ''}</span>
+            <span class="block truncate text-[13px] text-muted">{datum(b.datum)}, {b.konto_name}{b.rueckzahlung ? ' (schon Rückzahlung)' : b.contract_id ? ' (gehört zu anderem Vertrag)' : ''}</span>
           </span>
           <Amount wert={b.betrag} vorzeichen farbig klasse="text-[16px] font-medium" />
           <Plus size={18} class="shrink-0 text-accent" />
@@ -589,8 +562,7 @@
 <Sheet bind:offen={rhythmusOffen} titel="Rhythmus">
   <div class="space-y-4">
     <p class="text-[14px] text-muted">
-      Wie oft wird gezahlt? Der Rhythmus bestimmt den nächsten Termin und die Hochrechnung aufs Jahr.
-      {v?.turnus_fix ? 'Dein Rhythmus gilt, bis du ihn wieder automatisch erkennen lässt.' : 'BankPocket erkennt ihn aus den Buchungen – hier kannst du ihn selbst festlegen.'}
+      {v?.turnus_fix ? 'Von dir festgelegt.' : 'Aus den Buchungen erkannt.'} Er bestimmt den nächsten Termin und den Betrag im Jahr.
     </p>
     <Auswahl optionen={RHYTHMEN} wert={v?.turnus} onwahl={rhythmusWaehlen} />
     {#if v?.turnus_fix}
@@ -619,7 +591,7 @@
       </div>
     {/if}
     <p class="text-[13px] text-muted">
-      {v?.betrag_fix ? 'Dieser Betrag gilt, bis du ihn wieder automatisch erkennen lässt – auch wenn sich die Abbuchung ändert.' : 'BankPocket bestimmt den Betrag aus den Buchungen. Mit einem eigenen Betrag bleibt er so, auch wenn sich die Abbuchung ändert.'}
+      {v?.betrag_fix ? 'Von dir festgelegt. Er bleibt auch, wenn sich die Abbuchung ändert.' : 'Aus den Buchungen erkannt. Ein eigener Betrag bleibt auch, wenn sich die Abbuchung ändert.'}
     </p>
     <button class="knopf-primaer w-full" disabled={!(zahl(betragText) > 0)}>Speichern</button>
     {#if v?.betrag_fix}

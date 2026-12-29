@@ -1,8 +1,10 @@
 <script lang="ts">
-  import { ArrowUpDown, Bell, ChevronRight, Clock, Eye, LogOut, PieChart, Plus, ShieldCheck, Sparkles, Tags, TriangleAlert, Upload } from '@lucide/svelte';
+  import { ChevronRight, LogOut, Plus } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import BankAvatar from '../components/BankAvatar.svelte';
   import Header from '../components/Header.svelte';
+  import Info from '../components/Info.svelte';
+  import Schalter from '../components/Schalter.svelte';
   import Startbildschirm from '../components/Startbildschirm.svelte';
   import { api } from '../lib/api';
   import { zeitpunkt } from '../lib/format';
@@ -11,7 +13,7 @@
   import { thema, themaSetzen, type Thema } from '../lib/thema.svelte';
 
   const STATUS: Record<string, [string, string]> = {
-    ok: ['Aktiv', 'text-pos'],
+    ok: ['Aktiv', 'text-muted'],
     neu: ['Bereit', 'text-muted'],
     laeuft: ['Aktualisiert …', 'text-muted'],
     fehler: ['Fehler', 'text-neg'],
@@ -142,7 +144,7 @@
         <BankAvatar quelle={v.bank} name={v.name} />
         <span class="min-w-0 flex-1">
           <span class="block truncate text-[17px]">{v.name}</span>
-          <span class="text-[13px] {farbe}">{label}{v.status === 'ok' ? ` · ${zeitpunkt(v.letzter_erfolg)}` : ''}</span>
+          <span class="text-[13px] {farbe}">{v.status === 'ok' ? `Abgerufen: ${zeitpunkt(v.letzter_erfolg)}` : label}</span>
         </span>
         <ChevronRight size={20} class="text-faint" />
       </a>
@@ -164,29 +166,31 @@
     {/each}
   </div>
 
+  <div class="karte mt-3 overflow-hidden">
+    <button class="zeile" onclick={versteckenUmschalten} aria-pressed={ui.versteckt}>
+      <span class="flex-1 text-[17px]">Beträge ausblenden</span>
+      <Schalter an={ui.versteckt} />
+    </button>
+    <button class="zeile" onclick={budgetsUmschalten} aria-pressed={!ui.budgetsAus}>
+      <span class="flex-1 text-[17px]">Budgets in der Übersicht zeigen</span>
+      <Schalter an={!ui.budgetsAus} />
+    </button>
+  </div>
   <Startbildschirm klasse="mt-3 w-full justify-center" />
 
   <h2 class="abschnitt">Benachrichtigungen</h2>
   <div class="karte p-4">
-    <div class="flex items-start gap-3">
-      <Bell size={22} class="mt-0.5 shrink-0 text-accent" />
-      <div class="flex-1 text-[15px]">
-        <div class="font-semibold">Push aufs Handy</div>
-        <p class="mt-1 text-[13px] leading-relaxed text-muted">
-          Bei Freigaben (alle 3–6 Monate), neuen Verträgen, Preiserhöhungen und überfälligen Zahlungen.
-        </p>
-      </div>
-    </div>
+    <div class="text-[15px] font-semibold">Push aufs Handy</div>
+    <p class="mt-1 text-[13px] text-muted">Bei Freigaben, neuen Verträgen, Preiserhöhungen und überfälligen Zahlungen.</p>
     {#if push === 'nicht_moeglich'}
       <p class="mt-4 rounded-xl bg-card-hi p-3 text-[13px] leading-relaxed text-muted">
-        Push braucht eine HTTPS-Verbindung zu deinem Server. Richte dafür Tailscale ein (Anleitung im README) – bis dahin
-        erscheinen alle Hinweise hier in der App unter der Glocke.
+        Push braucht HTTPS. Wie du es einrichtest, steht in der README unter Tailscale.
       </p>
     {:else if push === 'blockiert'}
       <p class="mt-4 rounded-xl bg-warn-soft p-3 text-[13px] text-warn">Benachrichtigungen sind blockiert. Erlaube sie in den Website-Einstellungen deines Browsers.</p>
     {:else if push !== 'pruefe'}
       <div class="mt-4 flex gap-2">
-        <button class="{push === 'an' ? 'knopf-sekundaer' : 'knopf-primaer'} flex-1 !py-3" disabled={pushArbeitet} onclick={pushUmschalten}>
+        <button class="{push === 'an' ? 'knopf-sekundaer' : 'knopf-akzent'} flex-1 !py-3" disabled={pushArbeitet} onclick={pushUmschalten}>
           {push === 'an' ? 'Deaktivieren' : 'Aktivieren'}
         </button>
         {#if push === 'an'}<button class="knopf-sekundaer flex-1 !py-3" onclick={pushTest}>Test senden</button>{/if}
@@ -196,81 +200,58 @@
 
   <h2 class="abschnitt">Automatische Abrufe</h2>
   <div class="karte p-4 text-[15px]">
-    <div class="flex items-start gap-3">
-      <Clock size={22} class="mt-0.5 shrink-0 text-accent" />
-      <div>
-        {#if einst}
-          <div>Täglich um {einst.abrufzeiten.join(', ')} Uhr</div>
-          {#if einst.naechster_abruf}<div class="mt-1 text-[13px] text-muted">Nächster Abruf: {zeitpunkt(einst.naechster_abruf)}</div>{/if}
-          {#if !einst.automatisch}<div class="mt-1 text-[13px] text-warn">Automatische Abrufe sind ausgeschaltet.</div>{/if}
-        {/if}
-      </div>
-    </div>
+    {#if einst}
+      {#if einst.automatisch}
+        <div>Täglich um {einst.abrufzeiten.join(', ')} Uhr</div>
+      {:else}
+        <div class="text-warn">Automatische Abrufe sind ausgeschaltet.</div>
+      {/if}
+    {/if}
     {#if einst && !einst.produkt_id_gesetzt}
-      <div class="mt-4 flex gap-2.5 rounded-xl bg-warn-soft p-3 text-[13px] leading-relaxed text-warn">
-        <TriangleAlert size={18} class="shrink-0" />
-        <span>FinTS-Produkt-ID fehlt – ohne sie können keine Banken abgerufen werden. Trage sie in der .env als BANKPOCKET_FINTS_PRODUCT_ID ein.</span>
-      </div>
+      <p class="mt-3 text-[13px] leading-relaxed text-warn">
+        Ohne FinTS-Produkt-ID lassen sich keine Banken abrufen. Trag sie in der .env als BANKPOCKET_FINTS_PRODUCT_ID ein.
+      </p>
     {/if}
   </div>
 
   <h2 class="abschnitt">Sicherung</h2>
   <div class="karte p-4 text-[15px]">
-    <div class="flex items-start gap-3">
-      <ShieldCheck size={22} class="mt-0.5 shrink-0 text-accent" />
-      <div class="min-w-0 flex-1">
-        {#if einst}
-          {@const b = einst.sicherung}
-          <div class="font-semibold">
-            {b.zuletzt ? `Zuletzt gesichert: ${zeitpunkt(b.zuletzt)}` : 'Noch keine Sicherung'}
-          </div>
-          <p class="mt-1 text-[13px] leading-relaxed text-muted">
-            Einmal täglich, Datenbank samt Schlüsseldateien.
-            {#if b.zuletzt}
-              {b.verschluesselt ? 'Verschlüsselt' : 'Unverschlüsselt'}{b.hochgeladen ? ` und nach ${b.ziel} hochgeladen.` : ', nur auf dem Server.'}
-            {/if}
-          </p>
-          {#if b.fehler}
-            <p class="mt-2 rounded-xl bg-warn-soft p-3 text-[13px] text-warn">Letzter Versuch fehlgeschlagen: {b.fehler}</p>
-          {:else if !b.passwort_gesetzt || !b.ziel}
-            <p class="mt-2 rounded-xl bg-card-hi p-3 text-[13px] leading-relaxed text-muted">
-              Geht die Festplatte des Servers kaputt, ist auch diese Sicherung weg. Für eine verschlüsselte Kopie in der
-              Cloud in der .env BANKPOCKET_BACKUP_PASSWORT und BANKPOCKET_BACKUP_ZIEL eintragen (siehe README).
-            </p>
-          {/if}
-        {/if}
-      </div>
-    </div>
+    {#if einst}
+      {@const b = einst.sicherung}
+      <div class="font-semibold">{b.zuletzt ? `Zuletzt gesichert: ${zeitpunkt(b.zuletzt)}` : 'Noch keine Sicherung'}</div>
+      {#if b.zuletzt}
+        <p class="mt-1 text-[13px] text-muted">{b.verschluesselt ? 'Verschlüsselt' : 'Unverschlüsselt'}{b.hochgeladen ? ` und nach ${b.ziel} hochgeladen` : ', nur auf dem Server'}</p>
+      {/if}
+      {#if b.fehler}
+        <p class="mt-1 text-[13px] text-warn">Letzter Versuch fehlgeschlagen: {b.fehler}</p>
+      {:else if !b.passwort_gesetzt || !b.ziel}
+        <p class="mt-1 text-[13px] leading-relaxed text-muted">
+          Für eine verschlüsselte Kopie in der Cloud trag in der .env BANKPOCKET_BACKUP_PASSWORT und BANKPOCKET_BACKUP_ZIEL ein.
+        </p>
+      {/if}
+    {/if}
     <button class="knopf-sekundaer mt-4 w-full !py-3" disabled={sichert} onclick={jetztSichern}>{sichert ? 'Sichere …' : 'Jetzt sichern'}</button>
   </div>
 
   <h2 class="abschnitt">Kategorien mit KI</h2>
   <div class="karte p-4">
-    <div class="flex items-start gap-3">
-      <Sparkles size={22} class="mt-0.5 shrink-0 text-accent" />
-      <div class="flex-1 text-[15px]">
-        <div class="font-semibold">KI ordnet unbekannte Händler ein</div>
-        <p class="mt-1 text-[13px] leading-relaxed text-muted">
-          Nur für Händler, die keine Regel erkennt – jeder wird einmal gefragt. Gesendet werden nur Händlername und
-          gekürzter Verwendungszweck, ohne IBAN, Beträge oder Nummern. Überweisungen an Privatpersonen bleiben hier.
-        </p>
-      </div>
+    <div class="flex items-center justify-between gap-2 text-[15px] font-semibold">
+      KI ordnet unbekannte Händler ein
+      <Info label="Was an die KI geht" text="Gesendet werden nur Händlername und gekürzter Verwendungszweck, ohne IBAN, Beträge oder Nummern. Überweisungen an Privatpersonen bleiben auf deinem Server. Jeder Händler wird einmal gefragt." />
     </div>
     {#if ki}
       {#if ki.eingerichtet}
         <button class="zeile -mx-4 mt-2 w-[calc(100%+2rem)] !px-4" disabled={kiArbeitet} onclick={() => kiSpeichern({ aktiv: !ki.aktiv })}>
           <span class="flex-1 text-[15px]">Nach jedem Abruf automatisch</span>
-          <span class="relative h-7 w-12 rounded-full transition-colors {ki.aktiv ? 'bg-accent' : 'bg-line'}">
-            <span class="absolute top-0.5 size-6 rounded-full bg-white shadow transition-all {ki.aktiv ? 'left-[22px]' : 'left-0.5'}"></span>
-          </span>
+          <Schalter an={ki.aktiv} />
         </button>
         {#if ki.letzte_meldung}
           <p class="mt-2 rounded-xl bg-warn-soft p-3 text-[13px] text-warn">{ki.letzte_meldung}</p>
         {/if}
-        <div class="mt-3 break-words text-[13px] text-muted">{ki.adresse ?? 'Mistral'} · {ki.modell}</div>
-        <div class="mt-1 text-[13px] text-muted">{ki.eingeordnet} Händler eingeordnet · {ki.offen} offen</div>
+        <div class="mt-3 flex flex-wrap gap-x-3 break-all text-[13px] text-muted"><span>{ki.adresse ?? 'Mistral'}</span><span>{ki.modell}</span></div>
+        <div class="mt-1 text-[13px] text-muted">{ki.offen ? `${ki.offen} Händler offen` : 'Alle Händler eingeordnet'}</div>
         <div class="mt-3 flex gap-2">
-          <button class="knopf-primaer flex-1 !py-3" disabled={kiArbeitet || !ki.offen} onclick={kiEinordnen}>
+          <button class="knopf-akzent flex-1 !py-3" disabled={kiArbeitet || !ki.offen} onclick={kiEinordnen}>
             {kiArbeitet ? 'Ordnet ein …' : 'Jetzt einordnen'}
           </button>
           <button class="knopf-sekundaer !py-3" disabled={kiArbeitet} onclick={() => kiSpeichern({ adresse: '', schluessel: '', aktiv: false })}>KI entfernen</button>
@@ -299,11 +280,13 @@
           {/if}
           <div>
             <label class="label" for="ki-key">{kiEigene ? 'API-Schlüssel (falls nötig)' : 'API-Schlüssel von console.mistral.ai'}</label>
-            <input id="ki-key" class="feld" type="password" placeholder="API-Schlüssel" autocomplete="off" spellcheck="false" bind:value={kiSchluessel} />
+            <input id="ki-key" class="feld" type="password" autocomplete="off" spellcheck="false" bind:value={kiSchluessel} />
           </div>
-          <button class="knopf-primaer w-full !py-3" disabled={(kiEigene ? !kiAdresse.trim() || !kiModell.trim() : !kiSchluessel) || kiArbeitet}>Speichern</button>
-          <p class="text-[12px] leading-relaxed text-faint">Der Schlüssel wird verschlüsselt auf deinem Server gespeichert.
-            {#if kiEigene}Die Händlernamen und Verwendungszwecke gehen dann an diese Adresse. Nutze http:// nur im eigenen Netz.{:else}Mistral ist ein europäischer Anbieter. Kosten: anfangs einmalig wenige Cent, danach meist unter 10 Cent im Monat.{/if}</p>
+          <button class="knopf-akzent w-full !py-3" disabled={(kiEigene ? !kiAdresse.trim() || !kiModell.trim() : !kiSchluessel) || kiArbeitet}>Speichern</button>
+          <p class="text-[13px] leading-relaxed text-muted">
+            Der Schlüssel wird verschlüsselt auf deinem Server gespeichert.
+            {kiEigene ? 'Händlernamen und Verwendungszwecke gehen an diese Adresse. Nutze http:// nur im eigenen Netz.' : 'Kostet meist unter 10 Cent im Monat.'}
+          </p>
         </form>
       {/if}
     {/if}
@@ -312,50 +295,30 @@
   <h2 class="abschnitt">Umbuchungen</h2>
   <form class="karte space-y-3 p-4" onsubmit={namenSpeichern}>
     <div>
-      <label class="label" for="e-namen">Dein Name, wie er bei Überweisungen steht</label>
-      <input id="e-namen" class="feld" placeholder="z. B. Max Mustermann" autocomplete="off" bind:value={eigeneNamen} />
+      <div class="mb-1.5 flex items-center justify-between gap-2">
+        <label class="text-sm font-medium text-muted" for="e-namen">Dein Name, wie er bei Überweisungen steht</label>
+        <Info text="Buchungen mit diesem Namen zählen als Umbuchung zwischen deinen Konten, nicht als Einnahme oder Ausgabe. Löschst du den Namen, zählen sie wieder normal. Was du an einer Buchung selbst festgelegt hast, bleibt." />
+      </div>
+      <input id="e-namen" class="feld" placeholder="Max Mustermann, M. Mustermann" autocomplete="off" bind:value={eigeneNamen} />
     </div>
-    <p class="text-[13px] leading-relaxed text-muted">
-      Buchungen mit diesem Namen als Absender oder Empfänger zählen als Umbuchung zwischen deinen Konten – nicht als
-      Einnahme oder Ausgabe. Mehrere Schreibweisen mit Komma trennen. Änderst oder löschst du den Namen, zählt wieder
-      normal, was nur seinetwegen Umbuchung war. Was du bei einer Buchung selbst festgelegt hast, bleibt so.
-    </p>
-    <button class="knopf-primaer w-full !py-3" disabled={namenArbeitet}>Speichern</button>
+    <button class="knopf-akzent w-full !py-3" disabled={namenArbeitet}>Namen speichern</button>
   </form>
 
-  <h2 class="abschnitt">Darstellung & Daten</h2>
+  <h2 class="abschnitt">Konten und Buchungen</h2>
   <div class="karte overflow-hidden">
-    <button class="zeile" onclick={versteckenUmschalten}>
-      <Eye size={22} class="text-accent" />
-      <span class="flex-1 text-[17px]">Beträge ausblenden</span>
-      <span class="relative h-7 w-12 rounded-full transition-colors {ui.versteckt ? 'bg-accent' : 'bg-line'}">
-        <span class="absolute top-0.5 size-6 rounded-full bg-white shadow transition-all {ui.versteckt ? 'left-[22px]' : 'left-0.5'}"></span>
-      </span>
-    </button>
-    <button class="zeile" onclick={budgetsUmschalten}>
-      <PieChart size={22} class="text-accent" />
-      <span class="flex-1 text-[17px]">Budgets in der Übersicht zeigen</span>
-      <span class="relative h-7 w-12 rounded-full transition-colors {ui.budgetsAus ? 'bg-line' : 'bg-accent'}">
-        <span class="absolute top-0.5 size-6 rounded-full bg-white shadow transition-all {ui.budgetsAus ? 'left-0.5' : 'left-[22px]'}"></span>
-      </span>
-    </button>
     <a class="zeile" href="#/konten-sortieren">
-      <ArrowUpDown size={22} class="text-accent" />
       <span class="flex-1 text-[17px]">Konten sortieren</span>
       <ChevronRight size={20} class="text-faint" />
     </a>
     <a class="zeile" href="#/kategorien">
-      <Tags size={22} class="text-accent" />
-      <span class="flex-1 text-[17px]">Kategorien & Regeln</span>
+      <span class="flex-1 text-[17px]">Kategorien und Regeln</span>
       <ChevronRight size={20} class="text-faint" />
     </a>
     <a class="zeile" href="#/unklar">
-      <Sparkles size={22} class="text-accent" />
       <span class="flex-1 text-[17px]">Unklare Buchungen zuordnen</span>
       <ChevronRight size={20} class="text-faint" />
     </a>
     <a class="zeile" href="#/konto-neu?csv=1">
-      <Upload size={22} class="text-accent" />
       <span class="flex-1 text-[17px]">Kontoauszug importieren (CSV)</span>
       <ChevronRight size={20} class="text-faint" />
     </a>
@@ -364,7 +327,7 @@
   {#if auth.aktiv}
     <button class="knopf-sekundaer mt-8 w-full" onclick={abmelden}><LogOut size={18} /> Abmelden</button>
   {/if}
-  <p class="mt-8 text-center text-[12px] text-faint">
-    BankPocket · läuft auf deinem eigenen Server{#if stand?.version && stand.version !== 'entwicklung'} · Version {stand.version}{#if stand.gestartet !== stand.version} (Neustart steht aus){/if}{/if}
-  </p>
+  {#if stand?.version && stand.version !== 'entwicklung'}
+    <p class="mt-8 text-center text-[13px] text-muted">Version {stand.version}{#if stand.gestartet !== stand.version} (Neustart steht aus){/if}</p>
+  {/if}
 </div>

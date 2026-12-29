@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Plus, Target } from '@lucide/svelte';
+  import { Plus } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import Amount from '../components/Amount.svelte';
   import BudgetRing from '../components/BudgetRing.svelte';
@@ -83,7 +83,7 @@
   {#if !daten}
     <Laden />
   {:else}
-    <p class="-mt-2 mb-5 text-[15px] text-muted">{monatName(daten.monat)} · noch {tageRest} {tageRest === 1 ? 'Tag' : 'Tage'}</p>
+    <p class="-mt-2 mb-5 text-[15px] text-muted">{monatName(daten.monat)}, noch {tageRest} {tageRest === 1 ? 'Tag' : 'Tage'}</p>
     {#if daten.budgets.length}
       <div class="karte overflow-hidden">
         {#each daten.budgets as b (b.id)}
@@ -95,10 +95,7 @@
                 <span class="whitespace-nowrap text-[14px] text-muted"><Amount wert={b.ausgegeben} kurz /> von <Amount wert={b.limit} kurz /></span>
               </span>
               <span class="mt-1 block text-[13px] {b.status === 'ueberschritten' ? 'text-neg' : b.status === 'knapp' ? 'text-warn' : 'text-muted'}">
-                {#if Number(b.rest) >= 0}noch <Amount wert={b.rest} /> übrig{:else}<Amount wert={-Number(b.rest)} /> über dem Budget{/if}
-                {#if b.prognose !== null && b.status !== 'ueberschritten' && Number(b.prognose) > Number(b.limit)}
-                  · bei diesem Tempo <Amount wert={b.prognose} kurz />
-                {/if}
+                {#if Number(b.rest) >= 0}noch <Amount wert={b.rest} /> übrig{:else}<Amount wert={-Number(b.rest)} /> über dem Budget{/if}{#if b.prognose !== null && b.status !== 'ueberschritten' && Number(b.prognose) > Number(b.limit)}, voraussichtlich <Amount wert={b.prognose} kurz />{/if}
               </span>
             </span>
           </button>
@@ -106,9 +103,8 @@
       </div>
     {:else}
       <div class="karte flex flex-col items-center p-8 text-center">
-        <span class="grid size-14 place-items-center rounded-full bg-accent-soft text-accent"><Target size={28} /></span>
-        <p class="mt-4 text-[17px] font-semibold">Behalte deine Ausgaben im Blick</p>
-        <p class="mt-1 text-[14px] text-muted">Lege für Kategorien wie Lebensmittel oder Restaurants ein Monatsbudget fest – BankPocket warnt dich bei 80 %.</p>
+        <p class="text-[17px] font-semibold">Noch kein Budget</p>
+        <p class="mt-1 text-[14px] text-muted">Leg fest, wie viel eine Kategorie im Monat kosten darf. BankPocket warnt dich bei 80 %.</p>
         <button class="knopf-primaer mt-5" onclick={() => (neuOffen = true)}><Plus size={18} /> Budget anlegen</button>
       </div>
     {/if}

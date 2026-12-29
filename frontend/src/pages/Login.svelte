@@ -24,7 +24,6 @@
 <div class="mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center px-6 pb-16">
   <img src="/icon.svg" alt="" class="size-20 rounded-[24px]" />
   <h1 class="mt-5 text-[30px] font-bold tracking-tight">BankPocket</h1>
-  <p class="mt-1 text-[15px] text-muted">Deine Finanzen, auf deinem Server.</p>
   {#if !auth.passwort_gesetzt}
     <div class="karte mt-8 w-full p-5 text-[14px] leading-relaxed text-muted">
       Lege zuerst auf dem Server ein Passwort fest:

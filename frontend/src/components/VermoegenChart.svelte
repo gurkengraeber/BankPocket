@@ -102,7 +102,7 @@
       style="left: {Math.min(Math.max(x(aktivPunkt.d), 70), breite - 70)}px"
     >
       <div class="text-[15px] font-semibold tabular-nums {ui.versteckt ? 'versteckt' : ''}">{euro(aktivPunkt.w)}</div>
-      <div class="text-[11px] text-muted">{istPrognose ? 'Prognose · ' : ''}{datum(aktivPunkt.d)}</div>
+      <div class="text-[11px] text-muted">{istPrognose ? 'Prognose ' : ''}{datum(aktivPunkt.d)}</div>
     </div>
   {/if}
   <svg
@@ -117,12 +117,6 @@
     role="img"
     aria-label={titel}
   >
-    <defs>
-      <linearGradient id="verlauf" x1="0" x2="0" y1="0" y2="1">
-        <stop offset="0" stop-color="var(--color-accent)" stop-opacity="0.38" />
-        <stop offset="1" stop-color="var(--color-accent)" stop-opacity="0" />
-      </linearGradient>
-    </defs>
     {#each skala.ticks as t (t)}
       <line x1={pad.l} x2={breite - pad.r + 6} y1={y(t)} y2={y(t)} stroke="var(--color-line)" stroke-width="1" />
       <text x={breite - 2} y={y(t) + 4} text-anchor="end" class="fill-faint text-[11px] tabular-nums {ui.versteckt ? 'versteckt' : ''}">
@@ -134,10 +128,10 @@
       <text x={x(m.d)} y={hoehe - 10} text-anchor="middle" class="fill-muted text-[12px]">{m.text}</text>
       {#if m.jahr}<text x={x(m.d)} y={hoehe + 6} text-anchor="middle" class="fill-faint text-[10px]">{m.d.slice(0, 4)}</text>{/if}
     {/each}
-    <path d={flaeche} fill="url(#verlauf)" />
-    <path d={linie} fill="none" stroke="var(--color-accent)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" />
+    <path d={flaeche} fill="var(--color-accent)" opacity="0.1" />
+    <path d={linie} fill="none" stroke="var(--color-accent)" stroke-width="2.2" stroke-linejoin="round" />
     {#if progLinie}
-      <path d={progLinie} fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-dasharray="3 5" stroke-linecap="round" opacity="0.7" />
+      <path d={progLinie} fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-dasharray="4 4" opacity="0.7" />
     {/if}
     {#if aktivPunkt}
       <line x1={x(aktivPunkt.d)} x2={x(aktivPunkt.d)} y1={pad.t} y2={hoehe - pad.b} stroke="var(--color-muted)" stroke-width="1" />

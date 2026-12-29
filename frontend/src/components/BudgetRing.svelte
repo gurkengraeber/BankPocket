@@ -21,7 +21,6 @@
       fill="none"
       stroke={farbe}
       stroke-width="4"
-      stroke-linecap="round"
       stroke-dasharray={umfang}
       stroke-dashoffset={umfang * (1 - Math.min(Math.max(anteil, 0), 1))}
       class="transition-[stroke-dashoffset] duration-700"

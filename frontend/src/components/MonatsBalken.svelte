@@ -15,8 +15,8 @@
       aria-label="{monatName(d.monat)} anzeigen"
     >
       <div class="flex h-28 w-full items-end justify-center {schmal ? 'gap-0.5' : 'gap-1'}">
-        <div class="{schmal ? 'w-1.5' : 'w-2.5'} rounded-full bg-pos transition-[height] duration-200" style="height: {Math.max(2, (Number(d.einnahmen) / max) * 100)}%"></div>
-        <div class="{schmal ? 'w-1.5' : 'w-2.5'} rounded-full bg-neg transition-[height] duration-200" style="height: {Math.max(2, (Number(d.ausgaben) / max) * 100)}%"></div>
+        <div class="{schmal ? 'w-1.5' : 'w-2.5'} bg-pos transition-[height] duration-200" style="height: {Math.max(2, (Number(d.einnahmen) / max) * 100)}%"></div>
+        <div class="{schmal ? 'w-1.5' : 'w-2.5'} bg-neg transition-[height] duration-200" style="height: {Math.max(2, (Number(d.ausgaben) / max) * 100)}%"></div>
       </div>
       <span class="text-[11px] font-medium {aktiv === d.monat ? 'text-text' : 'text-muted'}">{schmal ? monatName(d.monat, true).slice(0, 1) : monatName(d.monat, true)}</span>
     </button>

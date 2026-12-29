@@ -197,11 +197,7 @@
   <Header titel={quelle ? `${quelle.name} verbinden` : 'Bank verbinden'} gross={false} zurueckZu="#/konto-neu" />
 
   {#if !bank}
-    <p class="mb-4 mt-3 text-[15px] text-muted">
-      Wähle deine Bank. BankPocket ruft deine Umsätze danach automatisch ab – viermal am Tag, direkt bei der Bank,
-      ohne Umweg über fremde Server.
-    </p>
-    <div class="relative mb-3">
+    <div class="relative mb-3 mt-3">
       <Search size={20} class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-faint" />
       <input
         bind:this={sucheFeld}
@@ -223,14 +219,14 @@
               <BankAvatar quelle={t.familie} name={t.name} />
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-[17px]">{t.name}</span>
-                <span class="text-[13px] text-muted">{t.ort ? `${t.ort} · ` : ''}BLZ {t.blz}</span>
+                <span class="text-[13px] text-muted">{t.ort ? `${t.ort}, ` : ''}BLZ {t.blz}</span>
               </span>
               <ChevronRight size={20} class="text-faint" />
             </button>
           {/each}
         </div>
       {:else}
-        <p class="px-1 py-3 text-[14px] text-muted">Keine Bank gefunden. Tipp: Die BLZ steht in deiner IBAN an Stelle 5–12.</p>
+        <p class="px-1 py-3 text-[14px] text-muted">Keine Bank gefunden. Die BLZ steht in deiner IBAN an Stelle 5–12.</p>
       {/if}
     {:else}
       <div class="mb-5 flex flex-wrap gap-2">
@@ -242,13 +238,13 @@
         {#each banken as b (b.id)}
           <button class="zeile" onclick={() => (bank = b)}>
             <BankAvatar quelle={b.id} name={b.name} />
-            <span class="flex-1"><span class="block text-[17px]">{b.name}</span><span class="text-[13px] text-muted">FinTS · BLZ {b.blz}</span></span>
+            <span class="flex-1"><span class="block text-[17px]">{b.name}</span><span class="text-[13px] text-muted">BLZ {b.blz}</span></span>
             <ChevronRight size={20} class="text-faint" />
           </button>
         {/each}
       </div>
     {/if}
-    <button class="mt-4 px-1 text-[14px] font-medium text-accent" onclick={() => (bank = { id: 'andere', name: 'Andere Bank' })}>
+    <button class="mt-4 px-1 text-left text-[14px] font-medium text-accent" onclick={() => (bank = { id: 'andere', name: 'Andere Bank' })}>
       Bank nicht dabei? Mit BLZ und FinTS-Adresse verbinden
     </button>
   {:else}

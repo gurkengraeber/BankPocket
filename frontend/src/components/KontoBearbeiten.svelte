@@ -119,10 +119,10 @@
     <button class="knopf-sekundaer w-full" onclick={ausblenden}>
       {konto?.aktiv === false ? 'Konto wieder einblenden' : 'Konto ausblenden'}
     </button>
-    <p class="mb-5 mt-2 text-center text-[12px] leading-relaxed text-faint">
+    <p class="mb-5 mt-2 text-center text-[12px] leading-relaxed text-muted">
       {konto?.aktiv === false
         ? 'Das Konto erscheint dann wieder in der Übersicht und zählt zur Summe.'
-        : 'Ausgeblendete Konten stehen nicht in der Übersicht und zählen nicht zur Summe. Buchungen und Abrufe bleiben. Zurückholen über „ausgeblendete Konten anzeigen“ unten in der Übersicht.'}
+        : 'Es zählt dann nicht zur Summe. Buchungen und Abrufe bleiben.'}
     </p>
     {#if konto?.connection_id}
       <p class="text-[13px] leading-relaxed text-muted">
@@ -139,13 +139,12 @@
           </select>
           <button class="knopf-sekundaer shrink-0 !px-4" disabled={ziel === '' || fuehrtZusammen} onclick={zusammenfuehren}>Übernehmen</button>
         </div>
-        <p class="mb-5 mt-2 text-[12px] leading-relaxed text-faint">
-          Für ein früheres CSV- oder Handkonto, das es inzwischen als Bankverbindung gibt: Die Buchungen wandern mit
-          Kategorien und Verträgen ins gewählte Konto, doppelte bleiben einmal stehen.
+        <p class="mb-5 mt-2 text-[12px] leading-relaxed text-muted">
+          Die Buchungen wandern mit Kategorien und Verträgen ins gewählte Konto, doppelte bleiben einmal stehen.
         </p>
       {/if}
       <button class="knopf-gefahr w-full" onclick={loeschen}>Konto löschen</button>
-      <p class="mt-2 text-center text-[12px] text-faint">Löscht auch alle Buchungen, Stände und Positionen dieses Kontos.</p>
+      <p class="mt-2 text-center text-[12px] text-muted">Löscht auch alle Buchungen, Stände und Positionen dieses Kontos.</p>
     {/if}
   </div>
 </Sheet>
