@@ -4,12 +4,13 @@
   import Header from '../components/Header.svelte';
   import Info from '../components/Info.svelte';
   import Laden from '../components/Laden.svelte';
+  import PersonAvatar from '../components/PersonAvatar.svelte';
   import Sheet from '../components/Sheet.svelte';
   import { api } from '../lib/api';
   import { zeitpunkt } from '../lib/format';
   import { auth, fehler, toast } from '../lib/store.svelte';
 
-  type Person = { id: number; name: string; betreiber: boolean; aktiv: boolean; einladung_bis: string | null };
+  type Person = { id: number; name: string; betreiber: boolean; aktiv: boolean; einladung_bis: string | null; bild: string | null };
   let daten = $state<{ moeglich: boolean; personen: Person[] } | null>(null);
   let neuOffen = $state(false);
   let name = $state('');
@@ -91,9 +92,7 @@
     <div class="karte overflow-hidden">
       {#each daten.personen as p (p.id)}
         {#snippet inhalt()}
-          <span class="grid size-11 shrink-0 place-items-center rounded-[14px] bg-card-hi text-[17px] font-semibold text-muted">
-            {(p.name || 'Du').slice(0, 1).toUpperCase()}
-          </span>
+          <PersonAvatar id={p.id} name={p.name} bild={p.bild} />
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[17px]">{p.name || 'Du'}</span>
             <span class="text-[13px] {p.aktiv || p.einladung_bis ? 'text-muted' : 'text-warn'}">

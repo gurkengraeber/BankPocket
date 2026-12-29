@@ -2,9 +2,12 @@
   import { ChevronRight, LogOut, Plus } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import BankAvatar from '../components/BankAvatar.svelte';
+  import CodeSheet from '../components/CodeSheet.svelte';
   import Header from '../components/Header.svelte';
   import Info from '../components/Info.svelte';
   import PasswortAendern from '../components/PasswortAendern.svelte';
+  import PersonAvatar from '../components/PersonAvatar.svelte';
+  import ProfilSheet from '../components/ProfilSheet.svelte';
   import Schalter from '../components/Schalter.svelte';
   import Startbildschirm from '../components/Startbildschirm.svelte';
   import { api } from '../lib/api';
@@ -113,6 +116,8 @@
   }
 
   let passwortOffen = $state(false);
+  let profilOffen = $state(false);
+  let codeOffen = $state(false);
   let sichert = $state(false);
   async function jetztSichern() {
     sichert = true;
@@ -138,7 +143,21 @@
 <div class="px-4">
   <Header titel="Einstellungen" zurueckZu="#/" />
 
-  <h2 class="abschnitt !pt-2">Bankverbindungen</h2>
+  {#if auth.aktiv && auth.person}
+    <div class="karte overflow-hidden">
+      <button class="zeile" onclick={() => (profilOffen = true)}>
+        <PersonAvatar id={auth.person.id} name={auth.person.name} bild={auth.person.bild} groesse={52} />
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-[17px] font-semibold">{auth.person.name || 'Dein Profil'}</span>
+          <span class="text-[13px] text-muted">Name und Bild</span>
+        </span>
+        <ChevronRight size={20} class="text-faint" />
+      </button>
+    </div>
+    <ProfilSheet bind:offen={profilOffen} />
+  {/if}
+
+  <h2 class="abschnitt {auth.aktiv && auth.person ? '' : '!pt-2'}">Bankverbindungen</h2>
   <div class="karte overflow-hidden">
     {#each verbindungen as v (v.id)}
       {@const [label, farbe] = STATUS[v.status] ?? [v.status, 'text-muted']}
@@ -339,8 +358,16 @@
         <span class="flex-1 text-[17px]">Passwort ändern</span>
         <ChevronRight size={20} class="text-faint" />
       </button>
+      <button class="zeile" onclick={() => (codeOffen = true)}>
+        <span class="min-w-0 flex-1">
+          <span class="block text-[17px]">Wiederherstellungscode</span>
+          {#if !auth.person?.wiederherstellung}<span class="text-[13px] text-warn">Noch keiner, hilft bei vergessenem Passwort</span>{/if}
+        </span>
+        <ChevronRight size={20} class="text-faint" />
+      </button>
     </div>
     <PasswortAendern bind:offen={passwortOffen} />
+    <CodeSheet bind:offen={codeOffen} />
     <button class="knopf-sekundaer mt-8 w-full" onclick={abmelden}><LogOut size={18} /> Abmelden</button>
   {/if}
   {#if stand?.version && stand.version !== 'entwicklung'}

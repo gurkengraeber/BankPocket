@@ -41,7 +41,8 @@ def warte_bis_fertig(client, conn_id):
 def test_login_pflicht_und_bremse(tmp_path):
     client, _, _ = app_mit_bank(tmp_path, auth=True)
     assert client.get("/api/uebersicht").status_code == 401
-    assert client.get("/api/auth").json() == {"aktiv": True, "passwort_gesetzt": False, "angemeldet": False,
+    assert client.get("/api/auth").json() == {"aktiv": True, "passwort_gesetzt": False,
+                                              "einrichtungscode_noetig": True, "angemeldet": False,
                                               "name_noetig": False, "person": None}
     passwort_setzen(client.app, "ein-langes-passwort")
     assert client.post("/api/login", json={"passwort": "falsch"}).status_code == 401

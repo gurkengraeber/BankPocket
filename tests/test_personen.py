@@ -72,8 +72,10 @@ def test_bestehende_installation_wird_uebernommen(tmp_path):
         s.commit()
     app = create_app(Settings(data_dir=tmp_path, scheduler=False))
     c = anmelden(app)  # gleiches Passwort, kein Name
-    assert c.get("/api/auth").json() == {"aktiv": True, "passwort_gesetzt": True, "angemeldet": True, "name_noetig": False,
-                                         "person": {"name": "", "betreiber": True}}
+    assert c.get("/api/auth").json() == {"aktiv": True, "passwort_gesetzt": True, "einrichtungscode_noetig": True,
+                                         "angemeldet": True, "name_noetig": False,
+                                         "person": {"id": 1, "name": "", "betreiber": True, "bild": None,
+                                                    "wiederherstellung": False}}
     assert c.get("/api/push").json()["abos"] == 1
     with sqlite3.connect(tmp_path / "bankpocket.db") as con:  # für einen Rückweg zur alten Version noch da
         assert con.execute("select count(*) from einstellungen where key='passwort_hash'").fetchone()[0] == 1
@@ -93,7 +95,8 @@ def test_einladung_und_getrennte_kassen(zwei, tmp_path):
     fremd, keine = (ich.get("/api/accounts", headers={"X-Kasse": n}) for n in ("2", "9"))
     assert fremd.status_code == keine.status_code == 404 and fremd.json() == keine.json()
     assert anna.get("/api/accounts", headers={"X-Kasse": "1"}).status_code == 404
-    assert anna.get("/api/auth").json()["person"] == {"name": "Anna", "betreiber": False}
+    assert anna.get("/api/auth").json()["person"] == {"id": 2, "name": "Anna", "betreiber": False, "bild": None,
+                                                       "wiederherstellung": True}
     # nach einem Neustart unverändert
     neu = create_app(Settings(data_dir=tmp_path, scheduler=False))
     assert konten(anmelden(neu, " anna ", PW_ANNA)) == ["Konto von Anna"]
@@ -142,7 +145,7 @@ def test_einladung_gilt_einmal_und_24_stunden(tmp_path):
     assert not c.get("/api/auth").json()["name_noetig"]  # solange nur einer ein Passwort hat
     pruefen = lambda t: c.post("/api/einladung/pruefen", json={"token": t}).json()  # noqa: E731
     annehmen = lambda t, pw=PW_ANNA: c.post("/api/einladung/annehmen", json={"token": t, "passwort": pw}).status_code  # noqa: E731
-    assert pruefen(neu["token"]) == {"gueltig": True, "name": "Anna"} and not pruefen("x" * 43)["gueltig"]
+    assert pruefen(neu["token"]) == {"gueltig": True, "name": "Anna", "neu": True} and not pruefen("x" * 43)["gueltig"]
     with app.state.zentrale.session_factory() as z:
         assert neu["token"] not in (z.get(Person, neu["id"]).einladung_hash or "")
     assert annehmen(neu["token"], "zu kurz") == 422 and not (tmp_path / "kassen").exists()

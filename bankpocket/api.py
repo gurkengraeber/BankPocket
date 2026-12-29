@@ -41,7 +41,8 @@ BEENDEN_WARTEN = 90  # Sekunden, die ein laufender Abruf beim Beenden noch bekom
 # Die Rückkehr von der Bank kommt als Weiterleitung von einer fremden Seite – das Session-Cookie (SameSite=Strict)
 # wird dabei nicht mitgeschickt. Geschützt ist sie durch den zufälligen „state“ der laufenden Freigabe.
 OEFFENTLICH = {"/api/health", "/api/auth", "/api/login", "/api/logout", "/api/enablebanking/callback",
-               "/api/einladung/pruefen", "/api/einladung/annehmen"}  # geschützt durch den zufälligen Einladungslink
+               "/api/einladung/pruefen", "/api/einladung/annehmen",  # geschützt durch den zufälligen Einladungslink
+               "/api/einrichten", "/api/passwort-vergessen"}  # geschützt durch einen zufälligen Code
 KASSE_KOPF = "x-kasse"  # Nummer der Kasse, für die eine Anfrage gilt
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
        "font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
@@ -80,6 +81,8 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
     haupt = make_sessionmaker(settings.db_url, settings.db_schluessel())
     zentrale = Zentrale(settings)
     zentrale.uebernehmen(haupt)
+    if settings.auth and (code := zentrale.einrichtung_vorbereiten()):
+        log.warning("BankPocket ist noch nicht eingerichtet. Einrichtungscode für den Browser: %s", code)
 
     def kasse_oeffnen(nr: int, eigene: Settings) -> AppContext:
         session_factory = haupt if nr == ERSTE else make_sessionmaker(eigene.db_url, eigene.db_schluessel())
