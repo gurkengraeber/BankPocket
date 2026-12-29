@@ -105,6 +105,16 @@ def _freigabe_faellig(c: Connection, ctx):
     return (c.letzte_freigabe + timedelta(days=FREIGABE_GUELTIG_TAGE)).date()
 
 
+def _redirect_urls(c: Connection, ctx) -> list[str] | None:
+    """Bei Enable Banking eingetragene Rückkehr-Adressen, Stand letzter Abruf. None: noch nicht bekannt."""
+    if c.art != "enablebanking" or not c.client_data_enc:
+        return None
+    try:
+        return json.loads(ctx.vault.decrypt(c.client_data_enc)).get("redirect_urls")
+    except Exception:
+        return None
+
+
 def verbindung_out(s: Session, c: Connection, ctx) -> dict:
     live = ctx.manager.live(c.id)
     if c.status == "laeuft" and live and not live["laeuft"]:
@@ -119,6 +129,7 @@ def verbindung_out(s: Session, c: Connection, ctx) -> dict:
         "letzte_freigabe": c.letzte_freigabe,
         "freigabe_faellig_am": _freigabe_faellig(c, ctx),
         "tan_verfahren": c.tan_verfahren_name, "konten": konten, "live": live,
+        "redirect_urls": _redirect_urls(c, ctx),
     }
 
 

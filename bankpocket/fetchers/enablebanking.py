@@ -326,6 +326,7 @@ class EnableBankingSource:
                 konten = self._konten()
             else:
                 raise self._uebersetzen(e) from e
+        self.sitzung["redirect_urls"] = self.redirect_urls  # die Oberfläche zeigt, ob die Rückkehr-Adresse noch fehlt
         return FetchResult(konten=konten, client_data=json.dumps(self.sitzung).encode(),
                            freigabe_erfolgt=self.neu_freigegeben)
 

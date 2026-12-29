@@ -1,9 +1,10 @@
 <script lang="ts">
   import { CircleAlert, CircleCheck, ExternalLink, LoaderCircle, Smartphone } from '@lucide/svelte';
   import { api } from '../lib/api';
-  import { EB_ANWENDUNGEN, WEITERLEITUNG } from '../lib/enablebanking';
+  import { EB_ANWENDUNGEN } from '../lib/enablebanking';
   import { fehler } from '../lib/store.svelte';
   import Amount from './Amount.svelte';
+  import RueckkehrHinweis from './RueckkehrHinweis.svelte';
 
   let { v, onschliessen }: { v: any; onschliessen?: () => void } = $props();
 
@@ -148,11 +149,7 @@
     {#if vonHand}
       <details class="mt-6 w-full text-left">
         <summary class="cursor-pointer py-2 text-[15px] font-medium text-accent">Beim nächsten Mal ohne Kopieren</summary>
-        <p class="mt-1 text-[14px] leading-relaxed text-muted">
-          Trage bei Enable Banking in deiner Anwendung diese Adresse zusätzlich als Redirect-URL ein. Ab der nächsten Freigabe
-          geht es dann von selbst weiter.
-        </p>
-        <div class="feld mt-3 select-all break-all text-[14px]">{WEITERLEITUNG}</div>
+        <RueckkehrHinweis klasse="mt-2" />
       </details>
     {:else}
       <details class="mt-6 w-full text-left">
