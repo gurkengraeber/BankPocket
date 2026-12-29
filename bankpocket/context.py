@@ -23,7 +23,7 @@ class AppContext:
     source_factory: Callable[..., Any]  # FinTS
     manager: Any = None  # SyncManager
     quellen: dict[str, Callable[..., Any]] | None = None  # weitere Quellen nach Verbindungsart
-    ki_client: Callable[[str], Any] | None = None  # API-Schlüssel → Anthropic-Client (in Tests ersetzbar)
+    ki_client: Callable[[str | None], Any] | None = None  # API-Schlüssel → KI-Client (in Tests ersetzbar)
 
     def quelle(self, art: str) -> Callable[..., Any] | None:
         if self.quellen and art in self.quellen:

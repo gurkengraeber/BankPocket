@@ -1,4 +1,5 @@
-"""KI-Einordnung von Händlern, die keine Regel erkennt – über die API von Mistral (La Plateforme).
+"""KI-Einordnung von Händlern, die keine Regel erkennt – über die API von Mistral (La Plateforme)
+oder jeden anderen Dienst mit OpenAI-kompatibler Schnittstelle, auch ein Modell auf dem eigenen Rechner.
 
 Datenschutz: Gesendet werden nur Händlername und ein bereinigter, gekürzter Verwendungszweck – ohne IBANs,
 Beträge, Kontostände oder Nummern. Überweisungen an Privatpersonen werden gar nicht gesendet: Nur Buchungen,
@@ -27,7 +28,7 @@ log = logging.getLogger(__name__)
 
 MODELL = "mistral-5-nano"  # Einordnen ist eine einfache Aufgabe – das kleine Modell reicht und ist günstig
 DENKAUFWAND = "low"  # Das Modell denkt immer erst nach (low, high, max) – wenig genügt hier und spart Kosten
-API_URL = "https://api.mistral.ai/v1/chat/completions"
+MISTRAL_ADRESSE = "https://api.mistral.ai/v1"
 PRO_ANFRAGE = 50  # Händler je Anfrage
 MAX_JE_LAUF = 300  # Obergrenze je Lauf – hält Kosten und Laufzeit klein
 
@@ -72,10 +73,42 @@ def _setzen(s: Session, key: str, value: str | None) -> None:
 
 def einstellungen(s: Session) -> dict:
     return {"aktiv": _wert(s, "ki_aktiv") == "1", "schluessel_gesetzt": bool(_wert(s, "ki_schluessel")),
+            "eingerichtet": eingerichtet(s), "adresse": _wert(s, "ki_adresse"), "modell": modell(s),
             "letzte_meldung": _wert(s, "ki_meldung")}
 
 
-def einstellungen_setzen(s: Session, vault, aktiv: bool | None = None, schluessel: str | None = None) -> None:
+def eingerichtet(s: Session) -> bool:
+    """Mistral braucht einen Schlüssel; ein eigener Dienst (z. B. im Heimnetz) kommt auch ohne aus."""
+    return bool(_wert(s, "ki_schluessel") or _wert(s, "ki_adresse"))
+
+
+def modell(s: Session) -> str:
+    return (_wert(s, "ki_modell") if _wert(s, "ki_adresse") else None) or MODELL
+
+
+def adresse_pruefen(adresse: str) -> str:
+    """Basisadresse vereinheitlichen („…/v1“); ValueError mit Meldung, wenn sie nicht brauchbar ist."""
+    adresse = adresse.strip().rstrip("/").removesuffix("/chat/completions").rstrip("/")
+    try:
+        url = httpx.URL(adresse)
+    except httpx.InvalidURL as e:
+        raise ValueError("Das ist keine gültige Adresse.") from e
+    if url.scheme not in ("http", "https") or not url.host:
+        raise ValueError("Die Adresse muss mit http:// oder https:// beginnen.")
+    if url.userinfo or url.query or url.fragment:
+        raise ValueError("Bitte nur die Basisadresse angeben, zum Beispiel http://192.168.1.10:11434/v1.")
+    return adresse
+
+
+def einstellungen_setzen(s: Session, vault, aktiv: bool | None = None, schluessel: str | None = None,
+                         adresse: str | None = None, modell: str | None = None) -> None:
+    if adresse is not None:  # leer = zurück zu Mistral
+        adresse = adresse_pruefen(adresse) if adresse.strip() else None
+        if adresse != _wert(s, "ki_adresse"):  # der alte Schlüssel darf nie an einen anderen Dienst gehen
+            _setzen(s, "ki_schluessel", None)
+        _setzen(s, "ki_adresse", adresse)
+        _setzen(s, "ki_modell", (modell or "").strip() or None if adresse else None)
+        _setzen(s, "ki_meldung", None)
     if schluessel is not None:
         _setzen(s, "ki_schluessel", vault.encrypt(schluessel.strip()) if schluessel.strip() else None)
         _setzen(s, "ki_meldung", None)
@@ -150,7 +183,7 @@ def _kategorie_liste(s: Session, typ: str) -> str:
 
 # ---------- Anfrage ----------
 class KiFehler(Exception):
-    """Die Mistral-API hat abgelehnt oder ist nicht erreichbar – mit einer Meldung für die Oberfläche."""
+    """Der KI-Dienst hat abgelehnt oder ist nicht erreichbar – mit einer Meldung für die Oberfläche."""
 
 
 def _antworttext(inhalt: str | list[dict] | None) -> str:
@@ -160,32 +193,58 @@ def _antworttext(inhalt: str | list[dict] | None) -> str:
     return inhalt or ""
 
 
-class MistralClient:
-    """Schmaler Zugang zur Chat-Schnittstelle von Mistral (La Plateforme, Server in der EU)."""
+def _nur_json(text: str) -> str:
+    """Manche Modelle rahmen das JSON mit Gedanken (<think>), Codeblöcken oder Text ein – nur das Objekt behalten."""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    anfang, ende = text.find("{"), text.rfind("}")
+    return text[anfang:ende + 1] if 0 <= anfang < ende else text
 
-    def __init__(self, schluessel: str, http: httpx.Client | None = None):
+
+class KiClient:
+    """Schmaler Zugang zur Chat-Schnittstelle von Mistral oder eines anderen OpenAI-kompatiblen Dienstes."""
+
+    def __init__(self, schluessel: str | None, http: httpx.Client | None = None, adresse: str | None = None):
         self.schluessel = schluessel
-        self.http = http or httpx.Client(timeout=120.0)
+        self.eigene = bool(adresse)
+        self.url = f"{adresse or MISTRAL_ADRESSE}/chat/completions"
+        self.dienst = "KI-Dienst" if adresse else "Mistral-API"
+        # Modelle auf dem eigenen Rechner brauchen je nach Ausstattung deutlich länger
+        self.http = http or httpx.Client(timeout=httpx.Timeout(600.0 if adresse else 120.0, connect=10.0))
+
+    def _senden(self, daten: dict) -> httpx.Response:
+        kopf = {"Authorization": f"Bearer {self.schluessel}"} if self.schluessel else {}
+        try:
+            return self.http.post(self.url, headers=kopf, json=daten)
+        except httpx.TimeoutException as e:
+            raise KiFehler(f"{self.dienst} antwortet nicht rechtzeitig.") from e
+        except httpx.HTTPError as e:
+            raise KiFehler(f"{self.dienst} nicht erreichbar.") from e
 
     def chat(self, modell: str, system: str, frage: str) -> str:
-        try:
-            r = self.http.post(API_URL, headers={"Authorization": f"Bearer {self.schluessel}"}, json={
-                "model": modell, "reasoning_effort": DENKAUFWAND, "response_format": {"type": "json_object"},
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": frage}]})
-        except httpx.HTTPError as e:
-            raise KiFehler("Mistral-API nicht erreichbar.") from e
+        daten: dict[str, Any] = {"model": modell, "response_format": {"type": "json_object"},
+                                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": frage}]}
+        if not self.eigene:
+            daten["reasoning_effort"] = DENKAUFWAND
+        r = self._senden(daten)
+        if self.eigene and r.status_code in (400, 422):  # nicht jeder Dienst kennt den JSON-Modus
+            del daten["response_format"]
+            r = self._senden(daten)
         if r.status_code == 401:
-            raise KiFehler("Der API-Schlüssel wurde abgelehnt.")
+            raise KiFehler("Der API-Schlüssel wurde abgelehnt." if self.schluessel
+                           else "Der KI-Dienst verlangt einen API-Schlüssel.")
         if r.status_code in (402, 403):
             raise KiFehler("Der API-Schlüssel hat keine Berechtigung (Abo oder Guthaben prüfen).")
+        if self.eigene and r.status_code == 404:
+            raise KiFehler("Adresse oder Modell nicht gefunden (endet die Adresse auf /v1?).")
         if r.status_code == 429:
             raise KiFehler("Zu viele Anfragen – später erneut versuchen.")
-        if r.status_code >= 400:
-            raise KiFehler(f"Mistral-API-Fehler ({r.status_code}).")
+        if r.status_code >= 300:
+            raise KiFehler(f"{self.dienst}-Fehler ({r.status_code}).")
         try:
-            return _antworttext(r.json()["choices"][0]["message"]["content"])
+            text = _antworttext(r.json()["choices"][0]["message"]["content"])
         except (KeyError, IndexError, TypeError, ValueError) as e:
-            raise KiFehler("Unerwartete Antwort der Mistral-API.") from e
+            raise KiFehler(f"Unerwartete Antwort: {self.dienst}.") from e
+        return _nur_json(text) if self.eigene else text
 
 
 def _fragen(client: Any, s: Session, typ: str, posten: list[dict]) -> dict[int, str]:
@@ -193,7 +252,7 @@ def _fragen(client: Any, s: Session, typ: str, posten: list[dict]) -> dict[int, 
     art = "Einnahmen" if typ == "einnahme" else "Ausgaben"
     zeilen = "\n".join(f"{i}. Name: {p['name']}" + (f" | Zweck: {p['zweck']}" if p["zweck"] else "")
                        for i, p in enumerate(posten, 1))
-    text = client.chat(MODELL, SYSTEM.format(fallback=FALLBACK[typ]) + FORMAT,
+    text = client.chat(modell(s), SYSTEM.format(fallback=FALLBACK[typ]) + FORMAT,
                        f"Kategorien für {art}:\n{_kategorie_liste(s, typ)}\n\nBuchungen:\n{zeilen}")
     try:
         zuordnungen = json.loads(text)["zuordnungen"]
@@ -205,20 +264,20 @@ def _fragen(client: Any, s: Session, typ: str, posten: list[dict]) -> dict[int, 
 
 
 def _client(ctx, s: Session):
-    enc = _wert(s, "ki_schluessel")
-    if not enc:
+    if not eingerichtet(s):
         return None
-    schluessel = ctx.vault.decrypt_str(enc)
+    enc = _wert(s, "ki_schluessel")
+    schluessel = ctx.vault.decrypt_str(enc) if enc else None
     if ctx.ki_client:
         return ctx.ki_client(schluessel)
-    return MistralClient(schluessel)
+    return KiClient(schluessel, adresse=_wert(s, "ki_adresse"))
 
 
 def einordnen(ctx, s: Session, limit: int = MAX_JE_LAUF) -> dict:
     """Offene Händler von der KI einordnen lassen. Gibt {eingeordnet, offen} zurück."""
     client = _client(ctx, s)
     if client is None:
-        raise RuntimeError("Kein API-Schlüssel hinterlegt.")
+        raise RuntimeError("Keine KI eingerichtet.")
     offen = list(offene_haendler(s).items())[:limit]
     eingeordnet = 0
     for typ in ("ausgabe", "einnahme"):
@@ -241,7 +300,7 @@ def einzeln_erkennen(ctx, s: Session, t: TransactionRow) -> str | None:
     aussieht. Das Ergebnis gilt für alle Buchungen desselben Händlers. None, wenn die KI nichts Passendes findet."""
     client = _client(ctx, s)
     if client is None:
-        raise RuntimeError("Kein API-Schlüssel hinterlegt (Einstellungen → Kategorien mit KI).")
+        raise RuntimeError("Keine KI eingerichtet (Einstellungen → Kategorien mit KI).")
     typ = "einnahme" if t.betrag > 0 else "ausgabe"
     name = (paypal_merchant(_to_dataclass(t)) or t.gegenpartei).strip()[:80]
     ergebnis = _fragen(client, s, typ, [{"name": name or "unbekannt", "zweck": bereinigen(t.verwendungszweck)}])
@@ -260,7 +319,7 @@ def einzeln_erkennen(ctx, s: Session, t: TransactionRow) -> str | None:
 
 def nachlauf(ctx, s: Session) -> None:
     """Nach einem Abruf: neue Händler einordnen, falls eingeschaltet. Fehler landen nur in der Meldung."""
-    if _wert(s, "ki_aktiv") != "1" or not _wert(s, "ki_schluessel"):
+    if _wert(s, "ki_aktiv") != "1" or not eingerichtet(s):
         return
     from .service import sync_contracts
     try:

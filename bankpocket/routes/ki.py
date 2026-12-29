@@ -19,10 +19,12 @@ router = APIRouter(prefix="/api")
 class KiIn(BaseModel):
     aktiv: bool | None = None
     schluessel: str | None = Field(default=None, max_length=300)
+    adresse: str | None = Field(default=None, max_length=300)  # leer = Mistral
+    modell: str | None = Field(default=None, max_length=200)
 
 
 def _stand(s: Session) -> dict:
-    return {**ki.einstellungen(s), "modell": ki.MODELL, "offen": len(ki.offene_haendler(s)),
+    return {**ki.einstellungen(s), "offen": len(ki.offene_haendler(s)),
             "eingeordnet": s.scalar(select(func.count()).select_from(KiKategorieRow))}
 
 
@@ -33,9 +35,18 @@ def ki_stand(s: Session = Depends(get_db)):
 
 @router.put("/ki")
 def ki_aendern(body: KiIn, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
-    if body.schluessel and not re.fullmatch(r"[A-Za-z0-9_-]{20,200}", body.schluessel.strip()):
-        raise HTTPException(422, "Das sieht nicht nach einem Mistral-API-Schlüssel aus.")
-    ki.einstellungen_setzen(s, ctx.vault, aktiv=body.aktiv, schluessel=body.schluessel)
+    eigene = bool(body.adresse.strip()) if body.adresse is not None else bool(ki.einstellungen(s)["adresse"])
+    muster = r"[!-~]{1,300}" if eigene else r"[A-Za-z0-9_-]{20,200}"
+    if body.schluessel and not re.fullmatch(muster, body.schluessel.strip()):
+        raise HTTPException(422, "Der API-Schlüssel enthält ungültige Zeichen." if eigene
+                            else "Das sieht nicht nach einem Mistral-API-Schlüssel aus.")
+    if body.adresse and eigene and not (body.modell or "").strip():
+        raise HTTPException(422, "Bitte auch den Namen des Modells angeben.")
+    try:
+        ki.einstellungen_setzen(s, ctx.vault, aktiv=body.aktiv, schluessel=body.schluessel, adresse=body.adresse,
+                                modell=body.modell)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
     s.commit()
     return _stand(s)
 

@@ -86,7 +86,7 @@ def test_ki_ordnet_nur_haendler_ein_und_merkt_sich_das(tmp_path):
 def test_api_fehler_wird_verstaendlich(tmp_path):
     import httpx
 
-    from bankpocket.ki import KiFehler, MistralClient
+    from bankpocket.ki import KiFehler, KiClient
 
     def antwort(status, json_daten=None):
         return httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(status, json=json_daten or {})))
@@ -97,7 +97,7 @@ def test_api_fehler_wird_verstaendlich(tmp_path):
         gesehen.update(json.loads(req.content), auth=req.headers["authorization"], url=str(req.url))
         return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
 
-    c = MistralClient("geheim", httpx.Client(transport=httpx.MockTransport(ok)))
+    c = KiClient("geheim", httpx.Client(transport=httpx.MockTransport(ok)))
     assert c.chat("mistral-5-nano", "System", "Frage") == "{}"
     assert gesehen["url"] == "https://api.mistral.ai/v1/chat/completions" and gesehen["auth"] == "Bearer geheim"
     assert gesehen["model"] == "mistral-5-nano" and gesehen["response_format"] == {"type": "json_object"}
@@ -106,11 +106,11 @@ def test_api_fehler_wird_verstaendlich(tmp_path):
 
     bloecke = [{"type": "thinking", "thinking": [{"type": "text", "text": "Hm …"}]}, {"type": "text", "text": '{"a": 1}'}]
     denkend = antwort(200, {"choices": [{"message": {"content": bloecke}}]})
-    assert MistralClient("geheim", denkend).chat("m", "s", "f") == '{"a": 1}'  # ohne die Denkblöcke
+    assert KiClient("geheim", denkend).chat("m", "s", "f") == '{"a": 1}'  # ohne die Denkblöcke
 
     for status, text in ((401, "abgelehnt"), (429, "Zu viele Anfragen"), (500, "Mistral-API-Fehler (500)")):
         try:
-            MistralClient("geheim", antwort(status)).chat("m", "s", "f")
+            KiClient("geheim", antwort(status)).chat("m", "s", "f")
             raise AssertionError("hätte scheitern müssen")
         except KiFehler as e:
             assert text in str(e)
@@ -138,6 +138,53 @@ def test_einzelne_buchung_erkennen(tmp_path):
     # nichts Passendes: die Buchung bleibt, wie sie ist
     rewe = next(b for b in client.get("/api/buchungen").json()["buchungen"] if b["gegenpartei"] == "Klettermax Musterstadt")
     assert client.post(f"/api/buchungen/{rewe['id']}/erkennen").json()["erkannt"] is None
+
+
+def test_eigener_dienst_ersetzt_mistral(tmp_path):
+    fake = FakeMistral({"Klettermax Musterstadt": "Fitness"})
+    schluessel = []
+    client = app_mit_buchungen(tmp_path, fake)
+    client.app.state.ctx.ki_client = lambda key: schluessel.append(key) or fake
+    client.put("/api/ki", json={"schluessel": "test-schluessel-0123456789abcdef"})
+    for falsch in ({"adresse": "http://ki.test/v1"}, {"adresse": "ki.test/v1", "modell": "m"},
+                   {"adresse": "http://a:b@ki.test/v1", "modell": "m"}, {"adresse": "file:///etc/passwd", "modell": "m"}):
+        assert client.put("/api/ki", json=falsch).status_code == 422, falsch
+    assert client.get("/api/ki").json()["schluessel_gesetzt"]  # abgelehnte Eingaben ändern nichts
+
+    stand = client.put("/api/ki", json={"adresse": "http://ki.test:11434/v1/chat/completions/", "modell": "qwen:8b"}).json()
+    assert (stand["adresse"], stand["modell"], stand["eingerichtet"]) == ("http://ki.test:11434/v1", "qwen:8b", True)
+    assert not stand["schluessel_gesetzt"]  # der Mistral-Schlüssel geht nicht an den neuen Dienst
+    assert client.post("/api/ki/einordnen").json()["neu_eingeordnet"] == 2
+    assert schluessel == [None] and fake.anfragen[-1]["modell"] == "qwen:8b"
+
+    client.put("/api/ki", json={"adresse": "http://ki.test:11434/v1", "modell": "qwen:8b", "schluessel": "kurz.1"})
+    assert client.put("/api/ki", json={"aktiv": True}).json()["schluessel_gesetzt"]  # Umschalten behält alles
+    stand = client.put("/api/ki", json={"adresse": "", "schluessel": "", "aktiv": False}).json()
+    assert (stand["adresse"], stand["modell"], stand["eingerichtet"]) == (None, "mistral-5-nano", False)
+
+
+def test_eigener_dienst_ohne_json_modus():
+    import httpx
+
+    from bankpocket.ki import KiClient, KiFehler
+    anfragen = []
+
+    def dienst(req):
+        daten = json.loads(req.content)
+        anfragen.append((str(req.url), "authorization" in req.headers, daten))
+        if "response_format" in daten:
+            return httpx.Response(400, json={"error": "response_format"})
+        return httpx.Response(200, json={"choices": [{"message": {
+            "content": '<think>Hm {x}</think>Gern:\n```json\n{"a": 1}\n```'}}]})
+
+    c = KiClient(None, httpx.Client(transport=httpx.MockTransport(dienst)), "http://ki.test/v1")
+    assert c.chat("m", "s", "f") == '{"a": 1}'
+    assert len(anfragen) == 2 and anfragen[0][0] == "http://ki.test/v1/chat/completions"
+    assert not any(auth or "reasoning_effort" in d for _, auth, d in anfragen)
+
+    fehlt = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(404)))
+    with pytest.raises(KiFehler, match="Modell nicht gefunden"):
+        KiClient(None, fehlt, "http://ki.test/v1").chat("m", "s", "f")
 
 
 class FakePlaner:
