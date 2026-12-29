@@ -8,6 +8,7 @@
   dorthin kopiert – nur verschlüsselt, nie im Klartext.
 
 Von Hand:  python -m bankpocket.backup                      (jetzt sichern)
+           python -m bankpocket.backup vor-update            (zusätzliches Archiv, bleibt auf dem Server)
            python -m bankpocket.backup entschluesseln DATEI  (ergibt DATEI ohne „.enc“)
 Ohne BankPocket:  openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -in DATEI.enc -out DATEI
 """
@@ -41,6 +42,7 @@ TAGE_BEHALTEN = 14  # die letzten Tage lückenlos …
 MONATE_BEHALTEN = 12  # … und je Monat die erste Sicherung
 BEILAGEN = ("secret.key", "vapid_private.pem")  # ohne secret.key sind die gespeicherten Bank-Zugänge nicht lesbar
 _PREFIX, _MAGIC, _GZIP = "bankpocket-", b"Salted__", b"\x1f\x8b"
+_VOR_UPDATE, VOR_UPDATE_BEHALTEN = "vor-update-", 3
 _UNFERTIG = ".unfertig-"  # beginnt anders als eine Sicherung: ein abgebrochener Lauf zählt nie als eine
 
 
@@ -172,7 +174,8 @@ def _ueberzaehlig(namen: list[str], heute: date) -> list[str]:
 
 def unverschluesselte(settings: Settings) -> list[Path]:
     """Sicherungen aus der Zeit ohne Sicherungspasswort."""
-    return sorted((settings.data_dir / "backups").glob(f"{_PREFIX}*.tar.gz"))
+    ordner = settings.data_dir / "backups"
+    return sorted(d for prefix in (_PREFIX, _VOR_UPDATE) for d in ordner.glob(f"{prefix}*.tar.gz"))
 
 
 def _nachtraeglich_verschluesseln(settings: Settings) -> None:
@@ -216,6 +219,18 @@ def _hochladen(datei: Path, ziel: str, heute: date) -> None:
             _schreiben(ordner / d.name, d.read_bytes())
     for name in _ueberzaehlig([d.name for d in ordner.iterdir()], heute):
         (ordner / name).unlink(missing_ok=True)
+
+
+def vor_update(settings: Settings, jetzt: datetime | None = None) -> Path:
+    """Eigenes Archiv direkt vor einem Update. Die tägliche Sicherung vom selben Tag bleibt daneben stehen."""
+    daten, passwort = _archiv(settings), settings.backup_passwort
+    ordner = settings.data_dir / "backups"
+    ordner.mkdir(mode=0o700, exist_ok=True)
+    datei = ordner / f"{_VOR_UPDATE}{(jetzt or datetime.now()):%Y-%m-%d-%H%M%S}.tar.gz{'.enc' if passwort else ''}"
+    _schreiben(datei, verschluesseln(daten, passwort) if passwort else daten)
+    for alt in sorted(ordner.glob(f"{_VOR_UPDATE}*"), reverse=True)[VOR_UPDATE_BEHALTEN:]:
+        alt.unlink()
+    return datei
 
 
 def sichern(settings: Settings, heute: date | None = None) -> Ergebnis:
@@ -294,6 +309,9 @@ def main() -> None:
               "BANKPOCKET_DB_KEY_FILE.")
         return
     try:
+        if sys.argv[1:] == ["vor-update"]:
+            print(f"Gesichert: {vor_update(settings)}")
+            return
         erg = sichern(settings)
     except BackupFehler as e:
         sys.exit(str(e))

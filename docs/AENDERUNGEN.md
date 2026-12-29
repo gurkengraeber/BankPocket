@@ -27,6 +27,14 @@ Die wichtigsten Änderungen, neueste zuerst.
   bleiben stehen, bis du das Log löschst (ohne Docker `bankpocket.log`).
 - **Logos:** Das Laden bei Google und DuckDuckGo lässt sich unter *Einstellungen → Darstellung* abschalten.
 
+**Updates**
+
+- Neue Stände werden erst veröffentlicht, wenn alle Tests bestehen.
+- `scripts/auto_deploy.sh` sichert vor jedem Update mit Neustart die Daten als `data/backups/vor-update-…`. Klappt das oder die
+  Installation neuer Pakete nicht, läuft der alte Stand weiter. Beim Zurücksetzen kommen auch die vorigen Pakete zurück.
+- Alle Python-Pakete haben feste Versionen (`bankpocket/requirements-versionen.txt`). So läuft auf jedem Server, was getestet
+  wurde. Das gilt auch für `pip install -r bankpocket/requirements.txt` und das Docker-Image.
+
 **Behoben**
 
 - Kann eine Bank über FinTS den Kontostand liefern, die Umsätze aber nicht (oder umgekehrt), galt die Verbindung trotzdem

@@ -15,7 +15,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TZ=Europe/Berlin
 WORKDIR /app
 RUN useradd --create-home --uid 1000 bankpocket && mkdir -p /data /schluessel && chown bankpocket /data /schluessel
-COPY bankpocket/requirements.txt bankpocket/requirements-verschluesselung.txt ./
+COPY bankpocket/requirements*.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -r requirements-verschluesselung.txt
 COPY bankpocket/ bankpocket/
 COPY --from=oberflaeche /fe/dist frontend/dist

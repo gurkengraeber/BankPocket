@@ -29,8 +29,12 @@ python3 -m venv .venv && .venv/bin/pip install -r tests/requirements.txt
 Demo-Server starten: README, Abschnitt „Erst ausprobieren“. Für die Arbeit an der Oberfläche dazu `npm run dev` in
 `frontend/`, das leitet `/api` an Port 8000 weiter.
 
-Eine GitHub Action für Tests gibt es nicht, deshalb vor jedem PR selbst laufen lassen: die Tests, bei Änderungen an der
-Oberfläche auch `check`, `build` und `oberflaeche_pruefen.py`. Neue Seiten dort in `SEITEN` eintragen.
+Vor jedem PR selbst laufen lassen: die Tests, bei Änderungen an der Oberfläche auch `check`, `build` und
+`oberflaeche_pruefen.py`. Neue Seiten dort in `SEITEN` eintragen. `.github/workflows/tests.yml` prüft dasselbe bei jedem PR
+und vor jeder Veröffentlichung.
+
+Python-Pakete: Was gebraucht wird, steht in `requirements.txt`, die genauen Versionen in `requirements-versionen.txt`. Nach
+jeder Änderung und für Updates `scripts/pakete_aktualisieren.sh` ausführen (braucht `uv`).
 
 ## Aufbau
 
@@ -74,16 +78,19 @@ Oberfläche auch `check`, `build` und `oberflaeche_pruefen.py`. Neue Seiten dort
 
 ## Veröffentlichen und Server-Update
 
-Jeder Push auf `main` baut den Zweig `release`. Server mit `scripts/auto_deploy.sh` übernehmen ihn innerhalb weniger
-Minuten von selbst. Ein Merge ist also eine Auslieferung an echte Finanzdaten: nur mergen, wenn der Betreiber des Repos es
+Jeder Push auf `main` baut den Zweig `release`, sobald die Tests bestehen. Server mit `scripts/auto_deploy.sh`
+übernehmen ihn innerhalb weniger Minuten von selbst. Ein Merge ist also eine Auslieferung an echte Finanzdaten: nur mergen, wenn der Betreiber des Repos es
 ausdrücklich sagt, und nie direkt auf `main` arbeiten.
 
 Damit das Update nicht bricht:
 
-- Im Zweig `release` müssen `requirements.txt` und `requirements-verschluesselung.txt` im Hauptordner liegen. Das
+- Im Zweig `release` müssen alle `bankpocket/requirements*.txt` im Hauptordner liegen. Das
   erledigen `.github/workflows/release.yml` und `scripts/veroeffentlichen.sh`. Beide immer gemeinsam ändern.
 - `python -m bankpocket.datenbank abrufe` muss als letzte Zeile eine Zahl ausgeben, sonst wartet das Update endlos.
 - Die Startseite muss auf Port 8000 mit 200 antworten, sonst setzt das Skript auf den vorigen Stand zurück.
+  `/api/health` muss unter `gestartet` den Inhalt von `VERSION` nennen.
+- `python -m bankpocket.backup vor-update` muss mit 0 enden, sonst bleibt der alte Stand in Betrieb.
+- Die Datenbank wird beim Zurücksetzen nicht zurückgeholt: Der vorige Stand muss mit neuen Spalten laufen.
 - `.env`, `data/`, `.venv` und das Startskript `start.sh` gehören dem Server. `start.sh` liegt nicht im Repo.
 - Alte Datenbanken und eine alte `.env` müssen ohne Handarbeit weiterlaufen. Geht das nicht, gehört es deutlich nach
   `docs/AENDERUNGEN.md`.

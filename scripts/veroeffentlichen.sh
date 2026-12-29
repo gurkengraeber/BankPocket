@@ -5,6 +5,7 @@
 #
 #     scripts/veroeffentlichen.sh
 #
+# Vorher laufen dieselben Prüfungen wie in der GitHub Action; braucht dafür .venv mit tests/requirements.txt.
 # „release“ wird jedes Mal neu geschrieben (ein Commit, kein wachsender Verlauf).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,8 +15,9 @@ cd "$(dirname "$0")/.."
 
 remote=$(git remote get-url origin)
 stand=$(git rev-parse --short HEAD)
-[ -d frontend/node_modules ] || (cd frontend && npm ci)
-(cd frontend && npm run build >/dev/null)
+.venv/bin/python -m pytest -q
+(cd frontend && npm ci && npm run check && npm run build >/dev/null)
+.venv/bin/python scripts/oberflaeche_pruefen.py
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
