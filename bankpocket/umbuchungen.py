@@ -5,13 +5,14 @@ zwei Buchungen auf verschiedenen eigenen Konten mit entgegengesetztem, gleich ho
 """
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .contracts import FALLBACK, categorize
-from .db import Account, TransactionRow
+from .contracts import FALLBACK, aehnlichkeit, categorize, paypal_merchant
+from .db import Account, ContractRow, TransactionRow
 
 FENSTER_TAGE = 5  # so lange kann eine Überweisung zwischen zwei Banken unterwegs sein
 SICHER, FRAGEN = 80, 55  # ab hier automatisch paaren bzw. nachfragen
@@ -22,8 +23,16 @@ _QUELLE_NAME = {"trade_republic": "trade republic", "norwegian": "norwegian", "c
                 "paypal": "paypal", "binance": "binance", "n26": "n26", "revolut": "revolut", "commerzbank": "commerzbank",
                 "santander": "santander", "bunq": "bunq", "wise": "wise"}
 
-# So sieht im PayPal-Konto die Gegenseite einer Abbuchung oder Auszahlung aus (kein Händler, keine Person)
-_PAYPAL_AUSGLEICH = ("paypal", "bank", "lastschrift", "guthaben", "aufladung", "abbuchung", "withdrawal", "deposit", *_HINWEISE)
+# Aus diesen Wörtern besteht im PayPal-Konto die Gegenseite einer Abbuchung oder Auszahlung (kein Händler, keine Person)
+_PAYPAL_AUSGLEICH = {"paypal", "bank", "bankkonto", "konto", "account", "pp", "lastschrift", "bankgutschrift", "gutschrift",
+                     "guthaben", "aufladung", "abbuchung", "allgemeine", "withdrawal", "deposit", "auf", "vom", "von",
+                     "aufs", "to", "from", "your", *_HINWEISE}
+_WORT = re.compile(r"[^\W\d_]+")
+
+
+def _nur_ausgleich(text: str) -> bool:
+    """Nennt der Text nur den Zahlungsweg? Ganze Wörter zählen: „Bankole“ ist eine Person, keine Bank."""
+    return set(_WORT.findall(text)) <= _PAYPAL_AUSGLEICH
 
 
 def _paypal_ausgleich(a: TransactionRow, b: TransactionRow, konten: dict[int, Account], abstand: int) -> int:
@@ -36,9 +45,28 @@ def _paypal_ausgleich(a: TransactionRow, b: TransactionRow, konten: dict[int, Ac
             or "paypal" not in (a.gegenpartei or "").lower()):
         return 0
     partei = (b.gegenpartei or "").strip().lower()
-    if not partei or any(w in partei for w in _PAYPAL_AUSGLEICH):
+    # ohne Namen darf auch der Verwendungszweck nicht nach einer Person oder einem Händler klingen
+    if partei.startswith("paypal europe") or _nur_ausgleich(partei or (b.verwendungszweck or "").lower()):
         return SICHER + 2 * (FENSTER_TAGE - abstand)
     return FRAGEN  # Geld von einer Person oder Erstattung eines Händlers in gleicher Höhe? Lieber nachfragen
+
+
+def paypal_einkauf(s: Session, abbuchung: TransactionRow, gutschrift: TransactionRow) -> TransactionRow | None:
+    """Der Einkauf im PayPal-Konto, den die Abbuchung vom Bankkonto bezahlt hat. Gehört er schon zu einem anderen
+    Vertrag, zählt er nur, wenn der bloß ein Vorschlag ist und die Abbuchung zu einem bestätigten gehört."""
+    vertrag = s.get(ContractRow, abbuchung.contract_id)
+    haendler = paypal_merchant(abbuchung) or ""
+    passend = []
+    for r in s.scalars(select(TransactionRow).where(
+            TransactionRow.account_id == gutschrift.account_id, TransactionRow.betrag == -gutschrift.betrag,
+            TransactionRow.intern.is_(False), TransactionRow.vertrag_fix.is_(False),
+            TransactionRow.buchungsdatum >= gutschrift.buchungsdatum - timedelta(days=FENSTER_TAGE),
+            TransactionRow.buchungsdatum <= gutschrift.buchungsdatum + timedelta(days=FENSTER_TAGE))):
+        bisher = s.get(ContractRow, r.contract_id) if r.contract_id else None
+        if bisher is None or (vertrag is not None and vertrag.gilt and not bisher.gilt and not bisher.entfernt):
+            passend.append(r)
+    return max(passend, default=None, key=lambda r: (
+        aehnlichkeit(haendler, r.gegenpartei or ""), -abs((r.buchungsdatum - gutschrift.buchungsdatum).days), -r.id))
 
 
 def _abgelehnt(t: TransactionRow) -> set[int]:
@@ -116,6 +144,11 @@ def vorschlaege(s: Session) -> list[tuple[int, TransactionRow, TransactionRow]]:
         # Gibt es eine zweite, fast gleich gute Möglichkeit, ist nichts davon sicher
         if len(moeglich) > 1 and moeglich[1][0] >= punkte - 5:
             punkte = min(punkte, SICHER - 1)
+        # Eine PayPal-Gutschrift ohne Namen kann auch Geld von jemandem sein – sicher nur mit passendem Einkauf daneben
+        if (punkte >= SICHER and konten[b.account_id].quelle == "paypal" and not (b.gegenpartei or "").strip()
+                and not any(t.account_id == b.account_id and t.betrag == a.betrag
+                            and abs((t.buchungsdatum - b.buchungsdatum).days) <= FENSTER_TAGE for t in offen)):
+            punkte = SICHER - 1
         paare.append((punkte, a, b))
     paare.sort(key=lambda p: -p[0])
     vergeben: set[int] = set()
