@@ -115,6 +115,7 @@ def test_erste_freigabe_und_abruf(schluessel):
                                                                       Decimal("-120.40"), date(2026, 10, 2))
     assert [t.betrag for t in konto.transaktionen] == [Decimal("-20.00"), Decimal("5.00")]  # beide Seiten
     assert ergebnis.freigabe_erfolgt and json.loads(ergebnis.client_data)["session_id"] == "s1"
+    assert json.loads(ergebnis.client_data)["redirect_urls"] == []
 
 
 def test_gespeicherte_sitzung_braucht_keine_freigabe(schluessel):
@@ -235,6 +236,22 @@ def test_weiterleitungsseite_nur_wenn_sie_eingetragen_ist(schluessel):
     # inzwischen per HTTPS erreichbar und so eingetragen: direkt zurück
     eigene = "https://bank.example/api/enablebanking/callback"
     assert _rueckkehr(pem, [WEITERLEITUNG, eigene], "https://bank.example/")[0] == eigene
+
+
+def test_oberflaeche_erfaehrt_eingetragene_rueckkehr_adressen(tmp_path):
+    from bankpocket.api import create_app
+    from bankpocket.config import Settings
+    from bankpocket.db import Connection
+    from bankpocket.routes.verbindungen import _redirect_urls
+
+    ctx = create_app(Settings(data_dir=tmp_path, scheduler=False)).state.ctx
+
+    def urls(daten, art="enablebanking"):
+        enc = ctx.vault.encrypt(json.dumps(daten).encode()) if daten is not None else None
+        return _redirect_urls(Connection(art=art, client_data_enc=enc), ctx)
+    assert urls({"redirect_urls": [WEITERLEITUNG]}) == [WEITERLEITUNG]
+    assert urls({"session_id": "s"}) is None and urls(None) is None  # Sitzung von vor dem Update, noch kein Abruf
+    assert urls({"redirect_urls": ["x"]}, art="fints") is None
 
 
 def test_kartenausgleich_ist_interne_umbuchung():

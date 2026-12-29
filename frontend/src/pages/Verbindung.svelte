@@ -4,9 +4,12 @@
   import AbrufStatus from '../components/AbrufStatus.svelte';
   import BankAvatar from '../components/BankAvatar.svelte';
   import Header from '../components/Header.svelte';
+  import Info from '../components/Info.svelte';
   import Laden from '../components/Laden.svelte';
+  import RueckkehrHinweis from '../components/RueckkehrHinweis.svelte';
   import Sheet from '../components/Sheet.svelte';
   import { api } from '../lib/api';
+  import { rueckkehrEingetragen } from '../lib/enablebanking';
   import { datum, zeitpunkt } from '../lib/format';
   import { gehe } from '../lib/router.svelte';
   import { fehler, toast } from '../lib/store.svelte';
@@ -130,6 +133,16 @@
         <div class="flex justify-between gap-4 px-4 py-3.5"><span class="text-muted">Verfahren</span><span class="truncate">{v.tan_verfahren ?? '–'}</span></div>
       {/if}
     </div>
+
+    {#if v.art === 'enablebanking' && !rueckkehrEingetragen(v)}
+      <div class="karte mt-3 p-4">
+        <h2 class="mb-2 flex items-center justify-between gap-2 text-[17px] font-semibold">
+          Freigabe ohne Kopieren
+          <Info text="Nach der nächsten Freigabe geht es dann von selbst in BankPocket weiter. Dieser Hinweis verschwindet, sobald ein Abruf die Adresse bei Enable Banking findet." />
+        </h2>
+        <RueckkehrHinweis />
+      </div>
+    {/if}
 
     {#if v.konten.length}
       <h2 class="abschnitt">Konten</h2>

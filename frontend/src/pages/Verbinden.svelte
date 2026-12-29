@@ -3,8 +3,9 @@
   import { onMount } from 'svelte';
   import BankAvatar from '../components/BankAvatar.svelte';
   import Header from '../components/Header.svelte';
+  import RueckkehrHinweis from '../components/RueckkehrHinweis.svelte';
   import { api } from '../lib/api';
-  import { EB_ANWENDUNGEN, WEITERLEITUNG } from '../lib/enablebanking';
+  import { EB_ANWENDUNGEN, rueckkehrAdresse, rueckkehrEingetragen } from '../lib/enablebanking';
   import { gehe, route } from '../lib/router.svelte';
   import { fehler } from '../lib/store.svelte';
 
@@ -118,8 +119,9 @@
   let url = $state('');
   let zeigen = $state(false);
   let ebVorhanden = $state(false);
+  let ebRueckkehrFehlt = $state(false);
   // Enable Banking nimmt nur https – ohne HTTPS führt der Rückweg über die Weiterleitungsseite
-  const redirectUrl = window.location.protocol === 'https:' ? `${window.location.origin}/api/enablebanking/callback` : WEITERLEITUNG;
+  const redirectUrl = rueckkehrAdresse();
   let sendet = $state(false);
   let suche = $state('');
   let treffer = $state<any[]>([]);
@@ -200,7 +202,11 @@
       .catch(fehler);
     if (vorwahl === 'enablebanking')
       api('/verbindungen')
-        .then((v) => (ebVorhanden = v.some((x: any) => x.art === 'enablebanking')))
+        .then((v) => {
+          const eb = v.filter((x: any) => x.art === 'enablebanking');
+          ebVorhanden = eb.length > 0;
+          ebRueckkehrFehlt = ebVorhanden && !eb.some(rueckkehrEingetragen);
+        })
         .catch(fehler);
   });
 </script>
@@ -283,6 +289,13 @@
           <ExternalLink size={18} />Enable Banking öffnen
         </a>
       {/if}
+    {/if}
+
+    {#if mitnutzen && ebRueckkehrFehlt}
+      <div class="karte mb-5 p-4">
+        <h2 class="mb-2 text-[17px] font-semibold">Freigabe ohne Kopieren</h2>
+        <RueckkehrHinweis />
+      </div>
     {/if}
 
     <form class="space-y-4" onsubmit={verbinden} autocomplete="off">
