@@ -215,7 +215,7 @@
       await bereicheLaden();
       await api('/analysen/kategorien-verlauf').then((d) => (trend = d)).catch(() => (trend = { monate: [], kategorien: [] }));
       api('/unklar').then((d) => (unklar = d.anzahl)).catch(() => {});
-      api('/ki').then((d) => (kiBereit = d.schluessel_gesetzt)).catch(() => {});
+      api('/ki').then((d) => (kiBereit = d.eingerichtet)).catch(() => {});
     })();
   });
 </script>
@@ -355,7 +355,7 @@
         <section class="karte p-5">
           {#if kiBereit === false}
             <p class="text-[14px] leading-relaxed text-muted">
-              Dafür braucht es den Mistral-Schlüssel aus den <a href="#/einstellungen" class="text-accent">Einstellungen → Kategorien mit KI</a>.
+              Dafür musst du zuerst eine KI einrichten: <a href="#/einstellungen" class="text-accent">Einstellungen → Kategorien mit KI</a>.
             </p>
           {:else}
             <form class="flex gap-2" onsubmit={(e) => { e.preventDefault(); fragen(); }}>

@@ -75,8 +75,8 @@ Revolut, Commerzbank, Santander, bunq, Wise und PayPal · alles andere per [CSV-
 - **Buchungen**: Suche nach Text, Kategorie und Tag; je Buchung Kategorie, Tags, Notiz, Umbuchung und
   Vertragszuordnung; neue Buchungen bleiben markiert, bis du sie liest; unklare Buchungen ordnest du gesammelt zu
 - **Kategorien** automatisch über eine große Händlerliste und den Buchungstext der Bank; BankPocket lernt aus
-  deinen Korrekturen. Bei Kartenzahlungen zählt auch die Händlerart der Karte. Optional ordnet **Mistral**
-  (Mistral-API) unbekannte Händler ein
+  deinen Korrekturen. Bei Kartenzahlungen zählt auch die Händlerart der Karte. Optional ordnet eine **KI**
+  (Mistral oder ein eigener OpenAI-kompatibler Dienst, auch lokal) unbekannte Händler ein
 - **Web-App** in hellem oder dunklem Design: auf dem Handy wie eine App (mit Push-Benachrichtigungen), am PC als
   Dashboard mit Kennzahlen
 - **Datenschutz**: keine BankPocket-Cloud – PINs verschlüsselt auf deinem Server, bei FinTS-Banken Abruf direkt bei der
@@ -246,6 +246,11 @@ ordnet Mistral nach jedem Abruf die Händler ein, die keine Regel erkennt – je
 - Deine Regeln und eigenen Korrekturen haben immer Vorrang.
 - Modell: Mistral 5 Nano. Kosten: beim ersten Lauf wenige Cent, danach meist unter 10 Cent im Monat.
 
+**Andere oder lokale KI:** Wähle dort „Eigener Dienst (OpenAI-kompatibel)“ und trage Adresse und Modell ein, zum
+Beispiel `http://192.168.1.10:11434/v1` für Ollama im Heimnetz. Ein Schlüssel ist nur nötig, wenn der Dienst einen
+verlangt. Läuft BankPocket in Docker, meint `localhost` den Container – nimm die Adresse des Rechners im Heimnetz.
+Kleine Modelle ordnen ungenauer ein.
+
 ## 6. Datensicherung
 
 Alles Wichtige liegt in `data/`:
@@ -328,7 +333,7 @@ Es gibt keinen BankPocket-Dienst und keine Nutzungsstatistik. Verbindungen nach 
 | Trade Republic | zusätzlich die ISINs aus deinen anderen Depots, um deren Kursverlauf zu holen | nur wenn Trade Republic verbunden ist |
 | Enable Banking | Umsätze und Salden laufen über diesen Zwischendienst | nur für Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal |
 | Google, ersatzweise DuckDuckGo | Internetadresse bekannter Anbieter (z. B. `netflix.com`), um das Logo zu holen – daraus lässt sich ablesen, welche Anbieter bei dir vorkommen, aber keine Beträge oder Buchungen | je Anbieter einmal; derzeit nicht abschaltbar |
-| Mistral | Händlername und gekürzter Verwendungszweck; bei „Frag deine Zahlen“ die Frage und deine Kategorien | nur mit eigenem API-Schlüssel |
+| Mistral oder dein eigener KI-Dienst | Händlername und gekürzter Verwendungszweck; bei „Frag deine Zahlen“ die Frage und deine Kategorien | nur wenn du eine KI einrichtest |
 | Push-Dienst des Browsers | Ende-zu-Ende verschlüsselte Hinweise | nur mit eingeschaltetem Push |
 | Dein Sicherungsziel | verschlüsselte Sicherung | nur wenn eingerichtet |
 
@@ -426,7 +431,7 @@ API-Dokumentation (nach Login): `/api/docs`
 | Logos | `bankpocket/logos.py` |
 | CSV-Import (Kontoauszug, Depotübersicht) | `bankpocket/csv_import.py` |
 | Zahltag-Erkennung (Bankarbeitstage, Feiertage) | `bankpocket/zahltag.py` |
-| KI-Einordnung (Mistral-API) | `bankpocket/ki.py` |
+| KI-Einordnung (Mistral oder OpenAI-kompatibel) | `bankpocket/ki.py` |
 | Auswertungen, Budgets | `bankpocket/analysen.py` |
 | API | `bankpocket/api.py`, `bankpocket/routes/` |
 | Oberfläche (Svelte + Tailwind) | `frontend/src/` |

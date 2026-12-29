@@ -148,12 +148,12 @@ def ausfuehren(s: Session, a: dict) -> dict:
 def fragen(ctx, s: Session, frage: str) -> dict:
     client = ki._client(ctx, s)
     if client is None:
-        raise RuntimeError("Kein API-Schlüssel hinterlegt (Einstellungen → Kategorien mit KI).")
+        raise RuntimeError("Keine KI eingerichtet (Einstellungen → Kategorien mit KI).")
     kategorien = {typ: ki._kategorien(s, typ) for typ in ("ausgabe", "einnahme")}
     heute = ctx.today()
     gesendet = (f"Heute ist der {heute.isoformat()}.\nKategorien für Ausgaben: {', '.join(kategorien['ausgabe'])}\n"
                 f"Kategorien für Einnahmen: {', '.join(kategorien['einnahme'])}\n\nFrage: {frage.strip()[:300]}")
-    auftrag = auftrag_aus_antwort(client.chat(ki.MODELL, SYSTEM, gesendet), kategorien, heute)
+    auftrag = auftrag_aus_antwort(client.chat(ki.modell(s), SYSTEM, gesendet), kategorien, heute)
     if auftrag is None:
         return {"antwort": "Das konnte ich nicht in eine Auswertung übersetzen. Frag nach Summen, Durchschnitt, "
                            "Verlauf, größten Buchungen oder einem Vergleich – mit Kategorie, Händler und Zeitraum.",
