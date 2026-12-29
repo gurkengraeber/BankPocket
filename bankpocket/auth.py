@@ -9,13 +9,10 @@ import secrets
 import threading
 import time
 
-from sqlalchemy.orm import Session
-
-from .db import kv_get, kv_set
-
 COOKIE = "bp_session"
 SESSION_TAGE = 180
 MAX_FEHLVERSUCHE = 5
+MAX_FEHLVERSUCHE_GESAMT = 50
 SPERRE_SEKUNDEN = 300
 
 
@@ -35,53 +32,48 @@ def pruefe_passwort(passwort: str, gespeichert: str | None) -> bool:
         return False
 
 
-def passwort_setzen(s: Session, passwort: str) -> None:
-    kv_set(s, "passwort_hash", hash_passwort(passwort))
-    kv_set(s, "session_secret", secrets.token_hex(32))  # meldet alle bisherigen Sitzungen ab
-
-
-def session_secret(s: Session) -> bytes:
-    secret = kv_get(s, "session_secret")
-    if not secret:
-        secret = secrets.token_hex(32)
-        kv_set(s, "session_secret", secret)
-        s.commit()
-    return secret.encode()
-
-
-def erzeuge_token(secret: bytes, jetzt: float | None = None) -> str:
+def erzeuge_token(person: int, secret: bytes, jetzt: float | None = None) -> str:
     ablauf = int(jetzt if jetzt is not None else time.time()) + SESSION_TAGE * 86400
-    nachricht = f"{ablauf}.{secrets.token_hex(8)}"
+    nachricht = f"{person}.{ablauf}.{secrets.token_hex(8)}"
     return nachricht + "." + hmac.new(secret, nachricht.encode(), hashlib.sha256).hexdigest()
+
+
+def person_im_token(token: str | None) -> int | None:
+    """Wer der Token zu sein behauptet – erst pruefe_token mit dem Geheimnis dieser Person bestätigt es."""
+    nr = (token or "").split(".")[0]
+    return int(nr) if nr.isascii() and nr.isdecimal() and len(nr) < 10 else None
 
 
 def pruefe_token(secret: bytes, token: str | None, jetzt: float | None = None) -> bool:
     try:
-        ablauf, zufall, signatur = (token or "").split(".")
-        erwartet = hmac.new(secret, f"{ablauf}.{zufall}".encode(), hashlib.sha256).hexdigest()
-        return hmac.compare_digest(signatur, erwartet) and int(ablauf) > (jetzt or time.time())
+        nachricht, _, signatur = (token or "").rpartition(".")
+        _person, ablauf, _zufall = nachricht.split(".")
+        erwartet = hmac.new(secret, nachricht.encode(), hashlib.sha256).hexdigest()
+        return hmac.compare_digest(signatur.encode(), erwartet.encode()) and int(ablauf) > (jetzt or time.time())
     except ValueError:
         return False
 
 
 class LoginBremse:
-    """Nach 5 Fehlversuchen 5 Minuten Pause."""
+    """Nach 5 Fehlversuchen 5 Minuten Pause, je Name. Dazu eine Obergrenze über alle Namen: Erfundene Namen sollen
+    weder Rechenzeit noch Speicher ohne Ende kosten."""
 
     def __init__(self):
-        self._fehler: list[float] = []
+        self._fehler: list[tuple[float, str]] = []
         self._lock = threading.Lock()
 
-    def versuch(self) -> bool:
+    def versuch(self, schluessel: str = "") -> bool:
         """Einen Versuch anmelden, bevor das Passwort geprüft wird – sonst kämen viele gleichzeitige Anfragen an der
         Bremse vorbei. False, wenn gerade gesperrt ist."""
         with self._lock:
             grenze = time.time() - SPERRE_SEKUNDEN
-            self._fehler = [t for t in self._fehler if t > grenze]
-            if len(self._fehler) >= MAX_FEHLVERSUCHE:
+            self._fehler = [(t, s) for t, s in self._fehler if t > grenze]
+            if (sum(s == schluessel for _, s in self._fehler) >= MAX_FEHLVERSUCHE
+                    or len(self._fehler) >= MAX_FEHLVERSUCHE_GESAMT):
                 return False
-            self._fehler.append(time.time())
+            self._fehler.append((time.time(), schluessel))
             return True
 
-    def erfolg(self) -> None:
+    def erfolg(self, schluessel: str = "") -> None:
         with self._lock:
-            self._fehler.clear()
+            self._fehler = [(t, s) for t, s in self._fehler if s != schluessel]

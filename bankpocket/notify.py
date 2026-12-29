@@ -13,7 +13,7 @@ import threading
 from pathlib import Path
 from typing import Callable
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .db import Notice, PushSubscription
@@ -23,8 +23,11 @@ log = logging.getLogger(__name__)
 
 class Notifier:
     def __init__(self, session_factory: sessionmaker, data_dir: Path, kontakt: str,
-                 sender: Callable | None = None, asynchron: bool = True):
+                 sender: Callable | None = None, asynchron: bool = True,
+                 geraete: tuple[sessionmaker, Select] | None = None):
+        """geraete: Datenbank und Abfrage der Push-Geräte, wenn sie nicht in session_factory stehen."""
         self.session_factory = session_factory
+        self.geraete = geraete or (session_factory, select(PushSubscription))
         self.key_path = Path(data_dir) / "vapid_private.pem"
         self.kontakt = kontakt
         self._sender = sender or self._webpush
@@ -69,15 +72,17 @@ class Notifier:
         else:
             self._push_alle(payload)
 
-    def _push_alle(self, payload: dict) -> int:
+    def _push_alle(self, payload: dict, abfrage: Select | None = None) -> int:
+        """An alle Geräte dieser Kasse, mit abfrage nur an diese."""
         gesendet = 0
         try:
             self.public_key()
         except Exception:  # noqa: BLE001
             log.exception("VAPID-Schlüssel nicht verfügbar")
             return 0
-        with self.session_factory() as s:
-            for abo in s.scalars(select(PushSubscription)).all():
+        sessions, alle = self.geraete
+        with sessions() as s:
+            for abo in s.scalars(alle if abfrage is None else abfrage).all():
                 try:
                     self._sender(abo, payload)
                     gesendet += 1

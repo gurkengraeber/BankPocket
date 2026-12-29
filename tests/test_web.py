@@ -6,11 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from bankpocket.api import create_app
-from bankpocket.auth import passwort_setzen
 from bankpocket.config import Settings
 from bankpocket.fetchers.fints_source import FinTSSource
 from bankpocket.notify import Notifier
-from conftest import vertraege_bestaetigen
+from conftest import passwort_setzen, vertraege_bestaetigen
 from fints_fake import FakeBank
 
 HEUTE = date(2026, 10, 1)
@@ -26,7 +25,7 @@ def app_mit_bank(tmp_path, bank=None, auth=False, frontend_dir=None):
     gesendet = []
     ctx = app.state.ctx
     ctx.notifier = Notifier(ctx.session_factory, tmp_path, "mailto:t@x", sender=lambda a, p: gesendet.append(p),
-                            asynchron=False)
+                            asynchron=False, geraete=ctx.notifier.geraete)
     return TestClient(app), bank, gesendet
 
 
@@ -42,10 +41,9 @@ def warte_bis_fertig(client, conn_id):
 def test_login_pflicht_und_bremse(tmp_path):
     client, _, _ = app_mit_bank(tmp_path, auth=True)
     assert client.get("/api/uebersicht").status_code == 401
-    assert client.get("/api/auth").json() == {"aktiv": True, "passwort_gesetzt": False, "angemeldet": False}
-    with client.app.state.ctx.session_factory() as s:
-        passwort_setzen(s, "ein-langes-passwort")
-        s.commit()
+    assert client.get("/api/auth").json() == {"aktiv": True, "passwort_gesetzt": False, "angemeldet": False,
+                                              "name_noetig": False, "person": None}
+    passwort_setzen(client.app, "ein-langes-passwort")
     assert client.post("/api/login", json={"passwort": "falsch"}).status_code == 401
     r = client.post("/api/login", json={"passwort": "ein-langes-passwort"})
     assert r.status_code == 200 and "httponly" in r.headers["set-cookie"].lower()
@@ -183,11 +181,8 @@ def test_bank_aus_der_liste_per_blz(tmp_path):
 
 
 def _app_mit_passwort(tmp_path):
-    from bankpocket.auth import passwort_setzen
     app = create_app(Settings(data_dir=tmp_path, scheduler=False, auth=True))
-    with app.state.ctx.session_factory() as s:
-        passwort_setzen(s, "ein-langes-passwort")
-        s.commit()
+    passwort_setzen(app, "ein-langes-passwort")
     return app
 
 

@@ -21,7 +21,7 @@ export async function api<T = any>(pfad: string, opt: Optionen = {}): Promise<T>
   } catch {
     throw new ApiFehler(0, 'Server nicht erreichbar – bist du im Heimnetz?');
   }
-  if (res.status === 401 && !pfad.startsWith('/login')) {
+  if (res.status === 401 && !pfad.startsWith('/login') && !pfad.startsWith('/einladung')) {
     auth.angemeldet = false;
     throw new ApiFehler(401, 'Bitte melde dich an.');
   }

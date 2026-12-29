@@ -238,13 +238,11 @@ def test_rueckkehr_von_der_bank_braucht_keine_anmeldung(tmp_path):
     from fastapi.testclient import TestClient
 
     from bankpocket.api import create_app
-    from bankpocket.auth import passwort_setzen
     from bankpocket.config import Settings
+    from conftest import passwort_setzen
 
     app = create_app(Settings(data_dir=tmp_path, scheduler=False, auth=True))
-    with app.state.ctx.session_factory() as s:
-        passwort_setzen(s, "ein-langes-passwort")
-        s.commit()
+    passwort_setzen(app, "ein-langes-passwort")
     c = TestClient(app, follow_redirects=False)
     assert c.get("/api/verbindungen").status_code == 401  # alles andere braucht die Anmeldung
     r = c.get("/api/enablebanking/callback", params={"state": "bp7-0123456789ab", "code": "XYZ"})

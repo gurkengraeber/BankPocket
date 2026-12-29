@@ -1,24 +1,20 @@
-"""Login, Hinweise, Push und Einstellungen."""
+"""Hinweise, Push und Einstellungen."""
 from __future__ import annotations
 
 import re
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from .. import backup, version
-from ..auth import COOKIE, SESSION_TAGE, erzeuge_token, pruefe_passwort, pruefe_token, session_secret
-from ..db import Account, KeyValue, Notice, PushSubscription, TransactionRow, kv_get
+from ..db import Account, KeyValue, Notice, TransactionRow, kv_get
+from ..personen import GeraeteAbo
 from ..service import eigene_namen, eigene_namen_zuruecknehmen, markiere_interne_umbuchungen, sync_contracts
-from .deps import get_ctx, get_db
+from .deps import betreiber_noetig, get_ctx, get_db
 
 router = APIRouter(prefix="/api")
-
-
-class LoginIn(BaseModel):
-    passwort: str = Field(max_length=1000)
 
 
 class GelesenIn(BaseModel):
@@ -39,43 +35,10 @@ class PushAboDel(BaseModel):
     endpoint: str
 
 
-def angemeldet(request: Request, s: Session) -> bool:
-    return pruefe_token(session_secret(s), request.cookies.get(COOKIE))
-
-
 @router.get("/health")
 def health():
     # version: Stand der Dateien auf dem Server, gestartet: Stand des laufenden Codes (weicht ab: Neustart steht aus)
     return {"ok": True, "version": version.gelesen(), "gestartet": version.GESTARTET}
-
-
-@router.get("/auth")
-def auth_status(request: Request, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
-    return {"aktiv": ctx.settings.auth, "passwort_gesetzt": bool(kv_get(s, "passwort_hash")),
-            "angemeldet": (not ctx.settings.auth) or angemeldet(request, s)}
-
-
-@router.post("/login")
-def login(body: LoginIn, request: Request, response: Response, s: Session = Depends(get_db)):
-    bremse = request.app.state.login_bremse
-    gespeichert = kv_get(s, "passwort_hash")
-    if not gespeichert:
-        raise HTTPException(409, "Noch kein Passwort gesetzt (python -m bankpocket.passwort).")
-    if not bremse.versuch():
-        raise HTTPException(429, "Zu viele Fehlversuche – bitte 5 Minuten warten.")
-    if not pruefe_passwort(body.passwort, gespeichert):
-        raise HTTPException(401, "Passwort falsch.")
-    bremse.erfolg()
-    https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
-    response.set_cookie(COOKIE, erzeuge_token(session_secret(s)), max_age=SESSION_TAGE * 86400, httponly=True,
-                        samesite="strict", secure=https, path="/")
-    return {"ok": True}
-
-
-@router.post("/logout")
-def logout(response: Response):
-    response.delete_cookie(COOKIE, path="/")
-    return {"ok": True}
 
 
 @router.get("/hinweise")
@@ -96,34 +59,42 @@ def hinweise_gelesen(body: GelesenIn, s: Session = Depends(get_db)):
 
 
 @router.get("/push")
-def push_info(s: Session = Depends(get_db), ctx=Depends(get_ctx)):
-    abos = len(list(s.scalars(select(PushSubscription.id))))
+def push_info(request: Request, ctx=Depends(get_ctx)):
+    with request.app.state.zentrale.session_factory() as z:
+        abos = len(list(z.scalars(_meine_geraete(request))))
     return {"schluessel": ctx.notifier.public_key(), "abos": abos}
 
 
+def _meine_geraete(request: Request):
+    return select(GeraeteAbo).where(GeraeteAbo.person_id == request.state.person.id)
+
+
 @router.post("/push/abo", status_code=201)
-def push_abo(body: PushAboIn, s: Session = Depends(get_db)):
-    abo = s.scalar(select(PushSubscription).where(PushSubscription.endpoint == body.endpoint))
-    if abo is None:
-        abo = PushSubscription(endpoint=body.endpoint, p256dh=body.keys.p256dh, auth=body.keys.auth)
-        s.add(abo)
-    else:
-        abo.p256dh, abo.auth = body.keys.p256dh, body.keys.auth
-    s.commit()
+def push_abo(body: PushAboIn, request: Request):
+    """Der Browser gehört ab jetzt der angemeldeten Person, auch wenn ihn vorher jemand anderes benutzt hat."""
+    with request.app.state.zentrale.session_factory() as z:
+        abo = z.scalar(select(GeraeteAbo).where(GeraeteAbo.endpoint == body.endpoint))
+        if abo is None:
+            abo = GeraeteAbo(endpoint=body.endpoint)
+            z.add(abo)
+        abo.person_id, abo.p256dh, abo.auth = request.state.person.id, body.keys.p256dh, body.keys.auth
+        z.commit()
     return {"ok": True}
 
 
 @router.delete("/push/abo")
-def push_abo_loeschen(body: PushAboDel, s: Session = Depends(get_db)):
-    s.execute(delete(PushSubscription).where(PushSubscription.endpoint == body.endpoint))
-    s.commit()
+def push_abo_loeschen(body: PushAboDel, request: Request):
+    with request.app.state.zentrale.session_factory() as z:
+        z.execute(delete(GeraeteAbo).where(GeraeteAbo.endpoint == body.endpoint,
+                                           GeraeteAbo.person_id == request.state.person.id))
+        z.commit()
     return {"ok": True}
 
 
 @router.post("/push/test")
-def push_test(ctx=Depends(get_ctx)):
+def push_test(request: Request, ctx=Depends(get_ctx)):
     gesendet = ctx.notifier._push_alle({"titel": "BankPocket", "text": "Push-Benachrichtigungen funktionieren.",
-                                        "link": "#/einstellungen", "tag": "test"})
+                                        "link": "#/einstellungen", "tag": "test"}, _meine_geraete(request))
     return {"gesendet": gesendet}
 
 
@@ -135,7 +106,7 @@ def einstellungen(request: Request, s: Session = Depends(get_db), ctx=Depends(ge
             "automatisch": ctx.settings.scheduler,
             "produkt_id_gesetzt": bool(ctx.settings.fints_product_id),
             "eigene_namen": kv_get(s, "eigene_namen") or "",
-            "sicherung": _sicherung(request.app.state.kassen.erste)}
+            "sicherung": _sicherung(request.app.state.kassen.erste) if request.state.person.betreiber else None}
 
 
 class EigeneNamen(BaseModel):
@@ -183,7 +154,7 @@ def _sicherung(ctx) -> dict:
             "ziel": ctx.settings.backup_ziel.split(":")[0] if ctx.settings.backup_ziel else None}
 
 
-@router.post("/sicherung")
+@router.post("/sicherung", dependencies=[Depends(betreiber_noetig)])
 def sicherung_jetzt(request: Request):
     erste = request.app.state.kassen.erste
     backup.taeglich(erste, erzwingen=True)

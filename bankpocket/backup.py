@@ -32,6 +32,7 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from .config import Settings
 from .db import roh_verbinden
 from .kassen import datenbanken
+from .personen import DATEI as ZENTRALE
 
 log = logging.getLogger(__name__)
 
@@ -85,6 +86,8 @@ def _archiv(settings: Settings) -> bytes:
     dbs = datenbanken(settings)
     if not dbs:
         raise BackupFehler("Keine SQLite-Datenbank gefunden – nichts zu sichern.")
+    if (settings.data_dir / ZENTRALE).is_file():  # Personen und Passwörter
+        dbs[ZENTRALE] = settings.data_dir / ZENTRALE
     puffer = io.BytesIO()
     with tempfile.TemporaryDirectory(dir=settings.data_dir) as tmp:
         schluessel = settings.db_schluessel()  # verschlüsselte Datenbank: die Kopie ist ebenso verschlüsselt

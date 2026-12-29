@@ -11,7 +11,11 @@ export const ui = $state({
   toast: null as null | { text: string; art: 'ok' | 'fehler' },
 });
 
-export const auth = $state({ geprueft: false, aktiv: true, angemeldet: false, passwort_gesetzt: true });
+export const auth = $state({
+  geprueft: false, aktiv: true, angemeldet: false, passwort_gesetzt: true,
+  name_noetig: false, // erst ab der zweiten Person
+  person: null as null | { name: string; betreiber: boolean },
+});
 
 export function budgetsUmschalten() {
   ui.budgetsAus = !ui.budgetsAus;

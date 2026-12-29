@@ -258,6 +258,8 @@ Alles Wichtige liegt in `data/`:
 | Datei | Inhalt |
 |---|---|
 | `bankpocket.db` | Konten, Umsätze, Verträge, Einstellungen |
+| `zentrale.db` | Personen, Passwörter und Geräte für Push |
+| `kassen/<Nummer>/bankpocket.db` | Konten und Umsätze jeder weiteren Person |
 | `secret.key` | Schlüssel für die gespeicherten PINs – **ohne ihn sind die PINs nicht lesbar** |
 | `vapid_private.pem` | Schlüssel für Push-Benachrichtigungen |
 
@@ -284,7 +286,7 @@ genügt das Sicherungspasswort. **Ohne Schlüssel und ohne Sicherung ist die Dat
 Kopien der Datei (Sicherungen, gestohlene Platte, andere Dienste auf dem Rechner) – nicht gegen jemanden, der als der
 Benutzer von BankPocket auf dem laufenden Server arbeitet.
 
-BankPocket sichert diese drei Dateien einmal täglich (nach dem ersten automatischen Abruf) als ein Archiv nach
+BankPocket sichert diese Dateien einmal täglich (nach dem ersten automatischen Abruf) als ein Archiv nach
 `data/backups/` – die letzten 14 Tage und je Monat die erste Sicherung, ein Jahr zurück. Stand und „Jetzt sichern“
 stehen unter *Einstellungen → Sicherung*; schlägt eine Sicherung fehl, erscheint ein Hinweis.
 
@@ -317,6 +319,8 @@ Die Server-Festplatte zusätzlich zu verschlüsseln schützt bei Diebstahl des S
 - Bank-PINs und FinTS-Sitzungsdaten verschlüsselt (Fernet/AES), Schlüssel getrennt von der Datenbank
 - Auf Wunsch die ganze Datenbank verschlüsselt (SQLCipher, AES-256, siehe „Datensicherung“)
 - Web-App mit Passwort (scrypt), Session-Cookie `HttpOnly` + `SameSite=Strict`, Bremse nach Fehlversuchen
+- Mehrere Personen: je Person eine eigene Datenbankdatei, Einladungslinks gelten einmal und 24 Stunden. Wer den Server
+  betreibt, kann technisch trotzdem alles lesen, auch die Bankzugänge der anderen
 - Der Browser lädt Skripte nur vom eigenen Server (Content-Security-Policy); die Datenbank ist nur für den
   Benutzer lesbar, unter dem BankPocket läuft
 - Ohne HTTPS gehen Passwort und Sitzung unverschlüsselt durchs Heimnetz – nur in einem WLAN nutzen, dem du traust
@@ -390,8 +394,12 @@ API-Schlüssel, der nur lesen darf.
 **Kann ich eine eigene oder lokale KI nutzen?** Ja, jeden Dienst mit OpenAI-kompatibler Schnittstelle, siehe
 [Kategorien mit KI](#5-kategorien-mit-ki-optional). Ganz ohne KI geht es auch.
 
-**Können mehrere Personen BankPocket nutzen?** Noch nicht getrennt: Es gibt ein Passwort je Installation. Bis dahin hilft
-nur eine eigene Installation pro Person.
+**Können mehrere Personen BankPocket nutzen?** Ja, jede mit eigenem Passwort und eigenen Konten. Unter
+*Einstellungen → Personen* erstellst du einen Einladungslink. Die andere Person muss die Adresse erreichen können, also
+im selben WLAN sein oder über Tailscale (dort lässt sich ein einzelnes Gerät für andere freigeben). Bei Enable Banking
+braucht jede Person eine eigene Anwendung. Wichtig: Wer den Server betreibt, kann technisch alles lesen. Vergessenes
+Passwort: neuen Link erstellen oder `python -m bankpocket.passwort <Name>`. Ein Gemeinschaftskonto, das mehrere sehen,
+gibt es noch nicht.
 
 **Was ist anders als bei Actual Budget?** [Actual Budget](https://actualbudget.org/) ist vor allem ein Haushaltsbuch: Du
 verteilst dein Geld auf Umschläge. BankPocket schaut auf das, was schon passiert: Es ruft deutsche Banken direkt per
@@ -436,8 +444,9 @@ PINs und der Inhalt der Bankdialoge stehen dort nicht.
 - Die Consorsbank lässt sich über Enable Banking nicht verknüpfen (Stand Oktober 2026); sie läuft über FinTS.
 - ING und Consorsbank geben per Abruf nur 90 Tage heraus; Älteres kommt per CSV-Import.
 - Binance liefert nur Guthaben, keine einzelnen Umsätze.
-- Sitzungen gelten 180 Tage und lassen sich nicht einzeln beenden; ein neues Passwort meldet alle Geräte ab.
-- Die Bremse nach Fehlversuchen beim Login gilt für alle gemeinsam und wird bei einem Neustart zurückgesetzt.
+- Sitzungen gelten 180 Tage und lassen sich nicht einzeln beenden; ein neues Passwort meldet alle Geräte
+  dieser Person ab.
+- Die Bremse nach Fehlversuchen beim Login zählt je Name und wird bei einem Neustart zurückgesetzt.
 
 ## Mitmachen
 

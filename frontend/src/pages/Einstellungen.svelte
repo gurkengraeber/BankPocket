@@ -4,11 +4,13 @@
   import BankAvatar from '../components/BankAvatar.svelte';
   import Header from '../components/Header.svelte';
   import Info from '../components/Info.svelte';
+  import PasswortAendern from '../components/PasswortAendern.svelte';
   import Schalter from '../components/Schalter.svelte';
   import Startbildschirm from '../components/Startbildschirm.svelte';
   import { api } from '../lib/api';
   import { zeitpunkt } from '../lib/format';
   import { pushAktivieren, pushDeaktivieren, pushZustand, type PushZustand } from '../lib/push';
+  import { abgemeldet } from '../lib/sitzung';
   import { auth, budgetsUmschalten, fehler, toast, ui, versteckenUmschalten } from '../lib/store.svelte';
   import { thema, themaSetzen, type Thema } from '../lib/thema.svelte';
 
@@ -107,10 +109,10 @@
   }
 
   async function abmelden() {
-    await api('/logout', { method: 'POST' }).catch(() => {});
-    auth.angemeldet = false;
+    await abgemeldet(() => api('/logout', { method: 'POST' })).catch(fehler);
   }
 
+  let passwortOffen = $state(false);
   let sichert = $state(false);
   async function jetztSichern() {
     sichert = true;
@@ -214,10 +216,10 @@
     {/if}
   </div>
 
+  {#if einst?.sicherung}
+  {@const b = einst.sicherung}
   <h2 class="abschnitt">Sicherung</h2>
   <div class="karte p-4 text-[15px]">
-    {#if einst}
-      {@const b = einst.sicherung}
       <div class="font-semibold">{b.zuletzt ? `Zuletzt gesichert: ${zeitpunkt(b.zuletzt)}` : 'Noch keine Sicherung'}</div>
       {#if b.zuletzt}
         <p class="mt-1 text-[13px] text-muted">{b.verschluesselt ? 'Verschlüsselt' : 'Unverschlüsselt'}{b.hochgeladen ? ` und nach ${b.ziel} hochgeladen` : ', nur auf dem Server'}</p>
@@ -229,9 +231,9 @@
           Für eine verschlüsselte Kopie in der Cloud trag in der .env BANKPOCKET_BACKUP_PASSWORT und BANKPOCKET_BACKUP_ZIEL ein.
         </p>
       {/if}
-    {/if}
     <button class="knopf-sekundaer mt-4 w-full !py-3" disabled={sichert} onclick={jetztSichern}>{sichert ? 'Sichere …' : 'Jetzt sichern'}</button>
   </div>
+  {/if}
 
   <h2 class="abschnitt">Kategorien mit KI</h2>
   <div class="karte p-4">
@@ -325,6 +327,20 @@
   </div>
 
   {#if auth.aktiv}
+    <h2 class="abschnitt">Anmeldung</h2>
+    <div class="karte overflow-hidden">
+      {#if auth.person?.betreiber}
+        <a class="zeile" href="#/personen">
+          <span class="flex-1 text-[17px]">Personen</span>
+          <ChevronRight size={20} class="text-faint" />
+        </a>
+      {/if}
+      <button class="zeile" onclick={() => (passwortOffen = true)}>
+        <span class="flex-1 text-[17px]">Passwort ändern</span>
+        <ChevronRight size={20} class="text-faint" />
+      </button>
+    </div>
+    <PasswortAendern bind:offen={passwortOffen} />
     <button class="knopf-sekundaer mt-8 w-full" onclick={abmelden}><LogOut size={18} /> Abmelden</button>
   {/if}
   {#if stand?.version && stand.version !== 'entwicklung'}

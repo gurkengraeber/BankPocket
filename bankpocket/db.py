@@ -334,12 +334,12 @@ def _sqlite_pragmas(dbapi_conn, _record, schluessel: str | None = None) -> None:
     cur.close()
 
 
-def ensure_schema(engine: Engine) -> None:
+def ensure_schema(engine: Engine, basis: type[DeclarativeBase] = Base) -> None:
     """Tabellen anlegen und neue Spalten ergänzen – einfache Migration für additive Schemaänderungen."""
-    Base.metadata.create_all(engine)
+    basis.metadata.create_all(engine)
     insp = inspect(engine)
     with engine.begin() as conn:
-        for table in Base.metadata.sorted_tables:
+        for table in basis.metadata.sorted_tables:
             vorhanden = {c["name"] for c in insp.get_columns(table.name)}
             for col in table.columns:
                 if col.name in vorhanden:
@@ -355,8 +355,9 @@ def ensure_schema(engine: Engine) -> None:
                 conn.exec_driver_sql(ddl)
 
 
-def make_sessionmaker(url: str, schluessel: str | None = None) -> sessionmaker:
-    """schluessel: Schlüssel der verschlüsselten Datenbank (SQLCipher); ohne ihn bleibt sie ein normales SQLite."""
+def make_sessionmaker(url: str, schluessel: str | None = None, basis: type[DeclarativeBase] = Base) -> sessionmaker:
+    """basis: welche Tabellen die Datei hat (die einer Kasse oder die zentralen).
+    schluessel: Schlüssel der verschlüsselten Datenbank (SQLCipher); ohne ihn bleibt sie ein normales SQLite."""
     datei = Path(url[len("sqlite:///"):]) if url.startswith("sqlite:///") else None
     if datei and datei.exists() and datei.stat().st_size > 0:
         if schluessel and ist_klartext(datei):
@@ -372,7 +373,7 @@ def make_sessionmaker(url: str, schluessel: str | None = None) -> sessionmaker:
     if url.startswith("sqlite"):
         event.listen(engine, "connect", lambda con, rec: _sqlite_pragmas(con, rec, schluessel))
     try:
-        ensure_schema(engine)
+        ensure_schema(engine, basis)
     except DatabaseError as e:
         if schluessel:
             raise DbSchluesselFehler("Der Datenbank-Schlüssel passt nicht zur Datenbank.") from e
