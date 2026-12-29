@@ -6,11 +6,9 @@ Nur im Heimnetz bzw. über VPN erreichbar machen, nie per Portfreigabe ins Inter
 Genau EIN Worker: Abrufe und Zeitplan laufen im Prozess.
 Konfiguration über Umgebungsvariablen, siehe docs/env.example.
 """
-import logging
-
+from . import protokoll
 from .api import create_app
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-logging.getLogger("fints").setLevel(logging.WARNING)  # FinTS-Protokoll nicht ins Log (enthält Kontodaten)
+protokoll.einrichten()
 
 app = create_app()

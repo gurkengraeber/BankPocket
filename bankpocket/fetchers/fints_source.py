@@ -28,6 +28,7 @@ from fints.segments.dialog import HIRMG2, HIRMS2
 
 from ..csv_import import extract_sepa_ids
 from ..models import Transaction
+from ..protokoll import fehlerart
 from .base import (AuswahlNoetig, FetchedAccount, FetchedHolding, FetchError, FetchResult, FreigabeNoetig,
                    Interaktion, PinFalsch, ZugangGesperrt)
 
@@ -647,7 +648,7 @@ class FinTSSource:
         except FinTSError as e:
             log.warning("%s für %s nicht geladen: %s", was, fa.name, e)
         except (TypeError, KeyError, ValueError, AttributeError) as e:  # Eigenheiten einzelner Banken in python-fints
-            log.warning("%s für %s nicht geladen: %s", was, fa.name, e, exc_info=True)
+            log.warning("%s für %s nicht geladen: %s", was, fa.name, fehlerart(e), exc_info=True)
         if melden:
             fa.fehlt.append(was)
         return False

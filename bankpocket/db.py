@@ -371,7 +371,8 @@ def make_sessionmaker(url: str, schluessel: str | None = None, basis: type[Decla
     kwargs = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {}
     if schluessel:
         kwargs["module"] = _sqlcipher()
-    engine = create_engine(url, **kwargs)
+    # hide_parameters: Fehlermeldungen nennen sonst die Werte, also Namen, IBANs und Verwendungszwecke
+    engine = create_engine(url, hide_parameters=True, **kwargs)
     if url.startswith("sqlite"):
         event.listen(engine, "connect", lambda con, rec: _sqlite_pragmas(con, rec, schluessel))
     try:
@@ -400,6 +401,9 @@ def oberkategorien(session) -> dict[str, str]:
 def kv_get(session, key: str) -> str | None:
     row = session.get(KeyValue, key)
     return row.value if row else None
+
+
+LOGOS_AUS = "logos_aus"  # in der ersten Kasse, gilt für alle: keine neuen Logos aus dem Internet holen
 
 
 def kv_set(session, key: str, value: str) -> None:

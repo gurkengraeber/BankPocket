@@ -359,6 +359,10 @@ def test_logo_nur_fuer_bekannte_anbieter(tmp_path):
     # fremde oder krumme Adressen ruft der Server gar nicht erst ab
     assert logo_datei(tmp_path, "boese.example", http) is None and logo_datei(tmp_path, "../etc/passwd", http) is None
     assert len(aufrufe) == 1
+    # abgeschaltet: Gespeichertes bleibt, Neues wird nicht geholt und nicht als fehlend vermerkt
+    assert logo_datei(tmp_path, "congstar.de", http, holen=False) == datei
+    assert logo_datei(tmp_path, "tidal.com", http, holen=False) is None and len(aufrufe) == 1
+    assert logo_datei(tmp_path, "tidal.com", http) and len(aufrufe) == 2
 
 
 def test_schwankendes_gehalt_mit_spesen_vom_selben_absender():

@@ -247,8 +247,13 @@ Verschlüsselung & Anmeldedaten → Zertifikat installieren → CA-Zertifikat*).
 Unter **Einstellungen → Kategorien mit KI** einen API-Schlüssel von console.mistral.ai hinterlegen. Danach
 ordnet Mistral nach jedem Abruf die Händler ein, die keine Regel erkennt – jeden nur einmal.
 
-- Gesendet werden nur Händlername und ein gekürzter Verwendungszweck – ohne IBAN, Beträge, Kontostände oder
-  längere Nummern. Überweisungen an Privatpersonen werden gar nicht gesendet.
+- Gesendet werden nur Händlername und ein gekürzter Verwendungszweck – ohne IBAN, Beträge, Kontostände, Anschriften oder
+  längere Nummern. Dein eigener Name fällt weg, wenn er unter *Einstellungen → Umbuchungen* steht. Dazu kommt die Liste
+  deiner Kategorien.
+- Überweisungen an Privatpersonen werden gar nicht gesendet, bei Überweisungen an Firmen nur der Firmenname. Ausnahme:
+  „Von der KI erkennen lassen“ im Buchungsdetail schickt genau diese eine Buchung.
+- Schreibt ein Händler bei Lastschrift oder Kartenzahlung andere Namen in den Verwendungszweck, können sie mitgehen. Wer das
+  nicht will, nimmt eine KI auf dem eigenen Rechner.
 - Deine Regeln und eigenen Korrekturen haben immer Vorrang.
 - Modell: Mistral 5 Nano. Kosten: beim ersten Lauf wenige Cent, danach meist unter 10 Cent im Monat.
 
@@ -352,7 +357,8 @@ Die Server-Festplatte zusätzlich zu verschlüsseln schützt bei Diebstahl des S
 - Der Browser lädt Skripte nur vom eigenen Server (Content-Security-Policy); die Datenbank ist nur für den
   Benutzer lesbar, unter dem BankPocket läuft
 - Ohne HTTPS gehen Passwort und Sitzung unverschlüsselt durchs Heimnetz – nur in einem WLAN nutzen, dem du traust
-- Push-Inhalte Ende-zu-Ende verschlüsselt; FinTS-Protokoll landet nicht im Log
+- Push-Inhalte Ende-zu-Ende verschlüsselt
+- Im Server-Log stehen Ablauf und Fehlerstellen, aber keine Suchbegriffe, Buchungstexte oder Bankdialoge
 - Container läuft ohne Root-Rechte
 
 ### Sicherheitsprüfung
@@ -381,8 +387,8 @@ Es gibt keinen BankPocket-Dienst und keine Nutzungsstatistik. Verbindungen nach 
 | Trade Republic | zusätzlich die ISINs aus deinen anderen Depots, um deren Kursverlauf zu holen | nur wenn Trade Republic verbunden ist |
 | Enable Banking | Umsätze und Salden laufen über diesen Zwischendienst | nur für Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal |
 | Weiterleitungsseite auf GitHub Pages | Freigabe-Code der Bank und die Adresse von BankPocket im Heimnetz; der Code gilt nur kurz und nur zusammen mit deinem privaten Schlüssel | bei jeder Freigabe über Enable Banking ohne HTTPS, wenn du die Seite dort als Redirect-URL eingetragen hast |
-| Google, ersatzweise DuckDuckGo | Internetadresse bekannter Anbieter (z. B. `netflix.com`), um das Logo zu holen – daraus lässt sich ablesen, welche Anbieter bei dir vorkommen, aber keine Beträge oder Buchungen | je Anbieter einmal; derzeit nicht abschaltbar |
-| Mistral oder dein eigener KI-Dienst | Händlername und gekürzter Verwendungszweck; bei „Frage zu deinen Buchungen“ die Frage und deine Kategorien | nur wenn du eine KI einrichtest |
+| Google, ersatzweise DuckDuckGo | Internetadresse bekannter Anbieter (z. B. `netflix.com`), um das Logo zu holen – daraus lässt sich ablesen, welche Anbieter bei dir vorkommen, aber keine Beträge oder Buchungen | je Anbieter einmal; abschaltbar unter *Einstellungen → Darstellung* |
+| Mistral oder dein eigener KI-Dienst | Händlername, gekürzter Verwendungszweck und deine Kategorien; bei „Frage zu deinen Buchungen“ die Frage, das Datum und deine Kategorien | nur wenn du eine KI einrichtest |
 | Push-Dienst des Browsers | Ende-zu-Ende verschlüsselte Hinweise | nur mit eingeschaltetem Push |
 | Dein Sicherungsziel | verschlüsselte Sicherung | nur wenn eingerichtet |
 
@@ -467,7 +473,7 @@ Kategorien – steht in [docs/FUNKTIONEN.md](docs/FUNKTIONEN.md).
 | Verträge sind nach dem Löschen eines Kontos weg | Löschen nimmt die Buchungen mit, daran hängen die Verträge – die Rückfrage nennt, wie viele. Lieber „Konto ausblenden“ oder in ein anderes Konto übernehmen; sonst aus der Sicherung zurückholen |
 
 Das Protokoll hilft weiter: `docker compose logs bankpocket | tail -50` (ohne Docker: `tail -50 bankpocket.log`).
-PINs und der Inhalt der Bankdialoge stehen dort nicht.
+PINs, Buchungen und der Inhalt der Bankdialoge stehen dort nicht.
 
 ## Bekannte Grenzen
 

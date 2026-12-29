@@ -238,3 +238,49 @@ def test_kategorien_verlauf(tmp_path):
     assert v["monate"] == ["2026-08", "2026-09", "2026-10"]
     lebensmittel = next(k for k in v["kategorien"] if k["kategorie"] == "Lebensmittel")
     assert lebensmittel["werte"] == [0, 45.1, 0] and lebensmittel["schnitt"] == pytest.approx(22.55)
+
+
+def test_privatpersonen_und_privates_bleiben_hier(tmp_path):
+    from bankpocket.ki import bereinigen, haendlerartig
+
+    def buchung(name, text, cid=""):
+        return TransactionRow(account_id=1, buchungsdatum=HEUTE, betrag=D("-10"), gegenpartei=name, verwendungszweck="",
+                              buchungstext=text, glaeubiger_id=cid, hash="x")
+
+    for name, text in (("Erika Sa", "Überweisung"), ("ERIKA SA", "Überweisung"), ("Se Beispiel", "Überweisung"),
+                       ("Co Beispiel", "Überweisung"), ("Ag Beispiel", ""), ("E. V. Beispiel", ""),
+                       ("Erika Beispiel", "Dauerauftrag/Lastschrift"), ("Erika Beispiel", "Echtzeitüberweisung Kartenkonto"),
+                       ("Erika Beispiel", "SEPA Credit Transfer"), ("erika@beispiel.de", ""), ("Erika Beispiel", "")):
+        assert not haendlerartig(buchung(name, text)), (name, text)
+    for name, text, cid in (("Beispielbau AG", "Überweisung", ""), ("Muster SE", "Überweisung", ""), ("Muster S.A.", "", ""),
+                            ("Sportfreunde Musterstadt e.V.", "Dauerauftrag", ""), ("Muster & Co. KG", "", ""),
+                            ("musterladen.de", "", ""), ("Musterbank eG", "", ""), ("MUSTER GMBH", "Überweisung", ""),
+                            ("Klettermax", "Kartenzahlung", ""), ("Klettermax", "SEPA Direct Debit", ""),
+                            ("SUMUP *Kiosk", "", ""), ("Klettermax", "Dauerauftrag", "DE11ZZZ00000012345")):
+        assert haendlerartig(buchung(name, text, cid)), (name, text)
+
+    for zweck, bleibt in (("Beitrag 49,90 EUR Oktober", "Beitrag Oktober"), ("Beitrag € 1.234,50", "Beitrag"), ("Strom 80 Euro", "Strom"), ("Abo 9,99EUR", "Abo"),
+                          ("Beitrag EUR 50", "Beitrag"),
+                          ("Miete Musterweg 12 a Wohnung", "Miete Wohnung"), ("Rechnung Patient Max Beispiel", "Rechnung"),
+                          ("EREF+ABC-1 MREF+M1 ABWA+Erika Beispiel SVWZ+Kurs Yoga", "Kurs Yoga"),
+                          ("Beitrag de12500105170648489890", "Beitrag"), ("Vertrag ERIKA Muster-Beispiel", "Vertrag Muster-")):
+        assert bereinigen(zweck, {"erika", "beispiel", "de"}) == bleibt, zweck
+
+
+def test_ueberweisung_an_firma_ohne_verwendungszweck_und_name_bereinigt(tmp_path):
+    fake = FakeMistral({})
+    client = app_mit_buchungen(tmp_path, fake)
+    with client.app.state.ctx.session_factory() as s:
+        for i, (name, zweck, text) in enumerate([
+            ("Musterling GmbH", "Danke von Erika Beispiel Attest", "Dauerauftrag"),
+            ("Kiosk Nord DE12500105170648489890 kiosk@beispiel.de 123456789", "Vertrag Erika Beispiel Snacks", "Kartenzahlung"),
+        ]):
+            s.add(TransactionRow(account_id=1, buchungsdatum=HEUTE, betrag=D("-20"), gegenpartei=name,
+                                 verwendungszweck=zweck, buchungstext=text, hash=f"p{i}"))
+        s.commit()
+    client.put("/api/einstellungen/eigene-namen", json={"namen": "Erika Beispiel"})
+    client.put("/api/ki", json={"schluessel": "test-schluessel-0123456789abcdef"})
+    client.post("/api/ki/einordnen")
+    zeilen = [z.split(". ", 1)[1] for z in fake.anfragen[-1]["frage"].split("Buchungen:\n")[1].splitlines()]
+    assert "Name: Musterling GmbH" in zeilen
+    assert "Name: Kiosk Nord | Zweck: Vertrag Snacks" in zeilen

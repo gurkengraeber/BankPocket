@@ -58,6 +58,14 @@
     }
   }
 
+  async function logosUmschalten() {
+    try {
+      einst.logos = (await api('/einstellungen/logos', { method: 'PUT', body: { an: !einst.logos } })).logos;
+    } catch (err) {
+      fehler(err);
+    }
+  }
+
   async function kiSpeichern(body: Record<string, unknown>) {
     kiArbeitet = true;
     try {
@@ -204,6 +212,13 @@
       <span class="flex-1 text-[17px]">Budgets in der Übersicht zeigen</span>
       <Schalter an={!ui.budgetsAus} />
     </button>
+    {#if einst && einst.logos !== null}
+      <div class="zeile">
+        <label class="flex-1 text-[17px]" for="e-logos">Logos online holen</label>
+        <Info label="Was bei Logos rausgeht" text="Der Server fragt einmal je Anbieter bei Google nach dem Logo, ersatzweise bei DuckDuckGo. Daran lässt sich ablesen, welche Anbieter bei dir vorkommen. Ausgeschaltet bleiben schon geholte Logos sichtbar, sonst erscheint das Symbol der Kategorie." />
+        <button id="e-logos" class="flex" onclick={logosUmschalten} aria-pressed={einst.logos}><Schalter an={einst.logos} /></button>
+      </div>
+    {/if}
   </div>
   <Startbildschirm klasse="mt-3 w-full justify-center" />
 
@@ -270,7 +285,7 @@
   <div class="karte p-4">
     <div class="flex items-center justify-between gap-2 text-[15px] font-semibold">
       KI ordnet unbekannte Händler ein
-      <Info label="Was an die KI geht" text="Gesendet werden nur Händlername und gekürzter Verwendungszweck, ohne IBAN, Beträge oder Nummern. Überweisungen an Privatpersonen bleiben auf deinem Server. Jeder Händler wird einmal gefragt." />
+      <Info label="Was an die KI geht" text="Gesendet werden nur Händlername und gekürzter Verwendungszweck, ohne IBAN, Beträge, Nummern und deinen Namen aus „Umbuchungen“. Schreibt ein Händler andere Namen in den Verwendungszweck, können sie mitgehen. Überweisungen an Privatpersonen bleiben auf deinem Server, bei Firmen geht nur der Name raus. Jeder Händler wird einmal gefragt." />
     </div>
     {#if ki}
       {#if ki.eingerichtet}

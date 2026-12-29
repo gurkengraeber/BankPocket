@@ -9,7 +9,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from .. import backup, version
-from ..db import Account, KeyValue, Notice, TransactionRow, kv_get
+from ..db import LOGOS_AUS, Account, KeyValue, Notice, TransactionRow, kv_get, kv_set
 from ..personen import GeraeteAbo
 from ..service import eigene_namen, eigene_namen_zuruecknehmen, markiere_interne_umbuchungen, sync_contracts
 from .deps import betreiber_noetig, get_ctx, get_db
@@ -106,7 +106,26 @@ def einstellungen(request: Request, s: Session = Depends(get_db), ctx=Depends(ge
             "automatisch": ctx.settings.scheduler,
             "produkt_id_gesetzt": bool(ctx.settings.fints_product_id),
             "eigene_namen": kv_get(s, "eigene_namen") or "",
+            "logos": _logos_an(request) if request.state.person.betreiber else None,  # None: nicht deine Einstellung
             "sicherung": _sicherung(request.app.state.kassen.erste) if request.state.person.betreiber else None}
+
+
+def _logos_an(request: Request) -> bool:
+    with request.app.state.kassen.erste.session_factory() as s:
+        return not kv_get(s, LOGOS_AUS)
+
+
+class LogosIn(BaseModel):
+    an: bool
+
+
+@router.put("/einstellungen/logos", dependencies=[Depends(betreiber_noetig)])
+def logos_setzen(body: LogosIn, request: Request):
+    """Darf der Server Logos aus dem Internet holen? Gilt für alle Kassen, gespeicherte Logos bleiben sichtbar."""
+    with request.app.state.kassen.erste.session_factory() as s:
+        kv_set(s, LOGOS_AUS, "" if body.an else "1")
+        s.commit()
+    return {"logos": body.an}
 
 
 class EigeneNamen(BaseModel):

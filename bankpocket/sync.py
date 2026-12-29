@@ -15,6 +15,7 @@ from .context import AppContext
 from .db import Account, Balance, Connection, TransactionRow, kv_get, kv_set
 from .fetchers.base import (Abgebrochen, AuswahlNoetig, FetchedAccount, FetchError, FetchResult, FreigabeNoetig, Interaktion,
                             PinFalsch, ZugangGesperrt)
+from .protokoll import fehlerart
 from .service import (GRUPPE_FUER_TYP, holdings_setzen, kurse_ergaenzen, markiere_interne_umbuchungen, melde_vertragsereignisse,
                       pruefe_kuendigungen, pruefe_ueberfaellig, salden_ergaenzen, saldo_setzen, speichere_transaktionen, sync_contracts,
                       wertpapiere_ohne_verlauf)
@@ -173,12 +174,12 @@ class SyncManager:
                 return
             except Exception as e:  # noqa: BLE001
                 log.exception("Unerwarteter Fehler beim Abruf %s", conn_id)
-                self._fehler(conn_id, FetchError(f"Unerwarteter Fehler: {e}"), ia)
+                self._fehler(conn_id, FetchError(f"Unerwarteter Fehler ({fehlerart(e)}). Mehr dazu steht im Server-Log."), ia)
                 return
             self._speichern(conn_id, ergebnis, ia, erstverbindung)
         except Exception as e:  # noqa: BLE001
             log.exception("Speichern des Abrufs %s fehlgeschlagen", conn_id)
-            self._fehler(conn_id, FetchError(f"Speichern fehlgeschlagen: {e}"), ia)
+            self._fehler(conn_id, FetchError(f"Speichern fehlgeschlagen ({fehlerart(e)}). Mehr dazu steht im Server-Log."), ia)
         finally:
             job.fertig = True
 

@@ -152,7 +152,7 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   wählen, BankPocket merkt sie sich. Ein Tipp auf den Händler zeigt die einzelnen Buchungen dahinter, ein Tipp auf
   eine Buchung alle Angaben dazu; dort lässt sie sich auch einzeln einordnen. „Ausblenden“ fragt nach
   einem Empfänger nicht mehr, auch nicht bei künftigen Buchungen; in den Auswertungen zählt er weiter mit, und unten
-  auf der Seite holst du ihn zurück. Überweisungen an Privatpersonen gehen bewusst nicht an die KI; im
+  auf der Seite holst du ihn zurück. Überweisungen an Privatpersonen gehen bewusst nicht an die KI, bei Firmen nur der Name; im
   Buchungsdetail fragt „Von der KI erkennen lassen“ sie auf Wunsch für genau diese eine Buchung.
 - **Umbuchungen**: Abgang und Zugang zwischen eigenen Konten (gleicher Betrag, bis fünf Tage Abstand) verbindet
   BankPocket als Gegenbuchungen – sichere Paare von selbst, unsichere fragt es unter „Unklare Buchungen“ ab. Im
@@ -164,7 +164,8 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   zuvor stabilen Betrag, steht das am Vertrag.
 - **Logos**: Bekannte Anbieter und Banken zeigen ihr Logo. Der Server holt dafür einmal das Seitensymbol der
   Anbieter-Adresse (Favicon-Dienst von Google, ersatzweise DuckDuckGo) und speichert es in `data/logos/` – nach
-  außen geht nur die Adresse des Anbieters, der Browser lädt nur vom eigenen Server. Liste: `bankpocket/logos.py`.
+  außen geht nur die Adresse des Anbieters, der Browser lädt nur vom eigenen Server. Wer BankPocket betreibt, schaltet das unter *Einstellungen → Darstellung* mit
+  „Logos online holen“ ab. Liste: `bankpocket/logos.py`.
 - **Konten ordnen**: *Einstellungen → Konten sortieren*, dort am Griff ziehen (Reihenfolge je Gruppe). Über den Stift auf der Kontoseite
   lassen sich Name und Gruppe ändern und Konten ohne Bankverbindung löschen.
 - **Budgets ausblenden**: *Einstellungen → Budgets in der Übersicht zeigen* (gilt je Gerät).

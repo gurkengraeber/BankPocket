@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from ..contracts import (NICHT_AUSGABEN, TURNI, add_months, average_monthly_expenses, average_monthly_savings, muster_aus_name,
                          naechster_termin, summary_by_turnus)
 from .. import logos
-from ..db import Account, ContractRow, TransactionRow
+from ..db import LOGOS_AUS, Account, ContractRow, TransactionRow, kv_get
 from ..service import (contract_status, finde_nachfolger, ist_rueckzahlung, kuendigung, nachfolger_uebernehmen,
                        pruefe_kuendigungen, rhythmus_uebernehmen, sync_contracts)
 from .deps import get_ctx, get_db
@@ -174,7 +174,10 @@ def contracts(s: Session = Depends(get_db), ctx=Depends(get_ctx)):
 @router.get("/logo/{domain}")
 def logo(domain: str, request: Request):
     """Logo eines bekannten Anbieters – einmal geholt, dann aus `data/logos/`."""
-    datei = logos.logo_datei(request.app.state.kassen.erste.settings.data_dir, domain.lower())
+    erste = request.app.state.kassen.erste
+    with erste.session_factory() as s:
+        holen = not kv_get(s, LOGOS_AUS)
+    datei = logos.logo_datei(erste.settings.data_dir, domain.lower(), holen=holen)
     if not datei:
         raise HTTPException(404, "Kein Logo")
     typ = logos.bildtyp(datei.read_bytes()[:16]) or "image/png"
