@@ -63,9 +63,9 @@
     }
   }
 
-  async function logosUmschalten() {
+  async function onlineUmschalten(was: 'logos' | 'kurse') {
     try {
-      einst.logos = (await api('/einstellungen/logos', { method: 'PUT', body: { an: !einst.logos } })).logos;
+      einst[was] = (await api(`/einstellungen/${was}`, { method: 'PUT', body: { an: !einst[was] } }))[was];
     } catch (err) {
       fehler(err);
     }
@@ -248,15 +248,24 @@
       <span class="flex-1 text-[17px]">Budgets in der Übersicht zeigen</span>
       <Schalter an={!ui.budgetsAus} />
     </button>
-    {#if einst && einst.logos !== null}
-      <div class="zeile">
-        <label class="flex-1 text-[17px]" for="e-logos">Logos online holen</label>
-        <Info label="Was bei Logos rausgeht" text="Der Server fragt einmal je Anbieter bei Google nach dem Logo, ersatzweise bei DuckDuckGo. Daran lässt sich ablesen, welche Anbieter bei dir vorkommen. Ausgeschaltet bleiben schon geholte Logos sichtbar, sonst erscheint das Symbol der Kategorie." />
-        <button id="e-logos" class="flex" onclick={logosUmschalten} aria-pressed={einst.logos}><Schalter an={einst.logos} /></button>
-      </div>
-    {/if}
   </div>
   <Startbildschirm klasse="mt-3 w-full justify-center" />
+
+  {#if einst && einst.logos !== null}
+    <h2 class="abschnitt">Datenschutz</h2>
+    <div class="karte overflow-hidden">
+      <div class="zeile">
+        <label class="flex-1 text-[17px]" for="e-logos">Logos online holen</label>
+        <Info label="Was bei Logos rausgeht" text="Der Server fragt einmal je Anbieter bei Google nach dem Logo, ersatzweise bei DuckDuckGo. Daran lässt sich ablesen, welche Anbieter bei dir vorkommen. Ausgeschaltet bleiben schon geholte Logos sichtbar, sonst erscheint das Symbol der Kategorie. Eigene Logos lädst du hoch, indem du in einer Buchung oder einem Vertrag auf das Symbol tippst." />
+        <button id="e-logos" class="flex" onclick={() => onlineUmschalten('logos')} aria-pressed={einst.logos}><Schalter an={einst.logos} /></button>
+      </div>
+      <div class="zeile">
+        <label class="flex-1 text-[17px]" for="e-kurse">Kursverläufe bei Trade Republic holen</label>
+        <Info label="Was bei Kursverläufen rausgeht" text="Manche Banken liefern für dein Depot nur den heutigen Kurs. Ist Trade Republic verbunden, fragt der Server dort nach dem Verlauf. Trade Republic sieht dabei, welche Wertpapiere du woanders hast, aber nicht wie viele. Ausgeschaltet beginnt der Verlauf dieser Depots mit dem ersten Abruf." />
+        <button id="e-kurse" class="flex" onclick={() => onlineUmschalten('kurse')} aria-pressed={einst.kurse}><Schalter an={einst.kurse} /></button>
+      </div>
+    </div>
+  {/if}
 
   <h2 class="abschnitt">Benachrichtigungen</h2>
   <div class="karte p-4">

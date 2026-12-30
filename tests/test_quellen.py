@@ -427,6 +427,7 @@ def test_trade_republic_liefert_kursverlauf_fuer_fremde_depots(umgebung):
     import asyncio
     from datetime import datetime, timezone
 
+    from bankpocket import datenschutz
     from bankpocket.db import Price
     from bankpocket.service import wertpapiere_ohne_verlauf
 
@@ -479,6 +480,11 @@ def test_trade_republic_liefert_kursverlauf_fuer_fremde_depots(umgebung):
         s.add(Price(symbol="FR0000000001", datum=date(2026, 9, 30), kurs=Decimal("243.7")))
         s.commit()
         assert wertpapiere_ohne_verlauf(s, cid) == ["FR0000000001", "LU0000000002"]
+    datenschutz.setzen(ctx, kurse=False)  # ausgeschaltet erfährt Trade Republic nichts von anderen Depots
+    assert ctx.manager.ausfuehren(cid, interaktiv=True, erstverbindung=True) == "ok"
+    with ctx.session_factory() as s:
+        assert s.scalar(select(func.count()).select_from(Price).where(Price.symbol == "FR0000000001")) == 1
+    datenschutz.setzen(ctx, kurse=True)
     assert ctx.manager.ausfuehren(cid, interaktiv=True, erstverbindung=True) == "ok"
     with ctx.session_factory() as s:
         kurse = dict(s.execute(select(Price.datum, Price.kurs).where(Price.symbol == "FR0000000001")).all())

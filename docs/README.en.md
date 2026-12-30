@@ -132,7 +132,7 @@ docker compose up -d --build
 docker compose exec -u bankpocket bankpocket python -m bankpocket.seed       # optional: create cash account etc.
 ```
 
-Then open it in your home network: `http://<your-server-ip>:8000` and choose a name, picture and password. You need the setup
+Then open it in your home network: `http://<your-server-ip>:8000` and choose a name, picture, password and privacy level. You need the setup
 code (“Einrichtungscode”) from `docker compose logs bankpocket | grep Einrichtungscode` (also in `data/einrichtungscode.txt`),
 so nobody else on the network can take over a fresh installation (turn it off with `BANKPOCKET_EINRICHTUNGSCODE=aus` in `.env`). At the end you get a recovery code in case you forget the
 password: keep it somewhere other than the server.
@@ -402,10 +402,10 @@ There is no BankPocket service and no usage tracking. Outgoing connections only 
 | Where | What | When |
 |---|---|---|
 | Your bank (FinTS), Trade Republic, Binance, Splitwise | credentials and requests, directly | only for connected accounts |
-| Trade Republic | additionally the ISINs in your other portfolios, to fetch their price history | only if Trade Republic is connected |
+| Trade Republic | additionally the ISINs in your other portfolios, to fetch their price history | only if Trade Republic is connected; can be switched off under *Einstellungen → Datenschutz* |
 | Enable Banking | transactions and balances pass through this intermediary | only for Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal |
 | Redirect page on GitHub Pages | the bank's approval code and BankPocket's address in your home network; the code is short-lived and useless without your private key | on each Enable Banking approval without HTTPS, if you entered the page there as redirect URL |
-| Google, DuckDuckGo as fallback | web address of merchants that are known or entered by you (e.g. `netflix.com`) to fetch the logo – this reveals which merchants you use, but no amounts or transactions | once per merchant; can be switched off under *Einstellungen → Darstellung* |
+| Google, DuckDuckGo as fallback | web address of merchants that are known or entered by you (e.g. `netflix.com`) to fetch the logo – this reveals which merchants you use, but no amounts or transactions | once per merchant; your choice during setup, later under *Einstellungen → Datenschutz* |
 | Mistral or your own AI service | merchant name, shortened payment reference and your categories; for “Frage zu deinen Buchungen” the question, the date and your categories | only if you set up an AI |
 | Your browser's push service | end-to-end encrypted notifications | only with push enabled |
 | Your backup target | encrypted backup | only if set up |

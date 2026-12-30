@@ -12,10 +12,18 @@ Die vollständige Liste mit allen Einzelheiten steht in der
 | Deine Banken, Trade Republic, Binance, Splitwise | nur für verbundene Konten |
 | Enable Banking | nur für Banken, die darüber laufen |
 | Weiterleitungsseite auf GitHub | nur bei Freigaben über Enable Banking ohne HTTPS |
-| Google oder DuckDuckGo | einmal je Anbieter, um das Logo zu holen. Abschaltbar unter *Einstellungen → Darstellung* |
+| Google oder DuckDuckGo | einmal je Anbieter, um das Logo zu holen. Abschaltbar unter *Einstellungen → Datenschutz* |
 | Mistral oder dein KI-Dienst | nur, wenn du eine KI einrichtest |
 | Push-Dienst des Browsers | nur mit Push, Ende-zu-Ende verschlüsselt |
 | Dein Sicherungsziel | nur, wenn du eins einrichtest, verschlüsselt |
+
+### Hoher Datenschutz
+
+Beim Einrichten wählst du, ob Logos automatisch kommen oder ob „Hoher Datenschutz“ gilt. Dann fragt der Server weder Google
+noch DuckDuckGo nach Logos und Trade Republic nicht nach Kursverläufen deiner anderen Depots. Eigene Logos lädst du hoch: Tippe in
+einer Buchung oder einem Vertrag auf das Symbol. Beides lässt sich später unter *Einstellungen → Datenschutz* einzeln ändern.
+
+Die Wahl betrifft nicht, was du selbst einrichtest: Banken, KI, Push und Sicherung in der Cloud.
 
 ## So sind deine Daten geschützt
 

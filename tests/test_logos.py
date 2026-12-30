@@ -44,13 +44,13 @@ def bilder(app):
 def test_suche_und_adresse(app):
     c = TestClient(app)
     suche = lambda t: c.get("/api/logos/suche", params={"text": t}).json()  # noqa: E731
-    assert suche("netfl") == {"treffer": ["netflix.com"], "adresse": None}
-    assert "ard.de" in suche("ard")["treffer"] and suche("") == {"treffer": [], "adresse": None}
-    assert suche("https://www.Beispiel-Laden.de/shop") == {"treffer": [], "adresse": "beispiel-laden.de"}
+    assert suche("netfl") == {"treffer": ["netflix.com"], "adresse": None, "online": True}
+    assert "ard.de" in suche("ard")["treffer"] and suche("") == {"treffer": [], "adresse": None, "online": True}
+    assert suche("https://www.Beispiel-Laden.de/shop") == {"treffer": [], "adresse": "beispiel-laden.de", "online": True}
     for falsch in ("beispiel", "192.168.1.10", "localhost", "a b.de", "../x.de/", "x.de:80"):
         assert logos.adresse_lesen(falsch) is None, falsch
     c.put("/api/einstellungen/logos", json={"an": False})
-    assert suche("beispiel-laden.de")["adresse"] is None
+    assert suche("beispiel-laden.de") == {"treffer": [], "adresse": None, "online": False}
 
 
 def test_logo_fuer_vertrag_und_haendler(app):

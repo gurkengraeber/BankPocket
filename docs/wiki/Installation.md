@@ -56,7 +56,8 @@ BANKPOCKET_DATA_DIR=$PWD/data BANKPOCKET_FRONTEND_DIR=$PWD/frontend/dist \
 1. Öffne im Heimnetz `http://<IP-deines-Servers>:8000`.
 2. Gib den Einrichtungscode ein. Er steht auf dem Server in `data/einrichtungscode.txt`, mit Docker zeigt ihn auch
    `docker compose logs bankpocket | grep Einrichtungscode`. So kann niemand anderes im Netz die Einrichtung übernehmen.
-3. Lege Name, Bild und Passwort fest.
+3. Lege Name, Bild und Passwort fest und wähle, ob Logos automatisch kommen oder
+   [hoher Datenschutz](Sicherheit-und-Datenschutz#hoher-datenschutz) gilt.
 4. Bewahre den Wiederherstellungscode außerhalb des Servers auf. Du brauchst ihn, wenn du das Passwort vergisst.
 
 > [!IMPORTANT]
