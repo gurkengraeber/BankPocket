@@ -79,7 +79,7 @@ Revolut, Commerzbank, Santander, bunq, Wise und PayPal · alles andere per [CSV-
 - **Buchungen**: Suche nach Text, Kategorie und Tag; je Buchung Kategorie, Tags, Notiz, Umbuchung und
   Vertragszuordnung; neue Buchungen bleiben markiert, bis du sie liest; unklare Buchungen ordnest du gesammelt zu
 - **Kategorien** automatisch über eine große Händlerliste und den Buchungstext der Bank; BankPocket lernt aus
-  deinen Korrekturen. Bei Kartenzahlungen zählt auch die Händlerart der Karte. Optional ordnet eine **KI**
+  deinen Korrekturen, direkt auf deinem Server. Bei Kartenzahlungen zählt auch die Händlerart der Karte. Optional ordnet eine **KI**
   (Mistral oder ein eigener OpenAI-kompatibler Dienst, auch lokal) unbekannte Händler ein
 - **Web-App** in hellem oder dunklem Design: auf dem Handy wie eine App (mit Push-Benachrichtigungen), am PC als
   Dashboard mit Kennzahlen
@@ -256,7 +256,7 @@ ordnet Mistral nach jedem Abruf die Händler ein, die keine Regel erkennt – je
   „Von der KI erkennen lassen“ im Buchungsdetail schickt genau diese eine Buchung.
 - Schreibt ein Händler bei Lastschrift oder Kartenzahlung andere Namen in den Verwendungszweck, können sie mitgehen. Wer das
   nicht will, nimmt eine KI auf dem eigenen Rechner.
-- Deine Regeln und eigenen Korrekturen haben immer Vorrang.
+- Deine Regeln und eigenen Korrekturen haben immer Vorrang. Händler, die BankPocket daraus wiedererkennt, gehen nicht an die KI.
 - Modell: Mistral 5 Nano. Kosten: beim ersten Lauf wenige Cent, danach meist unter 10 Cent im Monat.
 
 **Andere oder lokale KI:** Wähle dort „Eigener Dienst (OpenAI-kompatibel)“ und trage Adresse und Modell ein, zum
@@ -536,6 +536,7 @@ Beschreibung der API (OpenAPI, nach Login): `/api/openapi.json`
 | Logos | `bankpocket/logos.py` |
 | CSV-Import (Kontoauszug, Depotübersicht) | `bankpocket/csv_import.py` |
 | Zahltag-Erkennung (Bankarbeitstage, Feiertage) | `bankpocket/zahltag.py` |
+| Lernen aus Korrekturen (ohne KI-Dienst) | `bankpocket/lernen.py` |
 | KI-Einordnung (Mistral oder OpenAI-kompatibel) | `bankpocket/ki.py` |
 | Auswertungen, Budgets | `bankpocket/analysen.py` |
 | API | `bankpocket/api.py`, `bankpocket/routes/` |
@@ -548,5 +549,6 @@ BankPocket steht unter der [GNU Affero General Public License v3.0](LICENSE) (AG
 Quelltext unter derselben Lizenz offenlegen. Es gibt keine Gewährleistung.
 
 Verwendet werden unter anderem [python-fints](https://github.com/raphaelm/python-fints) (LGPL-3.0),
+der [Name Suggestion Index](https://github.com/osmlab/name-suggestion-index) von OpenStreetMap für Marken (BSD-3-Clause),
 [pytr](https://github.com/pytr-org/pytr) (MIT) und die Bankliste aus
 [fints-institute-db](https://github.com/jhermsmeier/fints-institute-db) (CC0).

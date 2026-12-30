@@ -13,7 +13,7 @@ import threading
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from . import ki, umzug
+from . import ki, lernen, umzug
 from .context import AppContext
 from .contracts import Teilung
 from .db import GRUPPEN, Account, Balance, Holding, TransactionRow
@@ -302,6 +302,7 @@ class Teilen:
                 with nach.session_factory() as s:  # nichts gespeichert: auch im Speicher gelten wieder die alten Regeln
                     regeln_laden(s)
                     ki.laden(s)
+                    lernen.laden(s)
                 raise
             with nach.session_factory() as s:
                 if not umzug.vollstaendig(s, ziel_konto, kennungen):

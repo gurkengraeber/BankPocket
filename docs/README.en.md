@@ -83,7 +83,7 @@ Revolut, Commerzbank, Santander, bunq, Wise and PayPal · everything else by
 - **Transactions**: search by text, category and tag; per transaction category, tags, note, internal transfer
   and contract assignment; new transactions stay marked until you read them; unclear ones are sorted in bulk
 - **Categories** assigned automatically from a large merchant list and the bank's booking text; BankPocket learns
-  from your corrections. Optionally an **AI** (Mistral or your own OpenAI-compatible service, local ones
+  from your corrections, right on your server. Optionally an **AI** (Mistral or your own OpenAI-compatible service, local ones
   included) classifies unknown merchants
 - **Web app** in a light or dark design: like an app on the phone (with push notifications), a dashboard with
   key figures on the desktop
@@ -263,7 +263,7 @@ then classifies the merchants that no rule recognises – each one only once.
   “Von der KI erkennen lassen” in the transaction details sends exactly that one transaction.
 - If a merchant writes other names into the reference of a direct debit or card payment, they may be included. If you do
   not want that, use an AI on your own machine.
-- Your rules and your own corrections always take precedence.
+- Your rules and your own corrections always take precedence. Merchants BankPocket recognises from them are not sent to the AI.
 - Model: Mistral 5 Nano. Cost: a few cents on the first run, usually under 10 cents a month afterwards.
 
 **Another or a local AI:** choose “Eigener Dienst (OpenAI-kompatibel)” there and enter address and model, for example
@@ -502,5 +502,6 @@ modify and redistribute it. Anyone who distributes a modified version or offers 
 publish its source code under the same license. There is no warranty.
 
 It uses, among others, [python-fints](https://github.com/raphaelm/python-fints) (LGPL-3.0),
+OpenStreetMap's [Name Suggestion Index](https://github.com/osmlab/name-suggestion-index) for brands (BSD-3-Clause),
 [pytr](https://github.com/pytr-org/pytr) (MIT) and the bank list from
 [fints-institute-db](https://github.com/jhermsmeier/fints-institute-db) (CC0).

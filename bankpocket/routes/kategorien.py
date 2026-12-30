@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from .. import ki
+from .. import ki, lernen
 from ..alltagsworte import ALLTAGSWORTE, alltagskategorie
 from ..contracts import AUSGABEN_REGELN, BEITRAG, EINNAHMEN_REGELN, FALLBACK, categorize, paypal_merchant, regeln_setzen, zuordnung
 from ..db import (Account, Budget, ContractRow, KategorieRow, KiKategorieRow, RegelRow, TransactionRow, kv_get, kv_set,
@@ -94,9 +94,12 @@ def kategorien(s: Session = Depends(get_db)):
 
 
 def getippt(text: str, typ: str) -> str | None:
-    """Kategorie für einen von Hand eingegebenen Text: erst Regeln und KI wie bei Bankbuchungen, dann Alltagswörter."""
-    kategorie = categorize(text, "", typ)
-    return alltagskategorie(text, typ) if kategorie in FALLBACK.values() else kategorie
+    """Kategorie für einen von Hand eingegebenen Text: erst Regeln und KI wie bei Bankbuchungen, dann Alltagswörter,
+    zuletzt was aus Korrekturen gelernt ist."""
+    kategorie = categorize(text, "", typ, gelernt=False)
+    if kategorie in FALLBACK.values():
+        kategorie = alltagskategorie(text, typ) or categorize(text, "", typ)
+    return None if kategorie in FALLBACK.values() else kategorie
 
 
 @router.get("/kategorien/vorschlag")
@@ -162,6 +165,7 @@ def kategorie_aendern(name: str, body: KategoriePatch, s: Session = Depends(get_
     s.flush()
     regeln_laden(s)
     ki.laden(s)
+    lernen.laden(s)
     s.commit()
     return {"name": name}
 
@@ -200,6 +204,7 @@ def regel_anlegen(body: RegelIn, s: Session = Depends(get_db), ctx=Depends(get_c
             if (t.betrag > 0) == (body.typ == "einnahme") and stichwort in f"{t.gegenpartei} {t.verwendungszweck}".lower():
                 t.kategorie = body.kategorie
                 geaendert += 1
+                lernen.wieder_lernen(s, [t])
     s.flush()
     regeln_laden(s)
     sync_contracts(s, ctx.today())  # Verträge übernehmen die neue Kategorie
@@ -213,8 +218,10 @@ def regel_loeschen(regel_id: int, s: Session = Depends(get_db)):
     if not r:
         raise HTTPException(404, "Regel nicht gefunden")
     s.delete(r)
+    lernen.regel_vergessen(s, r.typ, r.stichwort)
     s.flush()
     regeln_laden(s)
+    lernen.laden(s)
     s.commit()
 
 
@@ -262,7 +269,7 @@ def unklar(s: Session = Depends(get_db)):
     namen = dict(s.execute(select(Account.id, Account.name)).all())
     gruppen: dict[tuple[str, str], dict] = {}
     ausgeblendet = {k: {"haendler": name, "anzahl": 0} for k, name in _ausgeblendet(s).items()}
-    offen = 0
+    offen, gelernt = 0, zuordnung().gelernt
     for t in _unklare(s):
         typ = "einnahme" if t.betrag > 0 else "ausgabe"
         haendler = _haendler(t)
@@ -272,6 +279,7 @@ def unklar(s: Session = Depends(get_db)):
         offen += 1
         g = gruppen.setdefault((typ, haendler.lower() or f"#{t.id}"), {
             "haendler": haendler, "typ": typ, "anzahl": 0, "summe": 0, "ids": [], "buchungen": [], "art": t.buchungstext,
+            "vorschlaege": gelernt.vorschlaege(t.gegenpartei, t.verwendungszweck, typ) if gelernt else [],
             "zweck": t.verwendungszweck[:120], "letzte": t.buchungsdatum, "konto": namen.get(t.account_id)})
         g["anzahl"] += 1
         g["summe"] += t.betrag
@@ -325,6 +333,7 @@ def unklar_zuordnen(body: UnklarIn, s: Session = Depends(get_db), ctx=Depends(ge
             raise HTTPException(422, "Unbekannte Kategorie.")
         for t in rows:
             t.kategorie = body.kategorie  # auch „Sonstiges“: bewusst gewählt gilt als erledigt
+        lernen.wieder_lernen(s, rows)
         stichwort = body.haendler.strip().lower()
         if body.merken and len(stichwort) >= 3 and body.kategorie not in FALLBACK.values():
             regel = s.scalar(select(RegelRow).where(RegelRow.stichwort == stichwort, RegelRow.typ == typ))

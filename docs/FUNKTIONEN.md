@@ -149,11 +149,15 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
 - **Kreditkarte**: Der Ausgleich der Karte vom Girokonto gilt auf beiden Seiten als Umbuchung, nicht als
   Einnahme oder Ausgabe.
 - **Unklare Buchungen**: *Analysen → … Buchungen zuordnen* (oder Einstellungen) – je Händler eine Kategorie
-  wählen, BankPocket merkt sie sich. Ein Tipp auf den Händler zeigt die einzelnen Buchungen dahinter, ein Tipp auf
+  wählen, BankPocket merkt sie sich. Farbige Vorschläge leitet es auf dem Server aus dem Namen und früheren Korrekturen
+  ab. Ein Tipp auf den Händler zeigt die einzelnen Buchungen dahinter, ein Tipp auf
   eine Buchung alle Angaben dazu; dort lässt sie sich auch einzeln einordnen. „Ausblenden“ fragt nach
   einem Empfänger nicht mehr, auch nicht bei künftigen Buchungen; in den Auswertungen zählt er weiter mit, und unten
   auf der Seite holst du ihn zurück. Überweisungen an Privatpersonen gehen bewusst nicht an die KI, bei Firmen nur der Name; im
   Buchungsdetail fragt „Von der KI erkennen lassen“ sie auf Wunsch für genau diese eine Buchung.
+- **Aus Korrekturen lernen** (Einstellungen → Kategorien): Einen Händler, den du schon eingeordnet hast, erkennt BankPocket
+  auch in anderer Schreibweise, etwa mit Filialnummer oder Ort. Im Buchungsdetail steht dann „Aus deinen Korrekturen
+  gelernt“. Hast du ihn verschieden eingeordnet, bleibt die Buchung offen. Eine gelöschte Regel wirkt auch hier nicht weiter.
 - **Umbuchungen**: Abgang und Zugang zwischen eigenen Konten (gleicher Betrag, bis fünf Tage Abstand) verbindet
   BankPocket als Gegenbuchungen – sichere Paare von selbst, unsichere fragt es unter „Unklare Buchungen“ ab. Im
   Buchungsdetail lässt sich die Gegenbuchung von Hand wählen oder lösen. Erkannte Händler und Verträge gelten nie

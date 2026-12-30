@@ -26,7 +26,7 @@ from .fetchers.trade_republic import TradeRepublicSource
 from .kassen import ERSTE, Kassen, KasseUnklar
 from .notify import Notifier
 from .personen import Person, Zentrale, abos_der_kasse
-from . import backup, ki
+from . import backup, ki, lernen
 from .routes import analysen, budgets, kategorien, konten, system, verbindungen, vertraege
 from .routes import bereiche as bereiche_routen
 from .routes import ki as ki_routen
@@ -102,6 +102,7 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
         with ctx.aktiv(), session_factory() as s:
             kategorien.regeln_laden(s)
             ki.laden(s)
+            lernen.laden(s)
             # nach einem Neustart hängengebliebene Abrufe freigeben
             s.execute(update(Connection).where(Connection.status == "laeuft")
                       .values(status="fehler", meldung="Abruf wurde durch einen Neustart unterbrochen."))

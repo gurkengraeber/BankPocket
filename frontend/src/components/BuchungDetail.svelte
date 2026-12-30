@@ -78,6 +78,7 @@
     manuell: 'Von dir gewählt',
     regel: 'Automatisch erkannt',
     ki: 'Von der KI eingeordnet',
+    gelernt: 'Aus deinen Korrekturen gelernt',
     standard: 'Nicht erkannt',
   };
 

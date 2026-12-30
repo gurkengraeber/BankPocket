@@ -25,6 +25,9 @@
   // Am Händler festgemacht: bleibt gleich, wenn eine einzelne Buchung aus der Gruppe eingeordnet wird
   const schluessel = (g: any) => `${g.typ}|${g.haendler.toLowerCase() || `#${g.ids[0]}`}`;
 
+  // Vorschläge aus früheren Korrekturen zuerst, danach die meistgenutzten Kategorien
+  const auswahl = (g: any): string[] => [...new Set<string>([...g.vorschlaege, ...daten.haeufig[g.typ]])].slice(0, 8);
+
   function detail(id: number) {
     detailId = id;
     detailOffen = true;
@@ -128,7 +131,7 @@
     {/if}
 
     {#if daten.gruppen.length}
-    <p class="mb-4 mt-3 text-[15px] text-muted">Wähle je Händler eine Kategorie.</p>
+    <p class="mb-4 mt-3 text-[15px] text-muted">Wähle je Händler eine Kategorie.<Info label="Woher die Vorschläge kommen" text="Farbig sind Vorschläge. BankPocket leitet sie auf deinem Server aus dem Namen und deinen früheren Korrekturen ab, sie können danebenliegen." /></p>
     <div class="space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
       {#each daten.gruppen as g (schluessel(g))}
         <div class="karte p-4">
@@ -162,8 +165,8 @@
             </div>
           {/if}
           <div class="mt-3 flex flex-wrap gap-1.5">
-            {#each daten.haeufig[g.typ] as k (k)}
-              <button class="pill bg-card-hi active:brightness-95" onclick={() => zuordnen(g, { kategorie: k }, `${g.haendler || 'Buchung'} → ${k}`)}>
+            {#each auswahl(g) as k (k)}
+              <button class="pill active:brightness-95 {g.vorschlaege.includes(k) ? 'bg-accent-soft text-accent' : 'bg-card-hi'}" onclick={() => zuordnen(g, { kategorie: k }, `${g.haendler || 'Buchung'} → ${k}`)}>
                 {emoji(k)} {k}
               </button>
             {/each}

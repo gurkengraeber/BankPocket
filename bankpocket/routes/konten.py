@@ -11,10 +11,10 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from ..alltagsworte import alltagskategorie
-from ..contracts import (BEITRAG, FALLBACK, categorize, haendler_schluessel, muster, naechster_termin, paypal_merchant,
-                         regelkategorie, zuordnung)
+from ..contracts import (BEITRAG, FALLBACK, bekannte_marke, categorize, gelernte_kategorie, haendler_schluessel, muster, naechster_termin,
+                         paypal_merchant, regelkategorie, zuordnung)
 from ..csv_import import parse_depot, parse_transactions
-from .. import logos, umbuchungen
+from .. import lernen, logos, umbuchungen
 from ..analysen import _kategorie, ist_steuer, kontostand_verlauf
 from ..db import GRUPPEN, KONTOTYPEN, Account, Balance, Connection, ContractRow, Holding, Price, TransactionRow
 from ..models import Transaction
@@ -142,7 +142,11 @@ def _kategorie_quelle(t: TransactionRow) -> str:
     typ = "einnahme" if t.betrag > 0 else "ausgabe"
     if regelkategorie(t.gegenpartei, t.verwendungszweck, typ, t.buchungstext):
         return "regel"
-    return "ki" if (typ, haendler_schluessel(t.gegenpartei, t.verwendungszweck)) in zuordnung().ki else "standard"
+    if (typ, haendler_schluessel(t.gegenpartei, t.verwendungszweck)) in zuordnung().ki:
+        return "ki"
+    if gelernt := gelernte_kategorie(t.gegenpartei, t.verwendungszweck, typ):
+        return "standard" if gelernt == FALLBACK[typ] else "gelernt"
+    return "regel" if bekannte_marke(t.gegenpartei, t.verwendungszweck, typ, t.buchungstext) else "standard"
 
 
 def tags_liste(text: str | None) -> list[str]:
@@ -391,7 +395,7 @@ def add_buchung(account_id: int, body: BuchungIn, s: Session = Depends(get_db), 
         raise HTTPException(400, "Manuelle Buchungen nur auf manuellen Konten")
     typ = "einnahme" if body.betrag > 0 else "ausgabe"
     kategorie = body.kategorie
-    if not kategorie and categorize(body.gegenpartei, body.verwendungszweck, typ) in FALLBACK.values():
+    if not kategorie and categorize(body.gegenpartei, body.verwendungszweck, typ, gelernt=False) in FALLBACK.values():
         kategorie = alltagskategorie(body.gegenpartei, typ) or ""  # „Kaffee“: gilt nur für Eingetipptes
     t = Transaction(body.datum, body.betrag, body.gegenpartei, body.verwendungszweck, kategorie=kategorie)
     return import_transactions(s, acc, [t], ctx.today(), eindeutig=True)
@@ -569,6 +573,10 @@ def buchung_patch(buchung_id: int, body: BuchungPatch, s: Session = Depends(get_
             t.gegenpartei = body.gegenpartei.strip()[:200]
     if "kategorie" in felder:
         t.kategorie = body.kategorie or None
+        if t.kategorie:
+            lernen.wieder_lernen(s, [t])
+        s.flush()
+        lernen.laden(s)
     if "intern" in felder and body.intern is not None:
         t.intern, t.intern_fix = body.intern, True  # Abrufe und die Umbuchungs-Erkennung lassen das so stehen
     if "notiz" in felder:

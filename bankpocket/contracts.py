@@ -10,8 +10,10 @@ Stufen (siehe Brief):
 from __future__ import annotations
 
 import calendar
+import json
 import math
 import re
+import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence, Set
 from contextlib import contextmanager
@@ -20,10 +22,16 @@ from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from difflib import SequenceMatcher
+from functools import lru_cache
+from pathlib import Path
 from statistics import median
+from typing import TYPE_CHECKING
 
 from .logos import domain_fuer
 from .models import MONATE, WOCHEN_TAGE, Contract, Transaction
+
+if TYPE_CHECKING:
+    from .lernen import Gelernt
 
 AMOUNT_TOLERANCE = Decimal("0.10")
 PRICE_CHANGE_THRESHOLD = Decimal("0.02")
@@ -281,6 +289,7 @@ class Zuordnung:
     regeln: Sequence[tuple[str, str, str]] = ()
     # Von der KI eingeordnete Händler: (typ, händlerschlüssel) → Kategorie. Aus der DB geladen (ki.laden).
     ki: Mapping[tuple[str, str], str] = field(default_factory=dict)
+    gelernt: Gelernt | None = None  # aus den Korrekturen der Kasse gelernt (lernen.laden), None = abgeschaltet
     teilung: Teilung = field(default_factory=Teilung)
     eingeordnet_mit: Set[str] = frozenset()  # beitrag_ibans, nach denen die vorhandenen Buchungen eingeordnet sind
 
@@ -303,6 +312,10 @@ def zuordnung_aktiv(z: Zuordnung):
         _aktive_zuordnung.reset(marke)
 
 
+def kasse_aktiv() -> bool:
+    return _aktive_zuordnung.get() is not None
+
+
 def _beschreibbar() -> Zuordnung:
     z = _aktive_zuordnung.get()
     if z is None:
@@ -319,6 +332,15 @@ def ki_kategorien_setzen(kategorien: dict[tuple[str, str], str]) -> None:
     _beschreibbar().ki = dict(kategorien)
 
 
+def gelernt_setzen(gelernt: Gelernt | None) -> None:
+    _beschreibbar().gelernt = gelernt
+
+
+def gelernte_kategorie(name: str, purpose: str, typ: str) -> str | None:
+    gelernt = zuordnung().gelernt
+    return gelernt.kategorie(name, purpose, typ) if gelernt else None
+
+
 def _trifft(stichwort: str, text: str) -> bool:
     if stichwort not in text:
         return False
@@ -326,6 +348,44 @@ def _trifft(stichwort: str, text: str) -> bool:
         return bool(muster.search(text))
     return stichwort not in GANZE_WORTE or bool(
         re.search(rf"(?<![a-zäöüß]){re.escape(stichwort)}(?![a-zäöüß])", text))
+
+
+_UMLAUTE = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
+_RE_BEZAHLT = re.compile(r"karte|visa|mastercard|lastschrift|debit|apple pay|google pay", re.I)
+# Marken, die auch gewöhnliche Wörter oder Namen sind („Star Imbiss“, „Max …“): Sie zählen nur, wenn sonst nichts im Namen steht
+_MARKE_NUR_GANZ = set("""alex alexianer alliance alpine avec best bene bonjour budget cap capi casino change champion christ classic clever
+    closed coach coco colins combi curves cos defender discovery diesel dollar emma eva expert falke fossil friday gabor genesis giant glo
+    gulf hammer happ hay hesse hoerl home humana indigo jacks jokers junge kaisers keim kind kolls kult lap legoland leos lew logo loop lyf
+    macs mango max mega mer metro mini mobil mobile monta mustang neuhaus new next nobis office oil olymp only orchestra outfit
+    persona picture pink porta prestige quickly rainbow ram relay replay roots rubis sas schaefers schaper seat selected sky smart
+    sonic sonder sprint stadium star stella storck subaru teo tiger tods tous tribe trademark triumph universa vila wash weekday yours zero
+    zoo zenith""".split())
+_RE_RECHTSFORM = re.compile(r"\b(?:gmbh|mbh|ag|kg|ohg|ug|se|co|ek|ev|eg|ltd|deutschland|germany)\b")
+
+
+def marken_schluessel(name: str) -> str:
+    """Schreibweise zum Vergleichen: klein, ohne Akzente, Zeichen und Rechtsform."""
+    name = unicodedata.normalize("NFKD", name.lower().translate(_UMLAUTE)).encode("ascii", "ignore").decode()
+    name = re.sub(r"['’`]", "", name)
+    return " ".join(_RE_RECHTSFORM.sub(" ", re.sub(r"[^a-z0-9]+", " ", name)).split())
+
+
+@lru_cache(maxsize=1)
+def _marken() -> dict[str, str]:
+    """Bekannte Marken aus dem Name Suggestion Index von OpenStreetMap (scripts/marken_aktualisieren.py)."""
+    daten = json.loads(Path(__file__).with_name("marken.json").read_text(encoding="utf-8"))
+    return {name: kategorie for kategorie, namen in daten.items() for name in namen}
+
+
+@lru_cache(maxsize=20_000)
+def _markenkategorie(name: str, bezahlt: bool) -> str | None:
+    """Kategorie der Marke, mit der der Name beginnt. Marken aus einem Wort heißen oft wie Menschen („Müller“): Steht
+    noch mehr im Namen, zählen sie nur bei Karte oder Lastschrift (bezahlt)."""
+    worte = [w for w in marken_schluessel(name).split() if not w.isdigit()]  # Filialnummern
+    for n in range(min(len(worte), 6), 0, -1):
+        if kategorie := _marken().get(" ".join(worte[:n])):
+            return kategorie if n > 1 or len(worte) == 1 or bezahlt and worte[0] not in _MARKE_NUR_GANZ else None
+    return None
 
 
 def regelkategorie(name: str, purpose: str = "", typ: str = "ausgabe", buchungstext: str = "",
@@ -349,10 +409,20 @@ def regelkategorie(name: str, purpose: str = "", typ: str = "ausgabe", buchungst
     return None
 
 
+def bekannte_marke(name: str, purpose: str, typ: str, buchungstext: str) -> str | None:
+    """Kategorie aus dem Markenverzeichnis. Es zählt zuletzt, damit eigene Korrekturen Vorrang haben."""
+    if typ != "ausgabe":
+        return None
+    return _markenkategorie(_paypal_haendler(name, purpose) or name, bool(_RE_BEZAHLT.search(buchungstext or "")))
+
+
 def categorize(name: str, purpose: str = "", typ: str = "ausgabe",
-               rules: dict[str, list[str]] | None = None, buchungstext: str = "") -> str:
+               rules: dict[str, list[str]] | None = None, buchungstext: str = "", gelernt: bool = True) -> str:
+    """gelernt=False lässt weg, was die Kasse aus Korrekturen gelernt hat."""
     return (regelkategorie(name, purpose, typ, buchungstext, rules)
             or (zuordnung().ki.get((typ, haendler_schluessel(name, purpose))) if rules is None else None)
+            or (gelernte_kategorie(name, purpose, typ) if rules is None and gelernt else None)
+            or (bekannte_marke(name, purpose, typ, buchungstext) if rules is None else None)
             or FALLBACK[typ])
 
 

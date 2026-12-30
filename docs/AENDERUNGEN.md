@@ -6,6 +6,12 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Neu**
 
+- Rund 2.700 weitere Marken und Ketten werden von selbst erkannt. Die Liste stammt aus dem freien Markenverzeichnis von
+  OpenStreetMap und liegt der App bei, es wird nichts abgefragt. Deine Regeln und Korrekturen haben Vorrang.
+- BankPocket lernt aus deinen Korrekturen, ganz ohne KI-Dienst: Einen Händler, den du schon eingeordnet hast, erkennt es
+  auch mit Filialnummer, Ort oder abgekürztem Namen. Das gilt auch für vorhandene Buchungen ohne Kategorie. Für neue
+  Händler stehen unter „Unklare Buchungen“ farbige Vorschläge. Was so erkannt wird, geht nicht mehr an die KI. Abschalten:
+  *Einstellungen → Kategorien*.
 - BankPocket kann sich nach 1, 5, 15 oder 60 Minuten ohne Nutzung sperren. Entsperrt wird mit einer PIN oder dem Passwort.
   Einschalten unter *Einstellungen → Automatisch sperren*, vorher bleibt alles wie bisher.
 - Bisherige Buchungen können in eine gemeinsame Kasse mit umziehen, samt Kategorien, Notizen und Verträgen. Beim Zuordnen
