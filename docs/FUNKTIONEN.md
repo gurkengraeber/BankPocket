@@ -183,8 +183,11 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   zuvor stabilen Betrag, steht das am Vertrag.
 - **Logos**: Bekannte Anbieter und Banken zeigen ihr Logo. Der Server holt dafür einmal das Seitensymbol der
   Anbieter-Adresse (Favicon-Dienst von Google, ersatzweise DuckDuckGo) und speichert es in `data/logos/` – nach
-  außen geht nur die Adresse des Anbieters, der Browser lädt nur vom eigenen Server. Wer BankPocket betreibt, schaltet das unter *Einstellungen → Darstellung* mit
+  außen geht nur die Adresse des Anbieters, der Browser lädt nur vom eigenen Server. Wer BankPocket betreibt, schaltet das unter *Einstellungen → Datenschutz* mit
   „Logos online holen“ ab. Liste: `bankpocket/logos.py`.
+- **Hoher Datenschutz**: Beim Einrichten wählst du „Automatisch“ oder „Hoher Datenschutz“. Letzteres schaltet „Logos online holen“
+  und „Kursverläufe bei Trade Republic holen“ aus, für alle Personen. Beides ist später unter *Einstellungen → Datenschutz* einzeln änderbar.
+  Banken, KI, Push und Sicherung in der Cloud sind davon unabhängig, die nutzt BankPocket nur, wenn du sie einrichtest.
 - **Konten ordnen**: *Einstellungen → Konten sortieren*, dort am Griff ziehen (Reihenfolge je Gruppe). Über den Stift auf der Kontoseite
   lassen sich Name und Gruppe ändern und Konten ohne Bankverbindung löschen.
 - **Budgets ausblenden**: *Einstellungen → Budgets in der Übersicht zeigen* (gilt je Gerät).

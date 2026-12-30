@@ -9,7 +9,7 @@ from datetime import timedelta
 
 from sqlalchemy import func, select
 
-from . import ki
+from . import datenschutz, ki
 from .analysen import pruefe_budgets
 from .context import AppContext
 from .db import Account, Balance, Connection, TransactionRow, kv_get, kv_set
@@ -222,9 +222,13 @@ class SyncManager:
             tan_medium=conn.tan_medium, letzte_buchung=letzte, heute=self.ctx.today(),
             bei_freigabe=None if ia.interaktiv else bei_freigabe,
             arbeitsordner=self.ctx.settings.data_dir, verbindung_id=conn.id, bank=conn.bank, kasse=self.ctx.nr,
-            fremde_wertpapiere=wertpapiere_ohne_verlauf(s, conn.id) if conn.art == "trade_republic" else None,
+            fremde_wertpapiere=(wertpapiere_ohne_verlauf(s, conn.id)
+                                if conn.art == "trade_republic" and self._kurse_erlaubt() else None),
             verlauf_nachladen=conn.art == "binance" and self._verlauf_nachladen(s, conn),
         )
+
+    def _kurse_erlaubt(self) -> bool:
+        return datenschutz.erlaubt(self.ctx.teilen.kassen.erste if self.ctx.teilen else self.ctx, "kurse")
 
     def _verlauf_nachladen(self, s, conn: Connection) -> bool:
         """Fehlen in den letzten Wochen Tagesstände? Höchstens einmal am Tag nachfragen – die Abfrage ist bei Binance

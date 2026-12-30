@@ -8,8 +8,8 @@ from pydantic import BaseModel
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from .. import backup, lernen, version
-from ..db import LOGOS_AUS, Account, KeyValue, Notice, TransactionRow, kv_get, kv_set
+from .. import backup, datenschutz, lernen, version
+from ..db import Account, KeyValue, Notice, TransactionRow, kv_get
 from ..personen import GeraeteAbo
 from ..service import eigene_namen, eigene_namen_zuruecknehmen, markiere_interne_umbuchungen, sync_contracts
 from .deps import betreiber_noetig, get_ctx, get_db
@@ -107,34 +107,32 @@ def einstellungen(request: Request, s: Session = Depends(get_db), ctx=Depends(ge
             "produkt_id_gesetzt": bool(ctx.settings.fints_product_id),
             "eigene_namen": kv_get(s, "eigene_namen") or "",
             "lernen": lernen.an(s),
-            "logos": _logos_an(request) if request.state.person.betreiber else None,  # None: nicht deine Einstellung
+            # None: nicht deine Einstellung
+            **{was: datenschutz.erlaubt(request.app.state.kassen.erste, was) if request.state.person.betreiber else None
+               for was in datenschutz.AUS},
             "sicherung": _sicherung(request.app.state.kassen.erste) if request.state.person.betreiber else None}
 
 
-def _logos_an(request: Request) -> bool:
-    with request.app.state.kassen.erste.session_factory() as s:
-        return not kv_get(s, LOGOS_AUS)
-
-
-class LogosIn(BaseModel):
+class SchalterIn(BaseModel):
     an: bool
 
 
 @router.put("/einstellungen/logos", dependencies=[Depends(betreiber_noetig)])
-def logos_setzen(body: LogosIn, request: Request):
+def logos_setzen(body: SchalterIn, request: Request):
     """Darf der Server Logos aus dem Internet holen? Gilt für alle Kassen, gespeicherte Logos bleiben sichtbar."""
-    with request.app.state.kassen.erste.session_factory() as s:
-        kv_set(s, LOGOS_AUS, "" if body.an else "1")
-        s.commit()
+    datenschutz.setzen(request.app.state.kassen.erste, logos=body.an)
     return {"logos": body.an}
 
 
-class LernenIn(BaseModel):
-    an: bool
+@router.put("/einstellungen/kurse", dependencies=[Depends(betreiber_noetig)])
+def kurse_setzen(body: SchalterIn, request: Request):
+    """Darf der Abruf bei Trade Republic nach Kursverläufen für Depots anderer Banken fragen? Gilt für alle Kassen."""
+    datenschutz.setzen(request.app.state.kassen.erste, kurse=body.an)
+    return {"kurse": body.an}
 
 
 @router.put("/einstellungen/lernen")
-def lernen_setzen(body: LernenIn, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
+def lernen_setzen(body: SchalterIn, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
     """Darf diese Kasse aus Korrekturen lernen? Selbst gewählte Kategorien und Regeln bleiben in jedem Fall."""
     lernen.umschalten(s, body.an)
     sync_contracts(s, ctx.today())

@@ -14,6 +14,7 @@
   let treffer = $state<string[]>([]);
   let adresse = $state<string | null>(null);
   let ohneBild = $state<Record<string, boolean>>({});
+  let online = $state(true); // darf der Server Logos holen?
   let arbeitet = $state(false);
   let eingabe = $state<HTMLInputElement>();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -35,6 +36,7 @@
       if (nr !== anfrage) return; // inzwischen wurde weitergetippt
       treffer = d.treffer;
       adresse = d.adresse;
+      online = d.online;
     } catch (e) {
       fehler(e);
     }
@@ -92,7 +94,7 @@
       <span class="truncate">{arbeitet ? 'Holt das Logo …' : `Logo von ${adresse} holen`}</span>
     </button>
   {:else if text.trim() && !sichtbar.length}
-    <p class="mt-3 text-[13px] text-muted">Nicht dabei? Gib die Internetadresse ein, zum Beispiel firma.de, oder lade ein Bild hoch.</p>
+    <p class="mt-3 text-[13px] text-muted">{online ? 'Nicht dabei? Gib die Internetadresse ein, zum Beispiel firma.de, oder lade ein Bild hoch.' : 'Nicht dabei? Lade ein Bild hoch. Logos online holen ist ausgeschaltet.'}</p>
   {/if}
 
   <div class="karte mt-4 overflow-hidden">

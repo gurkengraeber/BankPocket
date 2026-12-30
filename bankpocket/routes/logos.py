@@ -12,10 +12,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from .. import logos
+from .. import datenschutz, logos
 from ..logo_wahl import BILD, KEINS, benutzte_bilder
 from ..contracts import haendler_schluessel
-from ..db import LOGOS_AUS, ContractRow, HaendlerLogo, TransactionRow, kv_get
+from ..db import ContractRow, HaendlerLogo, TransactionRow
 from ..personen import LogoBild
 from .deps import get_db
 
@@ -32,8 +32,7 @@ class LogoIn(BaseModel):
 
 
 def _holen_erlaubt(request: Request) -> bool:
-    with request.app.state.kassen.erste.session_factory() as s:
-        return not kv_get(s, LOGOS_AUS)
+    return datenschutz.erlaubt(request.app.state.kassen.erste, "logos")
 
 
 @router.get("/logo/{domain}")
@@ -55,8 +54,8 @@ def logo(domain: str, request: Request):
 @router.get("/logos/suche")
 def suche(request: Request, text: str = ""):
     """Bekannte Anbieter zum Text. Ist er selbst eine Internetadresse, lässt sich auch deren Logo holen."""
-    treffer, adresse = logos.suchen(text[:100]), logos.adresse_lesen(text)
-    return {"treffer": treffer, "adresse": adresse if adresse not in treffer and _holen_erlaubt(request) else None}
+    treffer, adresse, online = logos.suchen(text[:100]), logos.adresse_lesen(text), _holen_erlaubt(request)
+    return {"treffer": treffer, "adresse": adresse if adresse not in treffer and online else None, "online": online}
 
 
 def _ziel(s: Session, art: str, nr: int) -> ContractRow | str:

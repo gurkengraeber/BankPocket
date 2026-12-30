@@ -6,6 +6,9 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Neu**
 
+- Hoher Datenschutz: Beim Einrichten wählst du, ob der Server Logos bei Google oder DuckDuckGo holt oder ob du sie selbst
+  hinzufügst. Hoher Datenschutz schaltet auch die Frage nach Kursverläufen anderer Depots bei Trade Republic aus. Bestehende
+  Installationen behalten ihre Einstellung. Ändern: *Einstellungen → Datenschutz*, dort steht jetzt auch „Logos online holen“.
 - Logos selbst wählen: Tippe in einem Vertrag oder einer Buchung auf das Logo. Du kannst suchen, eine Internetadresse
   angeben, ein Bild hochladen oder das Symbol der Kategorie zeigen. Bei einer Buchung gilt die Wahl für alle Buchungen des
   Empfängers. Der Rundfunkbeitrag zeigt nicht mehr von selbst einen nichtssagenden Pfeil.
@@ -53,7 +56,7 @@ Die wichtigsten Änderungen, neueste zuerst.
   Verwendungszweck weg. Dadurch bleiben mehr Händler ohne Vorschlag, die ordnest du selbst ein.
 - **Server-Log:** Suchbegriffe und Buchungsdaten in Fehlermeldungen werden nicht mehr mitgeschrieben. Ältere Einträge
   bleiben stehen, bis du das Log löschst (ohne Docker `bankpocket.log`).
-- **Logos:** Das Laden bei Google und DuckDuckGo lässt sich unter *Einstellungen → Darstellung* abschalten.
+- **Logos:** Das Laden bei Google und DuckDuckGo lässt sich unter *Einstellungen → Datenschutz* abschalten.
 
 **Updates**
 

@@ -445,9 +445,6 @@ def kv_get(session, key: str) -> str | None:
     return row.value if row else None
 
 
-LOGOS_AUS = "logos_aus"  # in der ersten Kasse, gilt für alle: keine neuen Logos aus dem Internet holen
-
-
 def kv_set(session, key: str, value: str) -> None:
     row = session.get(KeyValue, key)
     if row:

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, Upload
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from .. import datenschutz
 from ..auth import COOKIE, COOKIE_OFFEN, SESSION_TAGE, erzeuge_offen, erzeuge_token, hash_passwort, pruefe_passwort
 from ..personen import MAX_BILD, Person, PersonenFehler, neue_wiederherstellung, passwort_setzen
 from .deps import betreiber_noetig
@@ -40,6 +41,7 @@ class EinrichtenIn(BaseModel):
     code: str = Field(default="", max_length=100)
     name: str = Field(max_length=60)
     passwort: str = Field(max_length=1000)
+    hoher_datenschutz: bool = False
 
 
 class VergessenIn(BaseModel):
@@ -145,6 +147,8 @@ def einrichten(body: EinrichtenIn, request: Request, response: Response):
         nr, code = zentrale.einrichten(body.code, body.name, body.passwort)
     except PersonenFehler as e:
         raise HTTPException(422, str(e)) from e
+    if body.hoher_datenschutz:
+        datenschutz.setzen(request.app.state.kassen.erste, logos=False, kurse=False)
     with zentrale.session_factory() as z:
         _anmelden(request, response, z.get(Person, nr))
     return {"wiederherstellungscode": code}
