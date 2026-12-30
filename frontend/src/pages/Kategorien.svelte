@@ -8,6 +8,7 @@
   import Laden from '../components/Laden.svelte';
   import Sheet from '../components/Sheet.svelte';
   import { api } from '../lib/api';
+  import { euro, regelGeloescht } from '../lib/format';
   import { emoji, kategorienMerken, SYMBOLE } from '../lib/kategorien';
   import { fehler, toast } from '../lib/store.svelte';
 
@@ -76,6 +77,16 @@
   async function regelLoeschen(id: number) {
     await api(`/regeln/${id}`, { method: 'DELETE' }).catch(fehler);
     laden();
+  }
+
+  async function ausschlussLoeschen(id: number) {
+    try {
+      const r = await api(`/ausschluesse/${id}`, { method: 'DELETE' });
+      toast(regelGeloescht(r.zaehlt_wieder));
+      laden();
+    } catch (e) {
+      fehler(e);
+    }
   }
 
   function neuOeffnen(unter = '', typ: Typ = 'ausgabe') {
@@ -149,6 +160,20 @@
         {/each}
       </div>
     {/each}
+    {#if daten.ausschluesse.length}
+      <h2 class="abschnitt">Nicht berücksichtigt</h2>
+      <div class="karte overflow-hidden">
+        {#each daten.ausschluesse as a (a.id)}
+          <div class="zeile">
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-[16px]">{a.name}</span>
+              <span class="block text-[13px] text-muted">{a.typ === 'einnahme' ? 'Eingänge' : 'Ausgaben'}, {a.betrag === null ? 'jeder Betrag' : `nur ${euro(a.betrag)}`}</span>
+            </span>
+            <button class="grid size-8 place-items-center rounded-full text-neg active:bg-neg-soft" onclick={() => ausschlussLoeschen(a.id)} aria-label="Regel für {a.name} löschen"><Trash2 size={17} /></button>
+          </div>
+        {/each}
+      </div>
+    {/if}
   {/if}
 </div>
 
