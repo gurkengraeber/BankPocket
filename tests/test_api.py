@@ -814,6 +814,38 @@ def test_bereich_was_kostet_die_wohnung(client):
     assert client.delete(f"/api/bereiche/{bid}").status_code == 204
 
 
+def test_vertraege_nach_bereich(client):
+    """Miete, Strom und Internet als „Wohnung“: Monatssumme mit eigenem Anteil, Einnahmen gehen ab."""
+    def neu(name, kategorie, betrag, turnus="monatlich"):
+        return client.post("/api/contracts", json={"name": name, "kategorie": kategorie, "turnus": turnus, "betrag": betrag,
+                                                   "naechste_faelligkeit": "2026-10-20"}).json()["id"]
+
+    miete, strom, abo = neu("Miete WG", "Miete", -1000), neu("Strom", "Strom", -90), neu("Musik", "Unterhaltung", -10)
+    hausrat, mitbewohner = neu("Hausrat", "Versicherung", -120, "jaehrlich"), neu("Mitbewohner", "Sonstige Einnahmen", 45)
+    sparplan = neu("Sparplan", "Sparen", -50)
+    client.patch(f"/api/contracts/{miete}", json={"anteil_prozent": 50})
+    assert client.get("/api/contracts").json()["bereiche"] == []
+    wohnung = client.post("/api/bereiche", json={"name": "Wohnung", "kategorien": ["Miete", "Strom", "Sparen"]}).json()["id"]
+    auto = client.post("/api/bereiche", json={"name": "Auto"}).json()["id"]
+
+    def gruppe(nr=0):
+        return client.get("/api/contracts").json()["bereiche"][nr]
+
+    assert set(gruppe()["vertraege"]) == {miete, strom} and gruppe()["monatlich"] == 590  # halbe Miete, ohne Sparplan
+    for vertrag in (hausrat, mitbewohner):
+        r = client.put(f"/api/contracts/{vertrag}/bereiche", json={"bereiche": [wohnung]}).json()["bereiche"]
+        assert [(b["dabei"], b["ueber_kategorie"]) for b in r] == [(True, False), (False, False)]
+    assert gruppe()["monatlich"] == 590 + 10 - 45 and abo not in gruppe()["vertraege"] and sparplan not in gruppe()["vertraege"]
+    assert client.get(f"/api/bereiche/{wohnung}").json()["fix_monatlich"] == 555  # dieselbe Zahl auf der Bereichsseite
+    assert client.get(f"/api/contracts/{miete}").json()["bereiche"][0]["ueber_kategorie"] is True
+    # umhängen, und ein gelöschter Vertrag verschwindet aus dem Bereich
+    client.put(f"/api/contracts/{hausrat}/bereiche", json={"bereiche": [auto]})
+    assert hausrat not in gruppe()["vertraege"] and gruppe(1)["vertraege"] == [hausrat]
+    client.delete(f"/api/contracts/{hausrat}")
+    assert client.get(f"/api/bereiche/{auto}").json()["vertraege"] == []
+    assert client.put("/api/contracts/9999/bereiche", json={"bereiche": []}).status_code == 404
+
+
 def test_eigener_name_als_gegenseite_ist_eine_umbuchung(client):
     """Geld von oder zu einem eigenen, nicht angebundenen Konto: am eigenen Namen als Gegenseite erkannt."""
     from bankpocket.db import TransactionRow

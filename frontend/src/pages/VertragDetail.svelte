@@ -4,6 +4,7 @@
   import Amount from '../components/Amount.svelte';
   import BuchungDetail from '../components/BuchungDetail.svelte';
   import ArtenWahl from '../components/ArtenWahl.svelte';
+  import BereichSheet from '../components/BereichSheet.svelte';
   import Auswahl from '../components/Auswahl.svelte';
   import DatumFeld from '../components/DatumFeld.svelte';
   import KategorieWahl from '../components/KategorieWahl.svelte';
@@ -151,6 +152,21 @@
   async function rhythmusAutomatisch() {
     await aendern({ turnus_automatisch: true });
     rhythmusOffen = false;
+  }
+
+  // Bereiche wie „Wohnung“: antippen ordnet zu oder nimmt heraus. Über die Kategorie zählt er ohnehin mit.
+  let bereicheOffen = $state(false);
+  let bereichNeuOffen = $state(false);
+  const neuerBereich = $derived({ vertraege: [id] });
+  const bereichNamen = $derived((v?.bereiche ?? []).filter((b: any) => b.dabei).map((b: any) => `${b.emoji} ${b.name}`).join(', '));
+
+  async function bereichUmschalten(b: any) {
+    const ids = v.bereiche.filter((x: any) => !x.ueber_kategorie && (x.id === b.id ? !x.dabei : x.dabei)).map((x: any) => x.id);
+    try {
+      v = { ...v, ...(await api(`/contracts/${id}/bereiche`, { method: 'PUT', body: { bereiche: ids } })) };
+    } catch (e) {
+      fehler(e);
+    }
   }
 
   // Antwort auf „Läuft er jetzt anders?“ bzw. „Ist das derselbe Vertrag?“
@@ -338,6 +354,14 @@
             onneu={kategorieAnlegen}
           />
         </div>
+      {/if}
+      {#if v.bestaetigt && !v.sparen}
+        <button class="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left active:bg-card-hi" onclick={() => (bereicheOffen = true)}>
+          <span class="shrink-0 text-muted">Bereich</span>
+          <span class="flex min-w-0 items-center gap-1.5 text-right {bereichNamen ? '' : 'text-accent'}">
+            <span class="truncate">{bereichNamen || 'Zuordnen'}</span><ChevronRight size={18} class="shrink-0 {bereichNamen ? 'text-faint' : ''}" />
+          </span>
+        </button>
       {/if}
     </div>
 
@@ -558,6 +582,29 @@
     </div>
   {/if}
 </Sheet>
+
+<Sheet bind:offen={bereicheOffen} titel="Bereich">
+  {#if v?.bereiche.length}
+    <div class="karte mb-4 overflow-hidden">
+      {#each v.bereiche as b (b.id)}
+        <button class="zeile {b.ueber_kategorie ? 'opacity-60' : ''}" disabled={b.ueber_kategorie} onclick={() => bereichUmschalten(b)} aria-pressed={b.dabei}>
+          <span class="text-[22px]">{b.emoji}</span>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-[16px]">{b.name}</span>
+            {#if b.ueber_kategorie}<span class="block truncate text-[13px] text-muted">Schon über {v.kategorie} dabei</span>{/if}
+          </span>
+          <span class="grid size-6 shrink-0 place-items-center rounded-md border {b.dabei ? 'border-accent bg-accent text-accent-ink' : 'border-line'}">
+            {#if b.dabei}<Check size={15} />{/if}
+          </span>
+        </button>
+      {/each}
+    </div>
+  {:else}
+    <p class="mb-4 text-[15px] text-muted">Fass Verträge zu einem Thema zusammen, zum Beispiel Miete, Strom und Internet als „Wohnung“.</p>
+  {/if}
+  <button class="knopf-sekundaer w-full" onclick={() => { bereicheOffen = false; bereichNeuOffen = true; }}>Neuer Bereich</button>
+</Sheet>
+<BereichSheet bind:offen={bereichNeuOffen} bereich={neuerBereich} ongespeichert={laden} />
 
 <Sheet bind:offen={rhythmusOffen} titel="Rhythmus">
   <div class="space-y-4">

@@ -6,6 +6,9 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Neu**
 
+- Verträge lassen sich nach Bereich gruppieren, zum Beispiel Miete, Strom und Internet als „Wohnung“: *Verträge → Nach
+  Bereich*. Jeder Bereich zeigt seine Kosten im Monat mit deinem Anteil. Zuordnen kannst du auch auf der Vertragsseite, und
+  Einnahmen wie eine Untermiete mindern die Kosten.
 - Rund 2.700 weitere Marken und Ketten werden von selbst erkannt. Die Liste stammt aus dem freien Markenverzeichnis von
   OpenStreetMap und liegt der App bei, es wird nichts abgefragt. Deine Regeln und Korrekturen haben Vorrang.
 - BankPocket lernt aus deinen Korrekturen, ganz ohne KI-Dienst: Einen Händler, den du schon eingeordnet hast, erkennt es

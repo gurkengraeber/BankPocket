@@ -52,7 +52,7 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   Verträge – Miete, Strom, Internet, Rundfunkbeitrag, Hausrat. Die Seite zeigt den Schnitt pro Monat über die letzten 6 Monate – per Knopf auf 3 oder 12 umstellbar – (jährliche
   und vierteljährliche Zahlungen umgelegt, bei geteilten Verträgen dein Anteil), die festen Verträge darin, zwölf
   Monatsbalken bis zu den Buchungen und woraus sich die Summe zusammensetzt. Einnahmen in einer gewählten Kategorie
-  (Untermiete) mindern die Kosten. Vorschläge zum Antippen; eigene Bereiche frei zusammenstellbar.
+  oder als einzelner Vertrag (Untermiete) mindern die Kosten. Vorschläge zum Antippen; eigene Bereiche frei zusammenstellbar.
 - **Laden**: Das Gerüst einer Seite (Titel, Reiter, Karten) steht sofort; wo Zahlen noch fehlen, liegen graue
   Platzhalter, die leicht pulsieren. Ist am Gerät „Bewegung reduzieren“ eingeschaltet, stehen die
   Platzhalter still.
@@ -108,8 +108,12 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   Betrag). Dazu kommt der Rhythmus „alle 2 Monate“. Wöchentliche oder ähnlich hohe Kartenzahlungen im Alltag
   (Bäcker, Tankstelle, Fahrkarten) gelten nicht als Vertrag, solange du sie nicht bestätigt hast. Ändert die Erkennung den Zuschnitt einer Gruppe, behält ein bestätigter Vertrag seine
   Zahlungen und bleibt aktiv.
-- **Verträge** sind immer nach Zeitraum gruppiert (monatlich, vierteljährlich, jährlich …); sortiert wird innerhalb
-  der Gruppe nach Betrag oder Fälligkeit.
+- **Verträge** sind „Nach Zeitraum“ gruppiert (monatlich, vierteljährlich, jährlich …) oder „Nach Bereich“ (Wohnung,
+  Auto …); sortiert wird innerhalb der Gruppe nach Betrag oder Fälligkeit.
+- **Verträge nach Bereich**: Jeder Bereich zeigt, was seine Verträge zusammen im Monat kosten. Seltenere Zahlungen sind
+  umgerechnet, bei geteilten Verträgen zählt dein Anteil, Einnahmen darin gehen ab. Es sind dieselben Bereiche wie unter
+  „Kosten nach Bereich“ in den Analysen. Zuordnen geht auch auf der Vertragsseite in der Zeile „Bereich“; ein Vertrag
+  kann in mehreren stehen. Nimm für Geld von Mitbewohnern entweder den Anteil oder den Eingang im Bereich, nicht beides.
 - **Sparen** (eigener Reiter): vier Reiter, jeder mit seiner wichtigsten Zahl oben –
   *Sparquote* (was vom Einkommen übrig bleibt, Schnitt über 3, 6 oder 11 Monate), *Sparpläne* (mit „angelegt je
   Monat“), *Erspartes* (Depots, Sparkonten, Krypto) und *Steuern*. Jede Zahl und jeder Balken führt zu den Buchungen.
