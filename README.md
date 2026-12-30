@@ -79,7 +79,8 @@ Revolut, Commerzbank, Santander, bunq, Wise und PayPal · alles andere per [CSV-
 - **Buchungen**: Suche nach Text, Kategorie und Tag; je Buchung Kategorie, Tags, Notiz, Umbuchung und
   Vertragszuordnung; neue Buchungen bleiben markiert, bis du sie liest; unklare Buchungen ordnest du gesammelt zu
 - **Kategorien** automatisch über eine große Händlerliste und den Buchungstext der Bank; BankPocket lernt aus
-  deinen Korrekturen, direkt auf deinem Server. Bei Kartenzahlungen zählt auch die Händlerart der Karte. Optional ordnet eine **KI**
+  deinen Korrekturen, direkt auf deinem Server. Bei Kartenzahlungen zählt auch die Händlerart der Karte. Eine KI
+  brauchst du dafür nicht. Optional ordnet eine **KI**
   (Mistral oder ein eigener OpenAI-kompatibler Dienst, auch lokal) unbekannte Händler ein
 - **Web-App** in hellem oder dunklem Design: auf dem Handy wie eine App (mit Push-Benachrichtigungen), am PC als
   Dashboard mit Kennzahlen
@@ -246,7 +247,15 @@ Verschlüsselung & Anmeldedaten → Zertifikat installieren → CA-Zertifikat*).
 
 ## 5. Kategorien mit KI (optional)
 
-Unter **Einstellungen → Kategorien mit KI** einen API-Schlüssel von console.mistral.ai hinterlegen. Danach
+**Du brauchst keine KI.** BankPocket ordnet von Anfang an selbst ein, komplett auf deinem Server:
+
+- Eine Händlerliste mit rund 2.700 Marken aus dem freien Verzeichnis von OpenStreetMap und weiteren Stichworten erkennt
+  viele bekannte Ketten und Dienste.
+- Aus deinen Korrekturen lernt BankPocket mit: Einen Händler, den du einmal einordnest, erkennt es auch mit Filialnummer
+  oder Ort im Namen. Das läuft ohne Grafikkarte auch auf kleinen Geräten.
+- Für ganz neue Händler stehen unter „Unklare Buchungen“ Vorschläge, du wählst einmal aus.
+
+Eine KI nimmt dir bei unbekannten Händlern Handarbeit ab und beantwortet die „Frage zu deinen Buchungen“. Unter **Einstellungen → Kategorien mit KI** einen API-Schlüssel von console.mistral.ai hinterlegen. Danach
 ordnet Mistral nach jedem Abruf die Händler ein, die keine Regel erkennt – jeden nur einmal.
 
 - Gesendet werden nur Händlername und ein gekürzter Verwendungszweck – ohne IBAN, Beträge, Kontostände, Anschriften oder
@@ -430,8 +439,10 @@ deine Zugangsdaten liegen verschlüsselt auf deinem Server. Gib deshalb nie eine
 selbst ausgelöst hast. Ob deine Bank einen reinen Lesezugang anbietet, weiß nur sie. Bei Binance reicht ein
 API-Schlüssel, der nur lesen darf.
 
+**Brauche ich eine KI?** Nein. Händlerliste und Lernen aus deinen Korrekturen laufen ohne, direkt auf deinem Server.
+
 **Kann ich eine eigene oder lokale KI nutzen?** Ja, jeden Dienst mit OpenAI-kompatibler Schnittstelle, siehe
-[Kategorien mit KI](#5-kategorien-mit-ki-optional). Ganz ohne KI geht es auch.
+[Kategorien mit KI](#5-kategorien-mit-ki-optional).
 
 **Können mehrere Personen BankPocket nutzen?** Ja, jede mit eigenem Passwort und eigenen Konten. Unter
 *Einstellungen → Personen* erstellst du einen Einladungslink. Die andere Person muss die Adresse erreichen können, also
