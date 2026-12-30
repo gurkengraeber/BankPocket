@@ -268,6 +268,9 @@
         </div>
       </div>
       <div class="mt-3 flex flex-wrap justify-center gap-2">
+        {#if v.nicht_beruecksichtigt}
+          <span class="pill bg-card-hi text-muted">Nicht berücksichtigt</span>
+        {/if}
         {#if v.anteil_prozent < 100}
           <span class="pill bg-accent-soft text-accent">Dein Anteil {euro(Math.abs(Number(v.mein_betrag)))}</span>
         {/if}

@@ -14,7 +14,7 @@ from ..alltagsworte import alltagskategorie
 from ..contracts import (BEITRAG, FALLBACK, bekannte_marke, categorize, gelernte_kategorie, haendler_schluessel, muster, naechster_termin,
                          paypal_merchant, regelkategorie, zuordnung)
 from ..csv_import import parse_depot, parse_transactions
-from .. import lernen, logo_wahl, umbuchungen
+from .. import ausschluss, lernen, logo_wahl, umbuchungen
 from ..analysen import _kategorie, ist_steuer, kontostand_verlauf
 from ..db import GRUPPEN, KONTOTYPEN, Account, Balance, Connection, ContractRow, Holding, Price, TransactionRow
 from ..models import Transaction
@@ -527,7 +527,11 @@ def _buchung_detail(s: Session, t: TransactionRow) -> dict:
     c = s.get(ContractRow, t.contract_id) if t.contract_id else None
     if c and not c.entfernt and c.gilt and c.typ == "ausgabe" and (c.anteil_prozent or 100) < 100 and (t.betrag < 0 or t.rueckzahlung):
         t.mein_betrag = t.betrag * c.anteil_prozent / 100
+    regel = ausschluss.passende(t, ausschluss.regeln(s)) if t.ausgeschlossen else None
     return {**buchung_out(t, acc.name if acc else None), "iban_gegenpartei": t.iban_gegenpartei,
+            # „Künftig nicht berücksichtigen“: die Regel, die auf diese Buchung passt
+            "ausschluss_regel": {"id": regel.id, "name": regel.name, "betrag": regel.betrag} if regel else None,
+            "ausschluss_moeglich": bool(ausschluss.schluessel(t)[1]),
             "bearbeitbar": bool(acc and acc.quelle == "manuell"),
             "gegenbuchung": _kurz(s, s.get(TransactionRow, t.gegenbuchung_id)) if t.gegenbuchung_id else None,
             "glaeubiger_id": t.glaeubiger_id, "mandatsreferenz": t.mandatsreferenz,
@@ -585,7 +589,7 @@ def buchung_patch(buchung_id: int, body: BuchungPatch, s: Session = Depends(get_
     if "tags" in felder:
         t.tags = tags_text(body.tags or [])
     if "ausgeschlossen" in felder and body.ausgeschlossen is not None:
-        t.ausgeschlossen = body.ausgeschlossen
+        t.ausgeschlossen, t.ausschluss_id = body.ausgeschlossen, None
     if "steuer" in felder and body.steuer is not None:
         t.steuer = body.steuer
     if "rueckzahlung" in felder and body.rueckzahlung is not None:

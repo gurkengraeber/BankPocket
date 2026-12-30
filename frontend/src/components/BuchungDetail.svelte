@@ -1,12 +1,13 @@
 <script lang="ts">
   import { ArrowRightLeft, ChevronRight, Pencil, X } from '@lucide/svelte';
   import { api } from '../lib/api';
-  import { datum, euro, TURNUS } from '../lib/format';
+  import { datum, euro, regelGeloescht, TURNUS } from '../lib/format';
   import { kategorieNeu, kategorienLaden } from '../lib/kategorieNeu';
   import { emoji } from '../lib/kategorien';
   import { fehler, toast } from '../lib/store.svelte';
   import Amount from './Amount.svelte';
   import DatumFeld from './DatumFeld.svelte';
+  import Info from './Info.svelte';
   import KategorieAvatar from './KategorieAvatar.svelte';
   import Auswahl from './Auswahl.svelte';
   import KategorieWahl from './KategorieWahl.svelte';
@@ -104,6 +105,29 @@
       });
       toast(`Gemerkt – ${r.geaendert} ${r.geaendert === 1 ? 'Buchung' : 'Buchungen'} eingeordnet`);
       merkenVorschlag = null;
+      ongeaendert?.();
+    } catch (e) {
+      fehler(e);
+    }
+  }
+
+  // „Nicht berücksichtigen“ dauerhaft: alle Buchungen dieser Gegenpartei, auf Wunsch nur in genau dieser Höhe
+  async function immerWeglassen(nurBetrag: boolean) {
+    try {
+      const r = await api('/ausschluesse', { body: { buchung_id: b.id, nur_betrag: nurBetrag } });
+      toast(r.geaendert ? `Gemerkt – ${r.geaendert} weitere ${r.geaendert === 1 ? 'Buchung zählt' : 'Buchungen zählen'} nicht mehr mit` : 'Gemerkt');
+      b = await api(`/buchungen/${b.id}`);
+      ongeaendert?.();
+    } catch (e) {
+      fehler(e);
+    }
+  }
+
+  async function regelLoeschen() {
+    try {
+      const r = await api(`/ausschluesse/${b.ausschluss_regel.id}`, { method: 'DELETE' });
+      toast(regelGeloescht(r.zaehlt_wieder));
+      b = await api(`/buchungen/${b.id}`);
       ongeaendert?.();
     } catch (e) {
       fehler(e);
@@ -301,6 +325,24 @@
           </span>
           <Schalter an={b.ausgeschlossen} />
         </button>
+        {#if b.ausschluss_regel}
+          <div class="flex items-center gap-3 px-4 py-3">
+            <span class="min-w-0 flex-1">
+              <span class="block">Gilt auch künftig</span>
+              <span class="block break-words text-[13px] text-muted">{b.betrag > 0 ? 'Von' : 'An'} „{b.ausschluss_regel.name}“, {b.ausschluss_regel.betrag === null ? 'jeder Betrag' : `nur ${euro(b.ausschluss_regel.betrag)}`}</span>
+            </span>
+            <button class="shrink-0 text-[14px] font-medium text-accent" onclick={regelLoeschen}>Regel löschen</button>
+          </div>
+        {:else if b.ausgeschlossen && b.ausschluss_moeglich}
+          <div class="px-4 py-3">
+            <span class="break-words">Alles {b.betrag > 0 ? 'von' : 'an'} „{b.haendler}“ künftig nicht berücksichtigen?</span>
+            <Info label="Was die Regel macht" text="Gilt für vorhandene und neue Buchungen. Einzelne kannst du danach wieder mitzählen lassen. Alle Regeln stehen unter „Kategorien und Regeln“." />
+            <div class="mt-2 flex flex-wrap gap-2">
+              <button class="pill-accent" onclick={() => immerWeglassen(false)}>Jeden Betrag</button>
+              <button class="pill-accent" onclick={() => immerWeglassen(true)}>Nur {euro(Math.abs(Number(b.betrag)))}</button>
+            </div>
+          </div>
+        {/if}
       {/if}
 
       {#if !b.intern && Number(b.betrag) > 0}

@@ -132,6 +132,7 @@ class TransactionRow(Base):
     vertrag_fix: Mapped[bool] = mapped_column(Boolean, default=False)  # Vertragszuordnung vom Nutzer – bleibt so
     tags: Mapped[str] = mapped_column(Text, default="")  # frei vergebene Schlagworte, durch Komma getrennt
     ausgeschlossen: Mapped[bool] = mapped_column(Boolean, default=False)  # zählt nicht bei „frei verfügbar“
+    ausschluss_id: Mapped[int | None] = mapped_column(Integer)  # Regel (AusschlussRow), die sie ausgeschlossen hat
     steuer: Mapped[str] = mapped_column(String(4), default="")  # Steuerliste: "" = automatisch, "ja", "nein"
     # Geld kam zurück (Erstattung, Freund zahlt seinen Teil): mindert die Ausgaben der Kategorie statt Einnahme zu sein
     rueckzahlung: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -283,6 +284,16 @@ class RegelRow(Base):
     stichwort: Mapped[str] = mapped_column(String(80))
     kategorie: Mapped[str] = mapped_column(String(40))
     typ: Mapped[str] = mapped_column(String(10), default="ausgabe")
+
+
+class AusschlussRow(Base):
+    """Buchungen dieser Gegenpartei zählen nirgends mit, auch künftige nicht (ausschluss.py)."""
+    __tablename__ = "ausschluesse"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    typ: Mapped[str] = mapped_column(String(10))  # einnahme | ausgabe
+    schluessel: Mapped[str] = mapped_column(String(200))  # normalisierter Name der Gegenpartei
+    name: Mapped[str] = mapped_column(String(200))  # Schreibweise für die Anzeige
+    betrag: Mapped[Decimal | None] = mapped_column(Money)  # nur genau dieser Betrag (ohne Vorzeichen), leer = jeder
 
 
 class KiKategorieRow(Base):
