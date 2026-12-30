@@ -6,6 +6,9 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Neu**
 
+- *Passwort ändern* meldet jetzt auch deine anderen Push-Geräte ab. Ein altes Handy bekommt danach keine Nachrichten mehr.
+- Hinweise dort, wo du sie brauchst: am Knopf „Von der KI erkennen lassen“, was dabei gesendet wird, und beim Verbinden von
+  Trade Republic, dass auch nach Kursen anderer Depots gefragt wird.
 - Andere Währungen zählen nicht mehr als Euro: Guthaben und Buchungen in Dollar oder Pfund stehen in ihrer eigenen Währung
   da, neben der Summe steht „dazu 100,00 $“. In Summen, Auswertungen und Verträgen zählt nur Euro, umgerechnet wird nicht.
   Vorhandene Buchungen bekommen ihre Währung beim ersten Start. Deine Summen können sich dadurch ändern, und Verträge, die nur in

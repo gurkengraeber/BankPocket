@@ -272,9 +272,12 @@
         onwahl={kategorieSetzen}
         onneu={kategorieAnlegen}
       />
-      <button class="pill-accent mt-2" disabled={erkennt} onclick={erkennen}>
-        {erkennt ? 'Erkenne …' : 'Von der KI erkennen lassen'}
-      </button>
+      <div class="mt-2 flex items-center">
+        <button class="pill-accent" disabled={erkennt} onclick={erkennen}>
+          {erkennt ? 'Erkenne …' : 'Von der KI erkennen lassen'}
+        </button>
+        <Info label="Was dabei an die KI geht" text="Diese Buchung geht an die KI aus deinen Einstellungen: Name der Gegenseite, gekürzter Verwendungszweck und deine Kategorien. Bei einer Überweisung kann das auch ein privater Name sein. IBAN und Betrag bleiben auf deinem Server." />
+      </div>
       {#if !merkenVorschlag && HERKUNFT[b.kategorie_quelle]}
         <p class="mt-2 px-1 text-[13px] text-muted">{HERKUNFT[b.kategorie_quelle]}</p>
       {/if}

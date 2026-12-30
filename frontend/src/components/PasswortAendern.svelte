@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api } from '../lib/api';
+  import { pushAbgleichen } from '../lib/push';
   import { auth, toast } from '../lib/store.svelte';
   import Sheet from './Sheet.svelte';
 
@@ -15,6 +16,7 @@
     meldung = '';
     try {
       await api('/passwort', { method: 'PUT', body: { alt, neu } });
+      await pushAbgleichen().catch(() => {}); // der Server hat alle Push-Geräte abgemeldet, dieses bleibt an
       alt = neu = '';
       offen = false;
       toast('Passwort geändert, andere Geräte sind abgemeldet');

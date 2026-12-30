@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Callable
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text, delete, select, UniqueConstraint
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, object_session, sessionmaker
 
 from .auth import hash_passwort, pruefe_passwort
 from .config import Settings
@@ -158,6 +158,8 @@ def passwort_pruefen(passwort: str) -> str:
 def passwort_setzen(p: Person, passwort: str) -> None:
     p.passwort_hash = hash_passwort(passwort_pruefen(passwort))
     p.geheimnis = secrets.token_hex(32)  # meldet alle bisherigen Sitzungen dieser Person ab
+    if (z := object_session(p)) and p.id is not None:  # und ihre Push-Geräte, sonst bekäme ein abgemeldetes weiter Nachrichten
+        z.execute(delete(GeraeteAbo).where(GeraeteAbo.person_id == p.id))
 
 
 def abos_der_kasse(nr: int):

@@ -13,6 +13,9 @@ Bei beiden bleibt dein Router zu.
 
 BankPocket wird ein eigenes Gerät in deinem privaten Tailscale-Netz.
 
+> Der Zugang im Heimnetz über Port 8000 (ohne HTTPS) bleibt dabei offen. Willst du BankPocket nur über Tailscale erreichen, trag
+> `BANKPOCKET_PORT=127.0.0.1:8000` in die `.env` ein. Prüf vorher, dass die Tailscale-Adresse funktioniert.
+
 **In der Tailscale-Verwaltung** (login.tailscale.com):
 
 1. Unter *DNS* **MagicDNS** und **HTTPS Certificates** einschalten.
@@ -49,8 +52,6 @@ BankPocket ist dann unter `https://<servername>.<dein-tailnet>.ts.net` erreichba
    dauert ein paar Sekunden.
 3. Wähle im Chrome-Menü *Zum Startbildschirm hinzufügen*.
 4. Schalte in BankPocket unter *Einstellungen → Benachrichtigungen* den Push ein und schick dir einen Test.
-
-Läuft alles über Tailscale, kannst du den Zugang im Heimnetz schließen: `BANKPOCKET_PORT=127.0.0.1:8000` in der `.env`.
 
 ## Die Adresse wird nicht gefunden
 
