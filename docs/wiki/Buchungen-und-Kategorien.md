@@ -65,4 +65,4 @@ Modelle ordnen ungenauer ein.
 
 **Was gesendet wird:** Händlername, gekürzter Verwendungszweck und die Liste deiner Kategorien. IBAN, Beträge und Kontostände
 bleiben bei dir, Überweisungen an Privatpersonen auch. Ausnahme: *Von der KI erkennen lassen* an einer Buchung schickt genau diese
-eine. Nennt ein Händler im Verwendungszweck andere Namen, können sie mitgehen. Wer das nicht will, nimmt eine lokale KI.
+eine, auch mit privatem Namen. Nennt ein Händler im Verwendungszweck andere Namen, können sie mitgehen. Wer das nicht will, nimmt eine lokale KI.

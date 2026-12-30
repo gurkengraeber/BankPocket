@@ -215,6 +215,9 @@ BankPocket gets its own device `bankpocket` in your tailnet with a real certific
 own Tailscale devices, at home and on the go. No ports are occupied on the server, nothing is opened in the
 router.
 
+Access in the home network on port 8000 (without HTTPS) stays open. If you want to reach BankPocket via Tailscale only, put
+`BANKPOCKET_PORT=127.0.0.1:8000` into `.env`. Check first that the Tailscale address works.
+
 Once, in the Tailscale admin console (login.tailscale.com):
 
 1. Enable **DNS → MagicDNS** and **HTTPS Certificates**
@@ -234,9 +237,6 @@ docker compose logs tailscale | tail    # should show “bankpocket” as logged
    Chrome (exact address: in the Tailscale app under the device) – the first load takes a few seconds because
    the certificate is fetched
 6. Chrome menu → **Add to home screen**, then in BankPocket **Einstellungen → Push aufs Handy → Aktivieren**
-
-If everything runs via Tailscale you can close access in the home network: `BANKPOCKET_PORT=127.0.0.1:8000` in
-`.env`.
 
 **Without Docker** (BankPocket runs directly on the server): install Tailscale on the server and run
 `sudo tailscale serve --bg 8000` once (first enable “Serve” and HTTPS certificates in the Tailscale admin console;
@@ -272,7 +272,8 @@ then classifies the merchants that no rule recognises – each one only once.
   longer numbers. Your own name is removed if it is entered under *Einstellungen → Umbuchungen*. The list of your
   categories is sent along.
 - Transfers to private individuals are not sent at all; for transfers to companies only the company name is. Exception:
-  “Von der KI erkennen lassen” in the transaction details sends exactly that one transaction.
+  “Von der KI erkennen lassen” in the transaction details sends exactly that one transaction,
+  including a private name.
 - If a merchant writes other names into the reference of a direct debit or card payment, they may be included. If you do
   not want that, use an AI on your own machine.
 - Your rules and your own corrections always take precedence. Merchants BankPocket recognises from them are not sent to the AI.

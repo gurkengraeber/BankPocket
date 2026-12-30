@@ -350,7 +350,7 @@
     <div class="p-4 pt-2">
     <div class="flex items-center justify-between gap-2 text-[15px] font-semibold">
       KI ordnet unbekannte Händler ein
-      <Info label="Was an die KI geht" text="Gesendet werden nur Händlername und gekürzter Verwendungszweck, ohne IBAN, Beträge, Nummern und deinen Namen aus „Umbuchungen“. Schreibt ein Händler andere Namen in den Verwendungszweck, können sie mitgehen. Überweisungen an Privatpersonen bleiben auf deinem Server, bei Firmen geht nur der Name raus. Jeder Händler wird einmal gefragt." />
+      <Info label="Was an die KI geht" text="Gesendet werden nur Händlername und gekürzter Verwendungszweck, ohne IBAN, Beträge, Nummern und deinen Namen aus „Umbuchungen“. Schreibt ein Händler andere Namen in den Verwendungszweck, können sie mitgehen. Überweisungen an Privatpersonen bleiben auf deinem Server, bei Firmen geht nur der Name raus. Ausnahme: „Von der KI erkennen lassen“ schickt genau diese eine Buchung, auch mit privatem Namen. Jeder Händler wird einmal gefragt." />
     </div>
     {#if ki}
       {#if ki.eingerichtet && !kiBearbeiten}

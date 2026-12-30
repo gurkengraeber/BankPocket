@@ -225,6 +225,20 @@ def test_push_gehoert_der_zuletzt_angemeldeten_person(zwei):
     assert anna.post("/api/push/test").json() == {"gesendet": 1} and gesendet[-1] == (2, "https://push.example/tablet")
 
 
+def test_passwortwechsel_meldet_die_eigenen_push_geraete_ab(zwei):
+    _, ich, anna = zwei
+    abo = lambda n: {"endpoint": f"https://push.example/{n}", "keys": {"p256dh": "a", "auth": "b"}}  # noqa: E731
+    ich.post("/api/push/abo", json=abo("max"))
+    for n in ("altes-handy", "dieses"):
+        anna.post("/api/push/abo", json=abo(n))
+    assert anna.put("/api/passwort", json={"alt": "falsch", "neu": "noch-ein-passwort"}).status_code == 422
+    assert anna.get("/api/push").json()["abos"] == 2
+    assert anna.put("/api/passwort", json={"alt": PW_ANNA, "neu": "noch-ein-passwort"}).status_code == 200
+    assert (ich.get("/api/push").json()["abos"], anna.get("/api/push").json()["abos"]) == (1, 0)
+    anna.post("/api/push/abo", json=abo("dieses"))  # die Oberfläche meldet das eigene Gerät gleich wieder an
+    assert anna.get("/api/push").json()["abos"] == 1
+
+
 def test_person_entfernen(zwei, tmp_path):
     app, ich, anna = zwei
     konto(anna, "Konto von Anna")

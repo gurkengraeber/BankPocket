@@ -113,6 +113,33 @@ def test_ohne_sicherungspasswort_bleibt_der_schluessel_draussen(tmp_path, capsys
     assert "Sicherungen in data/backups: 1." in capsys.readouterr().out and erg.datei.exists()
 
 
+def test_wiederherstellen_auf_neuem_server_mit_getrennt_verwahrtem_schluessel(tmp_path):
+    """Sicherung ohne Passwort, der Schlüssel liegt woanders: Beides zusammen bringt auch die letzte Buchung zurück."""
+    def app(settings):
+        return TestClient(create_app(settings, today=lambda: date(2026, 10, 9)))
+    alt = Settings(data_dir=tmp_path / "alt", auth=False, scheduler=False, db_key_file=tmp_path / "alt-schluessel" / "db.key")
+    verwahrt = datenbank.neuer_schluessel(alt.db_key_file)
+    client = app(alt)  # läuft während der Sicherung weiter
+    konto = client.post("/api/accounts", json={"name": "Bargeld", "quelle": "manuell", "typ": "giro", "gruppe": "Tägliche Konten"}).json()["id"]
+    for tag, name in ((8, "Beispielladen"), (9, "Letzter Einkauf")):
+        r = client.post(f"/api/accounts/{konto}/transactions", json={"datum": f"2026-10-0{tag}", "betrag": "-12.50", "gegenpartei": name})
+        assert r.status_code in (200, 201), r.text
+    erg = backup.sichern(alt, date(2026, 10, 9))
+    assert erg.ohne_db_schluessel
+
+    neu = Settings(data_dir=tmp_path / "neu", auth=False, scheduler=False, db_key_file=tmp_path / "neu-schluessel" / "db.key")
+    with tarfile.open(erg.datei) as tar:
+        assert "db.key" not in tar.getnames()
+        tar.extractall(neu.data_dir, filter="data")
+    neu.db_key_file.parent.mkdir()
+    neu.db_key_file.write_text("0" * 64)
+    with pytest.raises(DbSchluesselFehler, match="passt nicht"):
+        create_app(neu)
+    neu.db_key_file.write_text(verwahrt)
+    zurueck = app(neu).get("/api/buchungen").json()["buchungen"]
+    assert [(b["gegenpartei"], b["betrag"]) for b in zurueck] == [("Letzter Einkauf", -12.5), ("Beispielladen", -12.5)]
+
+
 def test_app_warnt_wenn_der_schluessel_in_der_sicherung_fehlt(tmp_path):
     datenbank.neuer_schluessel(tmp_path / "db.key")
     settings = Settings(data_dir=tmp_path / "data", auth=False, scheduler=False, db_key_file=tmp_path / "db.key")

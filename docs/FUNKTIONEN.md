@@ -240,4 +240,5 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   allen Geräten dieser Person. Entsperrt wird mit dem Passwort oder einer PIN aus 4 bis 8 Ziffern. Nach fünf falschen PINs geht nur
   noch das Passwort. *Jetzt sperren* sperrt sofort dieses Gerät. Abrufe laufen weiter, und Push-Nachrichten kommen auch bei
   gesperrter App an.
-- **Passwort ändern**: *Einstellungen → Passwort ändern*. Alle anderen Geräte dieser Person werden abgemeldet.
+- **Passwort ändern**: *Einstellungen → Passwort ändern*. Alle anderen Geräte dieser Person werden abgemeldet und
+  bekommen keinen Push mehr, bis du dich dort wieder anmeldest.

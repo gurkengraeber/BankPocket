@@ -209,6 +209,9 @@ Tailscale: BankPocket bekommt ein eigenes Gerät `bankpocket` in deinem Tailnet 
 nur von deinen eigenen Tailscale-Geräten, zu Hause und unterwegs. Auf dem Server werden keine Ports belegt
 (Apache & Co. bleiben unberührt), im Router wird nichts freigegeben.
 
+Der Zugang im Heimnetz über Port 8000 (ohne HTTPS) bleibt dabei offen. Willst du BankPocket nur über Tailscale erreichen, trag
+`BANKPOCKET_PORT=127.0.0.1:8000` in die `.env` ein. Prüf vorher, dass die Tailscale-Adresse funktioniert.
+
 Einmalig in der Tailscale-Verwaltung (login.tailscale.com):
 
 1. **DNS → MagicDNS** und **HTTPS Certificates** aktivieren
@@ -227,8 +230,6 @@ docker compose logs tailscale | tail    # sollte „bankpocket“ als angemeldet
    `https://bankpocket.<dein-tailnet>.ts.net` öffnen (genaue Adresse: in der Tailscale-App unter dem Gerät)
    – das erste Laden dauert ein paar Sekunden, weil das Zertifikat geholt wird
 6. Chrome-Menü → **Zum Startbildschirm hinzufügen**, dann in BankPocket **Einstellungen → Push aufs Handy → Aktivieren**
-
-Läuft alles über Tailscale, kannst du den Zugang im Heimnetz schließen: `BANKPOCKET_PORT=127.0.0.1:8000` in der `.env`.
 
 **Ohne Docker** (BankPocket läuft direkt auf dem Server): Tailscale auf dem Server installieren und einmal
 `sudo tailscale serve --bg 8000` ausführen (vorher in der Tailscale-Verwaltung „Serve“ und HTTPS-Zertifikate
@@ -264,7 +265,8 @@ ordnet Mistral nach jedem Abruf die Händler ein, die keine Regel erkennt – je
   längere Nummern. Dein eigener Name fällt weg, wenn er unter *Einstellungen → Umbuchungen* steht. Dazu kommt die Liste
   deiner Kategorien.
 - Überweisungen an Privatpersonen werden gar nicht gesendet, bei Überweisungen an Firmen nur der Firmenname. Ausnahme:
-  „Von der KI erkennen lassen“ im Buchungsdetail schickt genau diese eine Buchung.
+  „Von der KI erkennen lassen“ im Buchungsdetail schickt genau diese eine Buchung,
+  auch mit privatem Namen.
 - Schreibt ein Händler bei Lastschrift oder Kartenzahlung andere Namen in den Verwendungszweck, können sie mitgehen. Wer das
   nicht will, nimmt eine KI auf dem eigenen Rechner.
 - Deine Regeln und eigenen Korrekturen haben immer Vorrang. Händler, die BankPocket daraus wiedererkennt, gehen nicht an die KI.

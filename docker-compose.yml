@@ -19,6 +19,7 @@ services:
   # HTTPS über Tailscale (empfohlen): eigenes Gerät „bankpocket“ in deinem Tailnet mit echtem Zertifikat,
   # erreichbar nur für deine Tailscale-Geräte – zu Hause und unterwegs. Belegt keine Ports auf dem Server.
   #   docker compose --profile tailscale up -d
+  # Port 8000 im Heimnetz bleibt offen. Nur über Tailscale: BANKPOCKET_PORT=127.0.0.1:8000 in der .env
   tailscale:
     image: tailscale/tailscale:stable
     profiles: ["tailscale"]

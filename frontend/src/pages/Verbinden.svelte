@@ -109,6 +109,7 @@
   const vorwahl = route.query.get('quelle');
   let banken = $state<any[]>([]);
   let bank = $state<any>(vorwahl && QUELLEN[vorwahl] ? { id: vorwahl, name: QUELLEN[vorwahl].name, art: vorwahl } : null);
+  let kurse = $state<boolean | null>(null); // fragt der Abruf bei Trade Republic nach Kursen anderer Depots? null: entscheidet der Betreiber
   let login = $state('');
   let pin = $state('');
   let blz = $state('');
@@ -185,6 +186,7 @@
   }
 
   onMount(() => {
+    api('/einstellungen').then((e) => (kurse = e.kurse)).catch(() => {});
     // Einstieg über die Kacheln auf „Konto hinzufügen“: Bank direkt wählen oder die Suche vorbelegen
     const q = route.query.get('q');
     if (q) schnellwahl(q);
@@ -344,7 +346,9 @@
       <div class="flex gap-3 rounded-2xl bg-card p-4 text-[13px] leading-relaxed text-muted">
         <ShieldCheck size={22} class="shrink-0 text-accent" />
         <p>
-          {#if quelle}{quelle.hinweis} Deine Zugangsdaten werden verschlüsselt auf deinem Server gespeichert.
+          {#if quelle}{quelle.hinweis}
+            {#if bank.art === 'trade_republic' && kurse !== false}Hast du Depots bei anderen Banken, fragt BankPocket Trade Republic auch nach den Kursverläufen dieser Wertpapiere.{kurse ? ' Abschalten: Einstellungen → Datenschutz.' : ''}{/if}
+            Deine Zugangsdaten werden verschlüsselt auf deinem Server gespeichert.
           {:else}Deine Zugangsdaten werden verschlüsselt auf deinem Server gespeichert und nur an {bank.name} gesendet.
             Gleich bestätigst du den Zugriff einmal in deiner {FREIGABE_APP[familie] ?? 'Banking-App'} – danach etwa alle 90 Tage erneut.{/if}
         </p>
