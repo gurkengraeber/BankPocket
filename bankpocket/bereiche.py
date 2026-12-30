@@ -9,6 +9,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import ausschluss
 from .analysen import _monatssummen
 from .contracts import add_months
 from .db import Bereich, ContractRow, TransactionRow
@@ -71,7 +72,8 @@ def auswertung(s: Session, bereich: Bereich, heute: date, fenster: int = FENSTER
         monate.append({"monat": ms.strftime("%Y-%m"), "summe": summe})
     volle = [m for m in monate[:-1] if m["monat"] >= ab.strftime("%Y-%m")]
     teiler = max(len(volle), 1)
-    laufend = [c for c in vertrag.values() if c.typ == "ausgabe" and contract_status(c, heute)[0] != "inaktiv"
+    ohne = ausschluss.vertraege(s)
+    laufend = [c for c in vertrag.values() if c.typ == "ausgabe" and c.id not in ohne and contract_status(c, heute)[0] != "inaktiv"
                and (c.id in b["vertraege"] or c.kategorie in b["kategorien"])]
     return {**kopf(bereich), "monate": monate, "zeitraum": len(volle), "fenster": fenster,
             "von": volle[0]["monat"] if volle else None,

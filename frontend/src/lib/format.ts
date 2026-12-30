@@ -80,3 +80,6 @@ export const TURNUS: Record<string, string> = {
   halbjaehrlich: 'Halbjährlich',
   jaehrlich: 'Jährlich',
 };
+
+export const regelGeloescht = (n: number) =>
+  n ? `Regel gelöscht – ${n} ${n === 1 ? 'Buchung zählt' : 'Buchungen zählen'} wieder mit` : 'Regel gelöscht';

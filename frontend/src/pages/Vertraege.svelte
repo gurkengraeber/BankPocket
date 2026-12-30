@@ -82,7 +82,7 @@
   const FREI = 'Frei verfügbar';
   const bilanz = $derived.by(() => {
     if (!daten) return null;
-    const einnahmen = daten.einnahmen.flatMap((s: any) => s.vertraege).reduce((n: number, c: any) => n + Number(c.monatlich), 0);
+    const einnahmen = daten.einnahmen.flatMap((s: any) => s.vertraege).filter((c: any) => !c.nicht_beruecksichtigt).reduce((n: number, c: any) => n + Number(c.monatlich), 0);
     const vertraege = Number(daten.ausgaben_monatlich);
     const sparen = Number(daten.sparen_monatlich);
     const anteil = (x: number) => (einnahmen > 0 ? Math.round((x / einnahmen) * 100) : null);
@@ -90,7 +90,7 @@
   });
   const aufteilung = $derived.by(() => {
     if (!daten || !bilanz) return [];
-    const vertraege = [...daten.ausgaben, ...daten.sparen].flatMap((s: any) => s.vertraege);
+    const vertraege = [...daten.ausgaben, ...daten.sparen].flatMap((s: any) => s.vertraege).filter((c: any) => !c.nicht_beruecksichtigt);
     const gebunden = vertraege.reduce((n: number, c: any) => n + Number(c.monatlich), 0);
     // Bezugsgröße ist das Einkommen – so zeigt die Torte auch, was frei bleibt. Ohne erkanntes Einkommen
     // (oder wenn die Verträge es übersteigen) teilen sich nur die Verträge den Kreis.
@@ -128,7 +128,7 @@
       <div class="min-w-0 flex-1">
         <div class="truncate text-[17px]">{c.name}</div>
         <div class="truncate text-[14px] text-muted">
-          {sortierung === 'faelligkeit' ? inTagen(c.naechste_faelligkeit) : c.anteil_prozent < 100 ? `Dein Anteil ${c.anteil_prozent} %` : c.kategorie}
+          {sortierung === 'faelligkeit' ? inTagen(c.naechste_faelligkeit) : c.nicht_beruecksichtigt ? 'Nicht berücksichtigt' : c.anteil_prozent < 100 ? `Dein Anteil ${c.anteil_prozent} %` : c.kategorie}
         </div>
       </div>
       <div class="text-right">
