@@ -13,6 +13,7 @@
   import VersicherungSheet from '../components/VersicherungSheet.svelte';
   import { VERWALTUNG } from '../lib/versicherung';
   import Header from '../components/Header.svelte';
+  import Info from '../components/Info.svelte';
   import KategorieAvatar from '../components/KategorieAvatar.svelte';
   import Laden from '../components/Laden.svelte';
   import LogoSheet from '../components/LogoSheet.svelte';
@@ -77,12 +78,15 @@
     }
   }
 
-  // Rückzahlung eintragen: Geld, das der Anbieter zurücküberwiesen hat (Erstattung, Gutschrift) – die Buchung wird
-  // als Rückzahlung markiert und gehört dann zu diesem Vertrag. Er kostet entsprechend weniger.
+  // Rückzahlung eintragen: einmalig (Erstattung des Anbieters) oder regelmäßig (der Mitbewohner zahlt seinen Teil der
+  // Miete). Die Buchung gehört dann zu diesem Vertrag und mindert ihn, bei regelmäßigen auch alle künftigen wie sie.
   let rzOffen = $state(false);
   let rzSuche = $state('');
   let rzTreffer = $state<any[] | null>(null);
   let rzTimer: ReturnType<typeof setTimeout> | undefined;
+  let rzWahl = $state<any>(null); // angetippter Eingang – danach die Frage, ob er regelmäßig kommt
+  let zahlerOffen = $state(false);
+  let zahler = $state<any>(null);
 
   async function rzSuchen() {
     try {
@@ -95,11 +99,37 @@
     }
   }
 
-  function rzOeffnen() {
-    rzSuche = v.name;
-    rzTreffer = null;
+  async function rzOeffnen(name: string) {
+    rzSuche = name;
+    rzTreffer = rzWahl = null;
     rzOffen = true;
-    rzSuchen();
+    await rzSuchen();
+    if (rzTreffer && !(rzTreffer as any[]).length && rzSuche === name) {
+      rzSuche = ''; // nichts unter diesem Namen: gleich alle Eingänge zeigen
+      await rzSuchen();
+    }
+  }
+
+  async function rzRegelmaessig(b: any) {
+    try {
+      const r = await api(`/contracts/${id}/rueckzahlungen`, { body: { buchung_id: b.id } });
+      rzOffen = false;
+      await laden();
+      toast(r.anzahl > 1 ? `${r.anzahl} Rückzahlungen zugeordnet` : 'Rückzahlung zugeordnet');
+    } catch (e) {
+      fehler(e);
+    }
+  }
+
+  async function zahlerBeenden() {
+    try {
+      await api(`/contracts/${id}/rueckzahlungen/${zahler.id}`, { method: 'DELETE' });
+      zahlerOffen = false;
+      await laden();
+      toast('Neue Eingänge werden nicht mehr zugeordnet');
+    } catch (e) {
+      fehler(e);
+    }
   }
 
   async function rzEintragen(b: any) {
@@ -287,7 +317,7 @@
         {#if v.nicht_beruecksichtigt}
           <span class="pill bg-card-hi text-muted">Nicht berücksichtigt</span>
         {/if}
-        {#if v.anteil_prozent < 100}
+        {#if v.anteil_prozent < 100 && !v.rueckzahler.length}
           <span class="pill bg-accent-soft text-accent">Dein Anteil {euro(Math.abs(Number(v.mein_betrag)))}</span>
         {/if}
         {#if v.status === 'ueberfaellig'}
@@ -304,6 +334,32 @@
         {/if}
       </div>
     </div>
+
+    {#if v.rueckzahler.length}
+      <div class="karte mt-6 divide-y divide-line overflow-hidden text-[16px]">
+        <div class="flex items-center justify-between gap-3 px-4 py-3.5"><span class="text-muted">Kosten</span><Amount wert={Math.abs(Number(v.betrag))} /></div>
+        {#each v.rueckzahler as r (r.id)}
+          <button class="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-card-hi" onclick={() => { zahler = r; zahlerOffen = true; }}>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate">{r.name}</span>
+              {#if r.status === 'ueberfaellig'}
+                <span class="block text-[13px] text-warn">Rückzahlung fehlt seit {r.tage_ueberfaellig} Tagen</span>
+              {:else if r.status === 'inaktiv'}
+                <span class="block text-[13px] text-muted">Kam zuletzt am {datum(r.letzte)}, zählt nicht mehr</span>
+              {:else}
+                <span class="block text-[13px] text-muted">Rückzahlung{r.turnus !== v.turnus ? `, ${TURNUS[r.turnus].toLowerCase()}` : ''}</span>
+              {/if}
+            </span>
+            <Amount wert={-Number(r.betrag)} klasse={r.status === 'inaktiv' ? 'text-muted line-through' : ''} />
+            <ChevronRight size={18} class="-ml-1.5 shrink-0 text-faint" />
+          </button>
+        {/each}
+        <div class="flex items-center justify-between gap-3 px-4 py-3.5 font-semibold">
+          <span>Dein Anteil<Info text="Der volle Betrag minus die regelmäßigen Rückzahlungen. Überall in der App zählt nur dieser Teil. Bleibt eine Rückzahlung lange aus, zählt wieder der volle Betrag." /></span>
+          <Amount wert={Math.abs(Number(v.mein_betrag))} />
+        </div>
+      </div>
+    {/if}
 
     {#if v.turnus_vorschlag}
       <div class="karte mt-4 p-4">
@@ -459,7 +515,7 @@
         <span class="flex-1 text-[16px] text-accent">Buchung zuordnen</span>
       </button>
       {#if v.typ === 'ausgabe'}
-        <button class="zeile" onclick={rzOeffnen}>
+        <button class="zeile" onclick={() => rzOeffnen(v.name)}>
           <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"><Undo2 size={20} /></span>
           <span class="min-w-0 flex-1 text-left">
             <span class="block text-[16px] text-accent">Rückzahlung eintragen</span>
@@ -486,7 +542,7 @@
         <Auswahl optionen={ARTEN} bind:wert={f.art} andere platzhalter="z. B. Zeitungsabo" />
       {/if}
     </div>
-    {#if v?.typ === 'ausgabe'}
+    {#if v?.typ === 'ausgabe' && !v.rueckzahler.length}
       <div>
         <div class="label">Wer zahlt?</div>
         <Auswahl optionen={ANTEILE} bind:wert={f.anteil} andere einheit="%" platzhalter="Mein Anteil" />
@@ -558,9 +614,43 @@
   {/if}
 </Sheet>
 
+<Sheet bind:offen={zahlerOffen} titel="Rückzahlung von {zahler?.name ?? ''}">
+  {#if zahler}
+    <div class="karte mb-4 divide-y divide-line text-[16px]">
+      <div class="flex justify-between gap-3 px-4 py-3.5"><span class="text-muted">Betrag</span><Amount wert={zahler.betrag} /></div>
+      <div class="flex justify-between gap-3 px-4 py-3.5"><span class="text-muted">Rhythmus</span><span>{TURNUS[zahler.turnus]}</span></div>
+      <div class="flex justify-between gap-3 px-4 py-3.5"><span class="text-muted">Zuletzt</span><span>{datum(zahler.letzte)}</span></div>
+      <div class="flex justify-between gap-3 px-4 py-3.5"><span class="text-muted">{zahler.status === 'aktiv' ? 'Nächste' : 'Erwartet'}</span><span class={zahler.status === 'ueberfaellig' ? 'text-warn' : ''}>{datum(zahler.naechste)}</span></div>
+    </div>
+    {#if zahler.status !== 'aktiv'}
+      <button class="knopf-primaer mb-2 w-full" onclick={() => { zahlerOffen = false; rzOeffnen(zahler.name); }}>Eingang auswählen</button>
+    {/if}
+    <button class="knopf-sekundaer w-full" onclick={zahlerBeenden}>Nicht mehr zuordnen</button>
+    <p class="mt-2 text-[13px] text-muted">Neue Eingänge zählen dann wieder als Einnahme. Die bisherigen bleiben beim Vertrag.</p>
+  {/if}
+</Sheet>
+
 <Sheet bind:offen={rzOffen} titel="Rückzahlung eintragen">
+  {#if rzWahl}
+    <div class="karte mb-4 flex items-center gap-3 p-4">
+      <span class="min-w-0 flex-1">
+        <span class="block truncate text-[16px]">{rzWahl.gegenpartei || rzWahl.verwendungszweck || 'Buchung'}</span>
+        <span class="block truncate text-[13px] text-muted">{datum(rzWahl.datum)}, {rzWahl.konto_name}</span>
+      </span>
+      <Amount wert={rzWahl.betrag} vorzeichen farbig klasse="text-[16px] font-medium" />
+    </div>
+    <div class="text-[16px] font-semibold">Kommt das regelmäßig?</div>
+    <p class="mb-4 mt-0.5 text-[14px] text-muted">
+      Dann gehören auch frühere und künftige Eingänge in etwa dieser Höhe zum Vertrag.{v?.anteil_prozent < 100 ? ` Dein Anteil von ${v.anteil_prozent} % entfällt, es zählt, was wirklich zurückkommt.` : ''}
+    </p>
+    <div class="space-y-2">
+      <button class="knopf-primaer w-full" onclick={() => rzRegelmaessig(rzWahl)}>Ja, regelmäßig</button>
+      <button class="knopf-sekundaer w-full" onclick={() => rzEintragen(rzWahl)}>Nein, nur diese</button>
+      <button class="w-full py-2 text-[15px] font-medium text-accent" onclick={() => (rzWahl = null)}>Andere Buchung</button>
+    </div>
+  {:else}
   <p class="-mt-2 mb-3 text-[14px] text-muted">
-    Wähle den Geldeingang von {v?.name}. Er mindert dann die Kosten des Vertrags, statt als Einnahme zu zählen.
+    Wähle den Geldeingang, zum Beispiel vom Anbieter oder von deinem Mitbewohner. Er mindert die Kosten des Vertrags, statt als Einnahme zu zählen.
   </p>
   <label class="relative mb-3 block">
     <Search size={18} class="absolute left-4 top-1/2 -translate-y-1/2 text-faint" />
@@ -579,7 +669,7 @@
   {:else}
     <div class="karte overflow-hidden">
       {#each rzTreffer as b (b.id)}
-        <button class="zeile" onclick={() => rzEintragen(b)}>
+        <button class="zeile" onclick={() => (rzWahl = b)}>
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[16px]">{b.gegenpartei || b.verwendungszweck || b.buchungstext || 'Buchung'}</span>
             <span class="block truncate text-[13px] text-muted">{datum(b.datum)}, {b.konto_name}{b.rueckzahlung ? ' (schon Rückzahlung)' : b.contract_id ? ' (gehört zu anderem Vertrag)' : ''}</span>
@@ -589,6 +679,7 @@
         </button>
       {/each}
     </div>
+  {/if}
   {/if}
 </Sheet>
 

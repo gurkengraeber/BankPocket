@@ -74,7 +74,8 @@ Revolut, Commerzbank, Santander, bunq, Wise und PayPal · alles andere per [CSV-
 - **Verträge & Abos** werden automatisch erkannt (SEPA-Mandate, wiederkehrende Zahlungen, PayPal-Händler,
   Sparpläne – wöchentlich bis jährlich) und dir zur Bestätigung vorgelegt; erst bestätigte Verträge zählen mit.
   Dazu Warnung bei Preiserhöhung und überfälligen Zahlungen, eigene Verträge sammeln passende Buchungen ein.
-  Gruppiert nach Bereich siehst du, was etwa die Wohnung im Monat kostet
+  Gruppiert nach Bereich siehst du, was etwa die Wohnung im Monat kostet.
+  Zahlt dein Mitbewohner seinen Teil zurück, steht am Vertrag dein eigener Anteil
 - **Analysen**: Vermögensverlauf mit Prognose, Monatsbilanz, Ausgaben nach Kategorie (Tortendiagramm) und nach
   Tag – jede Zahl führt per Klick zu den Buchungen dahinter
 - **Buchungen**: Suche nach Text, Kategorie und Tag; je Buchung Kategorie, Tags, Notiz, Umbuchung und

@@ -14,7 +14,7 @@ from decimal import Decimal
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, aliased
 
-from . import ausschluss, lernen
+from . import ausschluss, lernen, rueckzahlungen
 from .contracts import (BEITRAG, FALLBACK, KEINE_IBAN, PRICE_CHANGE_THRESHOLD, SCHWANKENDE_ERTRAEGE, SCHWANKUNG_MAX, TURNI,
                         aehnlichkeit, compute_status, add_months, detect_contracts, haendler_schluessel, juengster_rhythmus, muster,
                         kasse_aktiv, naechster_termin, paypal_merchant, zuordnung)
@@ -480,6 +480,7 @@ def sync_contracts(session: Session, today: date | None = None) -> SyncErgebnis:
     if kasse_aktiv():  # die Kategorien der Verträge sollen neue Korrekturen schon kennen
         lernen.laden(session)
     _vertraege_zu_paypal(session)
+    rueckzahlungen.anwenden(session)
     rows = list(session.scalars(
         select(TransactionRow).join(Account).where(
             TransactionRow.intern.is_(False), Account.typ.in_(VERTRAGS_KONTOTYPEN), Account.quelle != "manuell")))
@@ -496,8 +497,9 @@ def sync_contracts(session: Session, today: date | None = None) -> SyncErgebnis:
     eigene_muster = _eigene_vertraege_fuellen(session, eigene, by_obj, txs)
     ergebnis, found = SyncErgebnis(), set()
     # was zu einem selbst angelegten Vertrag gehört, braucht keine Erkennung mehr
-    erkannt = detect_contracts([t for t in txs if muster(t) not in eigene_muster
-                                and by_obj[id(t)].contract_id not in manuelle] if eigene_muster else txs, today,
+    # und eine Rückzahlung mindert ihren Vertrag, statt als regelmäßige Einnahme ein eigener zu sein
+    erkannt = detect_contracts([t for t in txs if not by_obj[id(t)].rueckzahlung and not (
+                                eigene_muster and (muster(t) in eigene_muster or by_obj[id(t)].contract_id in manuelle))], today,
                                bestaetigt={k for k, c in existing.items() if c.gilt and not c.entfernt},
                                entfernt={k for k, c in existing.items() if c.entfernt})
     schluessel_erkannt = {d.schluessel for d in erkannt}
@@ -564,6 +566,7 @@ def sync_contracts(session: Session, today: date | None = None) -> SyncErgebnis:
     _zahlungen_nachfuehren(aktive, rows, by_obj, txs)
     for c in aktive:
         netto_nachfuehren(session, c)
+    rueckzahlungen.nachfuehren(session, today)
     # teurer geworden mit einer Zahlung, die seit dem letzten Abgleich dazugekommen ist
     ergebnis.erhoeht = [c for c in aktive if c.betrag_gestiegen and c.vorheriger_betrag is not None
                         and c.id in letzte_bisher and letzte_bisher[c.id] != c.letzte_zahlung]
@@ -720,7 +723,8 @@ def zahlung_anrechnen(c: ContractRow, r: TransactionRow) -> None:
 def netto_nachfuehren(session: Session, c: ContractRow, zuruecksetzen: bool = False) -> None:
     """Rückzahlungen gehören zu der Zahlung, auf die sie folgen: Kam nach der letzten Zahlung Geld zurück, ist der
     Betrag des Vertrags, was unterm Strich gezahlt wurde (72 € minus 42,10 € Erstattung = 29,90 €). Die nächste
-    Zahlung ohne Rückzahlung setzt ihn wieder auf ihren eigenen Betrag. Ein vom Nutzer festgelegter Betrag bleibt."""
+    Zahlung ohne Rückzahlung setzt ihn wieder auf ihren eigenen Betrag. Ein vom Nutzer festgelegter Betrag bleibt.
+    Regelmäßige Rückzahlungen (rueckzahlungen.py) ändern ihn nicht, sie mindern den eigenen Anteil."""
     if c.betrag_fix or c.typ != "ausgabe" or c.entfernt:
         return
     zeilen = list(session.scalars(select(TransactionRow).where(TransactionRow.contract_id == c.id)
@@ -729,7 +733,7 @@ def netto_nachfuehren(session: Session, c: ContractRow, zuruecksetzen: bool = Fa
     if not zahlungen:
         return
     netto = {r.id: r.betrag for r in zahlungen}
-    for rz in (r for r in zeilen if ist_rueckzahlung(c, r)):
+    for rz in (r for r in zeilen if ist_rueckzahlung(c, r) and r.rueckzahlung_id is None):
         davor = [z for z in zahlungen if z.buchungsdatum <= rz.buchungsdatum]
         if davor:
             netto[davor[-1].id] += rz.betrag
@@ -817,7 +821,7 @@ def _eigene_vertraege_fuellen(session: Session, eigene: list[ContractRow], by_ob
     for c in eigene:
         if not c.muster or c.entfernt:
             continue
-        passend = gruppen.get(c.muster, [])
+        passend = [r for r in gruppen.get(c.muster, []) if r.rueckzahlung_id is None]
         for r in passend:
             if not r.vertrag_fix and (r.contract_id is None or r.contract_id not in {e.id for e in eigene}):
                 r.contract_id = c.id
@@ -877,6 +881,17 @@ def pruefe_ueberfaellig(notifier, session: Session, heute: date, push: bool = Tr
                          f"Erwartet am {c.naechste_faelligkeit:%d.%m.%Y} – seit {tage} Tagen offen.",
                          link=f"#/vertrag/{c.id}", schluessel=f"ueberfaellig|{c.id}|{c.naechste_faelligkeit}",
                          push=push)
+    rueckzahlungen.nachfuehren(session, heute)  # lange ausgebliebene zählen nicht mehr
+    vertraege = {c.id: c for c in session.scalars(select(ContractRow).where(ContractRow.entfernt.is_(False)))}
+    for r in rueckzahlungen.regeln(session):
+        naechste, stand, tage = rueckzahlungen.status(r, heute)
+        c = vertraege.get(r.contract_id)
+        if (stand != "ueberfaellig" or c is None or contract_status(c, heute)[0] == "inaktiv"
+                or (c.gekuendigt_zum and naechste > c.gekuendigt_zum)):
+            continue
+        notifier.hinweis(session, "ueberfaellig", f"{c.name}: Rückzahlung fehlt",
+                         f"{euro(r.betrag)} von {r.name}, erwartet am {naechste:%d.%m.%Y}.", link=f"#/vertrag/{c.id}",
+                         schluessel=f"rueckzahlung|{r.id}|{naechste}", push=push)
 
 
 FRIST_TEXT = {"tage": ("Tag", "Tage"), "wochen": ("Woche", "Wochen"), "monate": ("Monat", "Monate")}

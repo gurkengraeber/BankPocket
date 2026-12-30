@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 
 from ..contracts import (NICHT_AUSGABEN, TURNI, add_months, average_monthly_expenses, average_monthly_savings, muster_aus_name,
                          naechster_termin, summary_by_turnus)
-from .. import ausschluss, bereiche, logo_wahl
-from ..db import Account, Bereich, ContractRow, TransactionRow
+from .. import ausschluss, bereiche, logo_wahl, rueckzahlungen
+from ..db import Account, Bereich, ContractRow, RueckzahlungRow, TransactionRow
 from ..service import (contract_status, finde_nachfolger, ist_rueckzahlung, kuendigung, nachfolger_uebernehmen,
                        pruefe_kuendigungen, rhythmus_uebernehmen, sync_contracts)
 from .deps import get_ctx, get_db
@@ -54,6 +54,10 @@ class ContractPatch(BaseModel):
     betrag_automatisch: bool | None = None  # true: wieder aus den Buchungen erkennen
     turnus: Turnus | None = None  # Rhythmus von Hand – bleibt, bis er wieder „automatisch“ gestellt wird
     turnus_automatisch: bool | None = None  # true: Rhythmus wieder aus den Buchungen erkennen
+
+
+class RueckzahlungIn(BaseModel):
+    buchung_id: int  # ein Eingang als Muster
 
 
 class BereicheIn(BaseModel):
@@ -137,6 +141,7 @@ def contract_out(c: ContractRow, heute: date) -> dict:
         "betrag_fix": bool(c.betrag_fix), "turnus_fix": bool(c.turnus_fix),
         "turnus_vorschlag": c.turnus_vorschlag or "" if c.gilt else "",
         "gekuendigt_zum": c.gekuendigt_zum, "jaehrlich": c.monatlich * 12, "anteil_prozent": c.anteil_prozent or 100, "mein_betrag": c.mein_betrag,
+        "rueckzahlung_erwartet": c.rueckzahlung_erwartet or Decimal(0),
     }
 
 
@@ -195,7 +200,7 @@ def contract_detail(contract_id: int, s: Session = Depends(get_db), ctx=Depends(
     # zum Vorschlagen eines Betrags: die letzte Zahlung, brutto und nach Rückzahlungen
     echte = [t for t in zahlungen if t.betrag < 0 and not ist_rueckzahlung(c, t)]
     letzte = echte[0] if echte else None
-    zurueck = sum((t.betrag for t in zahlungen if ist_rueckzahlung(c, t) and letzte and t.buchungsdatum >= letzte.buchungsdatum),
+    zurueck = sum((t.betrag for t in zahlungen if ist_rueckzahlung(c, t) and t.rueckzahlung_id is None and letzte and t.buchungsdatum >= letzte.buchungsdatum),
                   Decimal(0))
     return {**contract_out(c, heute), "nicht_beruecksichtigt": c.id in ausschluss.vertraege(s),
             "bereiche": bereiche.zum_vertrag(s, c),
@@ -208,6 +213,7 @@ def contract_detail(contract_id: int, s: Session = Depends(get_db), ctx=Depends(
             "gezahlt_gesamt": sum((t.betrag for t in zahlungen), Decimal(0)),
             # was davon als Rückzahlung (Erstattung) zurückkam – steckt schon in den Summen darüber
             "rueckzahlungen": sum((t.betrag for t in zahlungen if ist_rueckzahlung(c, t)), Decimal(0)),
+            "rueckzahler": [rueckzahlungen.out(r, heute) for r in rueckzahlungen.regeln(s, c.id)],
             "zahlungen": [{"id": t.id, "datum": t.buchungsdatum, "betrag": t.betrag, "rueckzahlung": ist_rueckzahlung(c, t),
                            "verwendungszweck": t.verwendungszweck, "konto_name": namen.get(t.account_id)}
                           for t in zahlungen]}
@@ -256,6 +262,8 @@ def patch_contract(contract_id: int, body: ContractPatch, s: Session = Depends(g
     if not c or c.entfernt:
         raise HTTPException(404, "Vertrag nicht gefunden")
     gesetzt = body.model_fields_set
+    if (body.anteil_prozent or 100) < 100 and rueckzahlungen.regeln(s, c.id):
+        raise HTTPException(409, "Dein Anteil ergibt sich hier schon aus den Rückzahlungen.")
     for k, v in body.model_dump().items():
         if k in ("betrag", "betrag_automatisch", "turnus", "turnus_automatisch"):
             continue
@@ -342,11 +350,40 @@ def folgezahlung_antwort(contract_id: int, body: Rueckfrage, s: Session = Depend
     return contract_out(c, ctx.today())
 
 
+@router.post("/contracts/{contract_id}/rueckzahlungen", status_code=201)
+def rueckzahlung_anlegen(contract_id: int, body: RueckzahlungIn, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
+    """Dieser Eingang und alle wie er, vorhandene und künftige, mindern den Vertrag."""
+    c, t = s.get(ContractRow, contract_id), s.get(TransactionRow, body.buchung_id)
+    if not c or c.entfernt or not t:
+        raise HTTPException(404, "Vertrag oder Buchung nicht gefunden")
+    if c.typ != "ausgabe" or t.betrag <= 0 or t.intern:
+        raise HTTPException(422, "Nur ein Geldeingang kann die Kosten eines Vertrags mindern.")
+    if not rueckzahlungen.schluessel(t):
+        raise HTTPException(422, "Diese Buchung nennt keinen Namen, an dem sich weitere erkennen lassen.")
+    c.bestaetigt = True
+    r = rueckzahlungen.anlegen(s, c, t)
+    sync_contracts(s, ctx.today())
+    s.commit()
+    return {**rueckzahlungen.out(r, ctx.today()),
+            "anzahl": s.scalar(select(func.count()).select_from(TransactionRow).where(TransactionRow.rueckzahlung_id == r.id))}
+
+
+@router.delete("/contracts/{contract_id}/rueckzahlungen/{regel_id}", status_code=204)
+def rueckzahlung_beenden(contract_id: int, regel_id: int, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
+    r = s.get(RueckzahlungRow, regel_id)
+    if not r or r.contract_id != contract_id:
+        raise HTTPException(404, "Rückzahlung nicht gefunden")
+    rueckzahlungen.loeschen(s, r)
+    sync_contracts(s, ctx.today())
+    s.commit()
+
+
 @router.delete("/contracts/{contract_id}", status_code=204)
 def delete_contract(contract_id: int, s: Session = Depends(get_db)):
     c = s.get(ContractRow, contract_id)
     if not c:
         raise HTTPException(404, "Vertrag nicht gefunden")
+    rueckzahlungen.vertrag_loeschen(s, c.id)
     bereiche.vertrag_zuordnen(s, c.id, set())  # die Nummer kann später ein anderer Vertrag bekommen
     if c.quelle == "manuell":
         s.delete(c)

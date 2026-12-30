@@ -78,7 +78,8 @@ Revolut, Commerzbank, Santander, bunq, Wise and PayPal · everything else by
 - **Contracts & subscriptions** are detected automatically (SEPA mandates, recurring payments, PayPal merchants,
   savings plans – weekly to yearly) and presented for confirmation; only confirmed contracts count. Plus warnings
   for price increases and overdue payments; your own contracts collect matching transactions.
-  Grouped by area (“Nach Bereich”), they show what your home costs per month, for example
+  Grouped by area (“Nach Bereich”), they show what your home costs per month, for example.
+  If your flatmate pays back their part, the contract shows your own share
 - **Analytics**: net worth over time with forecast, monthly balance, spending by category (pie chart) and by
   tag – every number leads to the transactions behind it
 - **Transactions**: search by text, category and tag; per transaction category, tags, note, internal transfer

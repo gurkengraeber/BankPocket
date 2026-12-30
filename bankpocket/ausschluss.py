@@ -55,6 +55,7 @@ def vertraege(s: Session) -> set[int]:
     sie in keine Summe und keine Vorschau."""
     if not (alle := regeln(s)):
         return set()
-    letzte = {t.contract_id: t for t in s.scalars(select(TransactionRow).where(TransactionRow.contract_id.is_not(None))
+    letzte = {t.contract_id: t for t in s.scalars(select(TransactionRow).where(TransactionRow.contract_id.is_not(None),
+                                                                                    TransactionRow.rueckzahlung.is_(False))
                                                   .order_by(TransactionRow.buchungsdatum, TransactionRow.id))}
     return {cid for cid, t in letzte.items() if t.ausgeschlossen and passende(t, alle)}

@@ -32,8 +32,20 @@ Zuordnen kannst du auf der Vertragsseite in der Zeile *Bereich*. Es sind dieselb
 
 ## Geteilte Verträge
 
-Teilst du dir Miete oder ein Familien-Abo? Wähle in den Vertragsdaten unter *Wer zahlt?* deinen Anteil. Dann zählt überall nur
-dein Teil.
+Teilst du dir Miete oder ein Familien-Abo? Dafür gibt es zwei Wege, je Vertrag passt einer davon.
+
+### Die anderen überweisen dir ihren Teil
+
+1. Tippe auf der Vertragsseite auf *Rückzahlung eintragen* und wähle einen Eingang, zum Beispiel vom Mitbewohner.
+2. Antworte auf *Kommt das regelmäßig?* mit *Ja, regelmäßig*.
+
+Am Vertrag stehen dann Kosten, Rückzahlung und *Dein Anteil*. Überall zählt nur dein Anteil. Frühere und künftige Eingänge in etwa
+dieser Höhe kommen von selbst dazu, anderes Geld derselben Person nicht. Fehlt eine Rückzahlung, bekommst du einen Hinweis. Ist der
+Betrag deutlich gestiegen, trägst du den neuen Eingang einmal ein.
+
+### Fester Anteil
+
+Wähle in den Vertragsdaten unter *Wer zahlt?* deinen Anteil. Dann zählt überall nur dein Teil.
 
 > [!IMPORTANT]
 > Stelle das Geld, das dir die anderen dafür überweisen, auf *Nicht berücksichtigen*, am besten
