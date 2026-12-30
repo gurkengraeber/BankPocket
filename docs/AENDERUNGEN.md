@@ -13,6 +13,9 @@ Die wichtigsten Änderungen, neueste zuerst.
 - Der Vermögensverlauf in *Analysen* lässt sich auf ein einzelnes Konto umstellen.
 - Modell, API-Schlüssel und Dienst der KI lassen sich über „Ändern“ anpassen, ohne die KI zu entfernen. Auch bei Mistral
   ist das Modell jetzt frei wählbar.
+- Verträge lassen sich nach Bereich gruppieren, zum Beispiel Miete, Strom und Internet als „Wohnung“: *Verträge → Nach
+  Bereich*. Jeder Bereich zeigt seine Kosten im Monat mit deinem Anteil. Zuordnen kannst du auch auf der Vertragsseite, und
+  Einnahmen wie eine Untermiete mindern die Kosten.
 - „Nicht berücksichtigen“ geht jetzt auch dauerhaft: Zahlt dir dein Mitbewohner jeden Monat seinen Mietanteil, öffnest du
   eine der Buchungen, schaltest „Nicht berücksichtigen“ ein und wählst darunter „Jeden Betrag“ oder nur diesen Betrag.
   Vorhandene und neue Buchungen zählen dann von selbst nicht mit. Die Regeln stehen unter *Kategorien und Regeln*.
@@ -62,6 +65,8 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Behoben**
 
+- **DKB:** Der Abruf nutzt jetzt den neuen FinTS-Server der Bank (`https://fints.dkb.de/fints`), der bisher hinterlegte
+  ist seit November 2024 abgelöst. Bestehende Verbindungen werden beim Update umgestellt, starte danach den Abruf einmal neu.
 - Kann eine Bank über FinTS den Kontostand liefern, die Umsätze aber nicht (oder umgekehrt), galt die Verbindung trotzdem
   als aktuell. Jetzt steht dort „Abruf unvollständig“ und was fehlt. BankPocket versucht es beim nächsten Abruf wieder.
 - Scheitert der allererste Abruf der Umsätze, holt der nächste Abruf in der App die ganze Historie nach. Bisher blieb es

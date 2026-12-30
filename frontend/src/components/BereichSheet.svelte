@@ -23,7 +23,7 @@
     kategorien = [...(bereich?.kategorien ?? [])];
     vertraege = [...(bereich?.vertraege ?? [])];
     api('/kategorien').then((k) => (alleKategorien = [...new Set<string>([...k.ausgabe, ...k.einnahme])].filter((x) => !['Sonstiges', 'Sonstige Einnahmen', 'Sparen'].includes(x))));
-    api('/contracts').then((c) => (alleVertraege = c.ausgaben.flatMap((s: any) => s.vertraege)));
+    api('/contracts').then((c) => (alleVertraege = [...c.ausgaben, ...c.einnahmen].flatMap((s: any) => s.vertraege)));
   });
 
   const um = <T,>(liste: T[], x: T) => (liste.includes(x) ? liste.filter((y) => y !== x) : [...liste, x]);
@@ -67,7 +67,7 @@
           </button>
         {/each}
       </div>
-      <p class="mt-1.5 text-[13px] text-muted">Einnahmen darin (z. B. Untermiete) mindern die Kosten.</p>
+      <p class="mt-1.5 text-[13px] text-muted">Einnahmen, auch einzelne Verträge (z. B. Untermiete), mindern die Kosten.</p>
     </div>
     <div>
       <div class="label">Einzelne Verträge</div>
@@ -79,7 +79,7 @@
               {#if drin || vertraege.includes(c.id)}<Check size={15} />{/if}
             </span>
             <span class="min-w-0 flex-1"><span class="block truncate">{c.name}</span><span class="block truncate text-[12px] text-muted">{drin ? `Schon über ${c.kategorie} dabei` : c.kategorie}</span></span>
-            <span class="shrink-0 text-[13px] text-muted">{euro(c.monatlich, { kurz: true })} / Monat</span>
+            <span class="shrink-0 text-[13px] {c.typ === 'einnahme' ? 'text-pos' : 'text-muted'}">{c.typ === 'einnahme' ? '+' : ''}{euro(c.monatlich, { kurz: true })} / Monat</span>
           </button>
         {:else}
           <div class="px-4 py-3 text-[14px] text-muted">Noch keine bestätigten Verträge.</div>

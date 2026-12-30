@@ -18,6 +18,7 @@ UMZUEGE = {
     "https://hbci11.fiducia.de/cgi-bin/hbciservlet": "https://fints1.atruvia.de/cgi-bin/hbciservlet",
     "https://hbci-pintan.gad.de/cgi-bin/hbciservlet": "https://fints2.atruvia.de/cgi-bin/hbciservlet",
     "https://fints.ing-diba.de/fints/": "https://fints.ing.de/fints/",
+    "https://banking-dkb.s-fints-pt-dkb.de/fints30": "https://fints.dkb.de/fints",  # seit 25.11.2024
 }
 NAMEN = {"ING-DiBa": "ING", "Bnp Paribas S.A. Niederlassung Deutschland - Consorsbank": "Consorsbank"}
 

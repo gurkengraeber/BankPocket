@@ -8,7 +8,7 @@ from decimal import Decimal
 from urllib.parse import quote
 
 from sqlalchemy import (Boolean, Date, DateTime, ForeignKey, Integer, String, Text, TypeDecorator,
-                        UniqueConstraint, create_engine, event, inspect, select)
+                        UniqueConstraint, create_engine, event, inspect, select, update)
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DatabaseError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
@@ -379,6 +379,24 @@ def ensure_schema(engine: Engine, basis: type[DeclarativeBase] = Base) -> None:
                 conn.exec_driver_sql(ddl)
 
 
+# Banken, die ihren FinTS-Server verlegt haben: alte → neue Adresse. Auch scripts/bankliste_bauen.py nachziehen.
+FINTS_UMZUEGE = {"https://banking-dkb.s-fints-pt-dkb.de/fints30": "https://fints.dkb.de/fints"}
+
+
+def fints_adressen_umziehen(engine: Engine) -> None:
+    """Die Adresse steht je Verbindung in der Datenbank – bestehende Verbindungen auf den neuen Server umstellen."""
+    betroffen = (Connection.art == "fints", Connection.server_url.in_(FINTS_UMZUEGE))
+    with engine.connect() as conn:  # erst nur lesen: Ein Schreibzugriff müsste auf einen laufenden Abruf warten
+        zeilen = conn.execute(select(Connection.id, Connection.server_url).where(*betroffen)).all()
+    if not zeilen:
+        return
+    with engine.begin() as conn:
+        for nr, alt in zeilen:
+            # Sitzungsdaten (System-ID, BPD) gehören zum alten Server
+            conn.execute(update(Connection).where(Connection.id == nr)
+                         .values(server_url=FINTS_UMZUEGE[alt], client_data_enc=None))
+
+
 def make_sessionmaker(url: str, schluessel: str | None = None, basis: type[DeclarativeBase] = Base) -> sessionmaker:
     """basis: welche Tabellen die Datei hat (die einer Kasse oder die zentralen).
     schluessel: Schlüssel der verschlüsselten Datenbank (SQLCipher); ohne ihn bleibt sie ein normales SQLite."""
@@ -399,6 +417,8 @@ def make_sessionmaker(url: str, schluessel: str | None = None, basis: type[Decla
         event.listen(engine, "connect", lambda con, rec: _sqlite_pragmas(con, rec, schluessel))
     try:
         ensure_schema(engine, basis)
+        if basis is Base:
+            fints_adressen_umziehen(engine)
     except DatabaseError as e:
         if schluessel:
             raise DbSchluesselFehler("Der Datenbank-Schlüssel passt nicht zur Datenbank.") from e
