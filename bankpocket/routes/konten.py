@@ -18,7 +18,7 @@ from .. import ausschluss, lernen, logo_wahl, umbuchungen
 from ..analysen import _kategorie, ist_steuer, kontostand_verlauf
 from ..db import GRUPPEN, KONTOTYPEN, Account, Balance, Connection, ContractRow, Holding, Price, TransactionRow
 from ..models import Transaction
-from ..service import (_to_dataclass, account_saldo, holdings_setzen, import_transactions, ist_rueckzahlung, konten_zusammenfuehren, netto_nachfuehren,
+from ..service import (_to_dataclass, account_saldo, buchung_vereinen, doppelte_fragen, holdings_setzen, import_transactions, ist_rueckzahlung, konten_zusammenfuehren, netto_nachfuehren,
                        loesch_folgen, saldo_setzen,
                        sync_contracts, zahlung_anrechnen)
 from .deps import get_ctx, get_db
@@ -345,11 +345,15 @@ def position_verlauf(account_id: int, symbol: str, s: Session = Depends(get_db))
 
 @router.post("/accounts/{account_id}/import")
 async def import_csv(account_id: int, file: UploadFile = File(...), delimiter: str = Query(";"),
-                     uebernehmen: str = Form(""), s: Session = Depends(get_db), ctx=Depends(get_ctx)):
+                     uebernehmen: str = Form(""), unvollstaendig: bool = Form(False), s: Session = Depends(get_db), ctx=Depends(get_ctx)):
     acc = get_account(s, account_id)
     raw = await file.read()
     depot = parse_depot(raw, delimiter)
     if depot:
+        if depot["unlesbar"] and not depot["positionen"]:
+            raise HTTPException(422, "In der Depotübersicht fehlen bei allen Wertpapieren Stückzahl oder Wert.")
+        if depot["unlesbar"] and not unvollstaendig:  # der Import ersetzt den Bestand: erst fragen
+            return {"importiert": 0, "duplikate": 0, "depot": True, "unlesbar": depot["unlesbar"]}
         return _depot_importieren(s, acc, depot, ctx)
     try:
         txs = parse_transactions(raw, delimiter)
@@ -626,6 +630,28 @@ def buchung_patch(buchung_id: int, body: BuchungPatch, s: Session = Depends(get_
                 sync_contracts(s, ctx.today())
     s.commit()
     return _buchung_detail(s, t)
+
+
+class DoppeltIn(BaseModel):
+    gleich: bool
+
+
+@router.post("/buchungen/{buchung_id}/doppelt")
+def doppelt_beantworten(buchung_id: int, body: DoppeltIn, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
+    """Antwort auf „Doppelte Buchung?“: Ist die abgerufene Buchung dieselbe wie die aus der CSV-Datei?"""
+    t = s.get(TransactionRow, buchung_id)
+    if not t:
+        raise HTTPException(404, "Buchung nicht gefunden")
+    if body.gleich:
+        paar = next((v for a, v in doppelte_fragen(s) if a.id == t.id), None)
+        if paar is None:
+            raise HTTPException(409, "Diese Frage ist schon beantwortet.")
+        buchung_vereinen(s, paar, t)
+        sync_contracts(s, ctx.today())
+    else:
+        t.doppelt_id = None
+    s.commit()
+    return {"ok": True}
 
 
 # ---------- Umbuchungen: Gegenbuchung auf dem anderen eigenen Konto ----------

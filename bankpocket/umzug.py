@@ -19,7 +19,8 @@ from .db import (Account, AusschlussRow, Balance, Bereich, ContractRow, Haendler
 from .service import kurse_ergaenzen, markiere_interne_umbuchungen, sync_contracts, umzug_hash, umzug_merken
 
 # Nur in der eigenen Datenbank gültig: Nummern anderer Zeilen
-_NICHT_KOPIEREN = {"id", "account_id", "contract_id", "gegenbuchung_id", "paar_nein", "hash", "ausschluss_id"}
+_NICHT_KOPIEREN = {"id", "account_id", "contract_id", "gegenbuchung_id", "paar_nein", "hash", "ausschluss_id",
+                   "doppelt_id"}
 _VERTRAGSDATEN = ("art", "frist_wert", "frist_einheit", "laufzeit_bis", "verlaengerung_monate", "vertragsnummer", "notiz",
                   "gekuendigt_zum", "verwaltet_ueber", "verwaltet_name", "versichert", "selbstbeteiligung", "kontakt",
                   "kuendigen", "folge_abgelehnt", "turnus_abgelehnt", "logo")
@@ -152,6 +153,7 @@ def kopieren(q: Session, quelle: Account, z: Session, ziel: Account, heute, rege
     # Hier meldet die Quelle selbst, was eine Umbuchung ist (Kartenausgleich, Einzahlung): so bleibt es
     quelle_weiss_es = quelle.typ == "kreditkarte" or quelle.quelle in ("paypal", "trade_republic")
     kennungen = {}
+    kopien: dict[int, TransactionRow] = {}
     ausschluesse = ausschluss.regeln(z)
     for r in rows:
         vertrag = nummern.get(r.contract_id)
@@ -169,8 +171,12 @@ def kopieren(q: Session, quelle: Account, z: Session, ziel: Account, heute, rege
             t.ausschluss_id = regel.id
         z.add(t)
         kennungen[r.id] = t.hash
+        kopien[r.id] = t
     umzug_merken(quelle, ziel)
     z.flush()
+    for r in rows:  # offene Fragen „Doppelte Buchung?“ mitnehmen
+        if r.id in kopien and r.doppelt_id in kopien:
+            kopien[r.id].doppelt_id = kopien[r.doppelt_id].id
 
     staende = set(z.scalars(select(Balance.datum).where(Balance.account_id == ziel.id)))
     z.add_all(Balance(account_id=ziel.id, datum=b.datum, saldo=b.saldo)

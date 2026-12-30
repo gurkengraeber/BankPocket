@@ -82,6 +82,17 @@
     }
   }
 
+  // Aus der CSV-Datei und vom Abruf: dieselbe Buchung mit anderem Text oder zwei verschiedene?
+  async function doppeltAntwort(p: any, gleich: boolean) {
+    try {
+      await api(`/buchungen/${p.abgerufen.id}/doppelt`, { body: { gleich } });
+      toast(gleich ? 'Zählt nur noch einmal' : 'Beide bleiben stehen');
+      laden();
+    } catch (e) {
+      fehler(e);
+    }
+  }
+
   async function neueKategorie(g: any, name: string) {
     try {
       kategorien = await kategorieNeu(name, g.typ);
@@ -99,13 +110,37 @@
 
   {#if !daten || !kategorien}
     <Laden form="liste" />
-  {:else if !daten.gruppen.length && !daten.umbuchungen.length}
+  {:else if !daten.gruppen.length && !daten.umbuchungen.length && !daten.doppelte.length}
     <div class="karte mt-6 p-8 text-center">
       <div class="mx-auto grid size-14 place-items-center rounded-full bg-accent-soft text-accent"><Check size={28} /></div>
       <div class="mt-4 text-[18px] font-semibold">Alles eingeordnet</div>
       <p class="mt-1 text-[14px] text-muted">{daten.ausgeblendet.length ? 'Offen sind nur noch ausgeblendete Empfänger.' : 'Es gibt keine Buchungen ohne Kategorie.'}</p>
     </div>
   {:else}
+    {#if daten.doppelte.length}
+      <h2 class="abschnitt !pt-3">Doppelte Buchungen?<Info text="Der Abruf hat eine Buchung geliefert, die am selben Tag mit demselben Betrag schon aus einer CSV-Datei da ist, aber anders heißt. Bis du antwortest, zählen beide." /></h2>
+      <div class="mb-6 space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
+        {#each daten.doppelte as p (p.abgerufen.id)}
+          <div class="karte p-4">
+            {#each [[p.datei, 'CSV-Datei'], [p.abgerufen, 'Abruf']] as [t, herkunft] (t.id)}
+              <button class="flex w-full items-center gap-3 py-1.5 text-left" onclick={() => detail(t.id)}>
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-[16px]">{t.gegenpartei || t.verwendungszweck || 'Ohne Namen'}</span>
+                  <span class="block truncate text-[13px] text-muted">{herkunft}, {datum(t.datum)}{t.gegenpartei && t.verwendungszweck ? `, ${t.verwendungszweck}` : ''}</span>
+                </span>
+                <Amount wert={t.betrag} vorzeichen farbig klasse="text-[16px] font-medium" />
+                <ChevronRight size={18} class="shrink-0 text-faint" />
+              </button>
+            {/each}
+            <div class="mt-3 grid grid-cols-2 gap-2">
+              <button class="knopf-sekundaer !py-2.5" onclick={() => doppeltAntwort(p, false)}>Nein, zwei</button>
+              <button class="knopf-akzent !py-2.5" onclick={() => doppeltAntwort(p, true)}>Ja, dieselbe</button>
+            </div>
+          </div>
+        {/each}
+      </div>
+    {/if}
+
     {#if daten.umbuchungen.length}
       <h2 class="abschnitt !pt-3">Mögliche Umbuchungen<Info text="Gleicher Betrag, einmal raus und einmal rein auf zwei deiner Konten. Eine Umbuchung zählt weder als Ausgabe noch als Einnahme." /></h2>
       <div class="mb-6 space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">

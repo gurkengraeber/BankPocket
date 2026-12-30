@@ -109,8 +109,8 @@
     {#if v.status === 'freigabe_noetig'}
       <div class="mt-6 rounded-2xl bg-warn-soft p-4 text-[14px] leading-relaxed text-warn">
         {#if v.art === 'trade_republic'}
-          Deine Anmeldung bei Trade Republic ist abgelaufen. Tippe auf „Neu anmelden“ und bestätige in der
-          Trade-Republic-App.
+          {v.meldung || 'Deine Anmeldung bei Trade Republic ist abgelaufen.'} Tippe auf „Neu anmelden“ und bestätige in
+          der Trade-Republic-App.
         {:else}
           Deine Bank möchte, dass du den Zugriff erneut bestätigst (das ist etwa alle 90 Tage nötig). Tippe auf „Jetzt
           freigeben“, wenn du deine Banking-App zur Hand hast.
