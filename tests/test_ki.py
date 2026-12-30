@@ -284,3 +284,45 @@ def test_ueberweisung_an_firma_ohne_verwendungszweck_und_name_bereinigt(tmp_path
     zeilen = [z.split(". ", 1)[1] for z in fake.anfragen[-1]["frage"].split("Buchungen:\n")[1].splitlines()]
     assert "Name: Musterling GmbH" in zeilen
     assert "Name: Kiosk Nord | Zweck: Vertrag Snacks" in zeilen
+
+
+def test_einstellungen_nachtraeglich_aendern(tmp_path):
+    fake = FakeMistral({})
+    client = app_mit_buchungen(tmp_path, fake)
+    aendern = lambda **k: client.put("/api/ki", json=k).json()  # noqa: E731
+    aendern(schluessel="test-schluessel-0123456789abcdef", aktiv=True)
+    # anderes Modell bei Mistral: Schlüssel und Schalter bleiben
+    stand = aendern(adresse="", modell="mistral-anders")
+    assert (stand["modell"], stand["schluessel_gesetzt"], stand["aktiv"]) == ("mistral-anders", True, True)
+    client.post("/api/ki/einordnen")
+    assert fake.anfragen[-1]["modell"] == "mistral-anders"
+    assert aendern(schluessel="neuer-schluessel-0123456789abcdef")["modell"] == "mistral-anders"
+    assert aendern(modell="")["modell"] == "mistral-5-nano"
+    # anderer Dienst: Der alte Schlüssel geht nicht mit, beim selben Dienst bleibt er
+    assert not aendern(adresse="http://ki.test/v1", modell="a")["schluessel_gesetzt"]
+    aendern(schluessel="kurz.1")
+    stand = aendern(adresse="http://ki.test/v1", modell="b")
+    assert (stand["modell"], stand["schluessel_gesetzt"]) == ("b", True)
+    assert client.put("/api/ki", json={"modell": " "}).status_code == 422
+    # zurück zu Mistral: Das Modell des anderen Dienstes gilt dort nicht
+    stand = aendern(adresse="", schluessel="test-schluessel-0123456789abcdef")
+    assert (stand["modell"], stand["eingerichtet"]) == ("mistral-5-nano", True)
+
+
+def test_mistral_modell_ohne_denkaufwand():
+    import httpx
+
+    from bankpocket.ki import KiClient, KiFehler
+    gesendet = []
+
+    def dienst(req):
+        daten = json.loads(req.content)
+        gesendet.append(daten)
+        if "reasoning_effort" in daten or daten["model"] == "falsch":
+            return httpx.Response(400)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    c = KiClient("geheim", httpx.Client(transport=httpx.MockTransport(dienst)))
+    assert c.chat("ohne-denken", "s", "f") == "{}" and "response_format" in gesendet[-1]
+    with pytest.raises(KiFehler, match="falsch"):
+        c.chat("falsch", "s", "f")

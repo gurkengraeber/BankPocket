@@ -42,6 +42,7 @@
   let kiAdresse = $state('');
   let kiModell = $state('');
   let kiArbeitet = $state(false);
+  let kiBearbeiten = $state(false);
   let kiOffen = $state<boolean | null>(null);
   const kiSichtbar = $derived(kiOffen ?? !!ki?.letzte_meldung); // eingeklappt, außer die KI meldet einen Fehler
   let eigeneNamen = $state('');
@@ -84,11 +85,32 @@
     try {
       ki = await api('/ki', { method: 'PUT', body });
       kiSchluessel = '';
+      kiBearbeiten = false;
     } catch (e) {
       fehler(e);
     } finally {
       kiArbeitet = false;
     }
+  }
+
+  function kiFormular() {
+    kiEigene = !!ki.adresse;
+    kiAdresse = ki.adresse ?? '';
+    kiModell = ki.modell;
+    kiSchluessel = '';
+    kiBearbeiten = true;
+  }
+
+  // Ein gespeicherter Schlüssel bleibt, solange der Dienst derselbe ist. An einen anderen geht er nie.
+  const kiSchluesselBleibt = $derived(!!ki?.schluessel_gesetzt && (kiEigene ? kiAdresse.trim() === ki.adresse : !ki.adresse));
+
+  function kiAbsenden(e: SubmitEvent) {
+    e.preventDefault();
+    kiSpeichern({
+      adresse: kiEigene ? kiAdresse : '', modell: kiModell,
+      ...(kiSchluessel ? { schluessel: kiSchluessel } : {}), // leer: der gespeicherte bleibt
+      ...(ki.eingerichtet ? {} : { aktiv: true }),
+    });
   }
 
   async function kiEinordnen() {
@@ -322,7 +344,7 @@
       <Info label="Was an die KI geht" text="Gesendet werden nur Händlername und gekürzter Verwendungszweck, ohne IBAN, Beträge, Nummern und deinen Namen aus „Umbuchungen“. Schreibt ein Händler andere Namen in den Verwendungszweck, können sie mitgehen. Überweisungen an Privatpersonen bleiben auf deinem Server, bei Firmen geht nur der Name raus. Jeder Händler wird einmal gefragt." />
     </div>
     {#if ki}
-      {#if ki.eingerichtet}
+      {#if ki.eingerichtet && !kiBearbeiten}
         <button class="zeile -mx-4 mt-2 w-[calc(100%+2rem)] !px-4" disabled={kiArbeitet} onclick={() => kiSpeichern({ aktiv: !ki.aktiv })}>
           <span class="flex-1 text-[15px]">Nach jedem Abruf automatisch</span>
           <Schalter an={ki.aktiv} />
@@ -330,22 +352,25 @@
         {#if ki.letzte_meldung}
           <p class="mt-2 rounded-xl bg-warn-soft p-3 text-[13px] text-warn">{ki.letzte_meldung}</p>
         {/if}
-        <div class="mt-3 flex flex-wrap gap-x-3 break-all text-[13px] text-muted"><span>{ki.adresse ?? 'Mistral'}</span><span>{ki.modell}</span></div>
+        <div class="mt-3 flex items-center gap-3">
+          <div class="flex min-w-0 flex-1 flex-wrap gap-x-3 break-all text-[13px] text-muted"><span>{ki.adresse ?? 'Mistral'}</span><span>{ki.modell}</span></div>
+          <button class="shrink-0 py-1 text-[14px] font-medium text-accent" disabled={kiArbeitet} onclick={kiFormular}>Ändern</button>
+        </div>
         <div class="mt-1 text-[13px] text-muted">{ki.offen ? `${ki.offen} Händler offen` : 'Alle Händler eingeordnet'}</div>
         <div class="mt-3 flex gap-2">
           <button class="knopf-akzent flex-1 !py-3" disabled={kiArbeitet || !ki.offen} onclick={kiEinordnen}>
             {kiArbeitet ? 'Ordnet ein …' : 'Jetzt einordnen'}
           </button>
-          <button class="knopf-sekundaer !py-3" disabled={kiArbeitet} onclick={() => kiSpeichern({ adresse: '', schluessel: '', aktiv: false })}>KI entfernen</button>
+          <button class="knopf-sekundaer !py-3" disabled={kiArbeitet} onclick={() => kiSpeichern({ adresse: '', modell: '', schluessel: '', aktiv: false })}>KI entfernen</button>
         </div>
         {#if ki.eingeordnet}
           <button class="mt-3 text-[13px] font-medium text-accent" onclick={kiVergessen}>KI-Einordnungen zurücksetzen</button>
         {/if}
       {:else}
-        <form class="mt-4 space-y-3" onsubmit={(e) => { e.preventDefault(); kiSpeichern(kiEigene ? { adresse: kiAdresse, modell: kiModell, schluessel: kiSchluessel, aktiv: true } : { adresse: '', schluessel: kiSchluessel, aktiv: true }); }}>
+        <form class="mt-4 space-y-3" onsubmit={kiAbsenden}>
           <div>
             <label class="label" for="ki-dienst">Dienst</label>
-            <select id="ki-dienst" class="feld" value={kiEigene ? 'eigene' : 'mistral'} onchange={(e) => { kiEigene = e.currentTarget.value === 'eigene'; kiSchluessel = ''; }}>
+            <select id="ki-dienst" class="feld" value={kiEigene ? 'eigene' : 'mistral'} onchange={(e) => { kiEigene = e.currentTarget.value === 'eigene'; kiSchluessel = ''; kiModell = kiEigene === !!ki.adresse && ki.eingerichtet ? ki.modell : ''; }}>
               <option value="mistral">Mistral</option>
               <option value="eigene">Eigener Dienst (OpenAI-kompatibel)</option>
             </select>
@@ -355,16 +380,21 @@
               <label class="label" for="ki-adresse">Adresse</label>
               <input id="ki-adresse" class="feld" type="url" placeholder="http://192.168.1.10:11434/v1" autocomplete="off" spellcheck="false" bind:value={kiAdresse} />
             </div>
+          {/if}
+          {#if kiEigene || ki.eingerichtet}
             <div>
               <label class="label" for="ki-modell">Modell</label>
-              <input id="ki-modell" class="feld" placeholder="Name, wie ihn der Dienst nennt" autocomplete="off" autocapitalize="off" spellcheck="false" bind:value={kiModell} />
+              <input id="ki-modell" class="feld" placeholder={kiEigene ? 'Name, wie ihn der Dienst nennt' : 'Leer für das Standardmodell'} autocomplete="off" autocapitalize="off" spellcheck="false" bind:value={kiModell} />
             </div>
           {/if}
           <div>
             <label class="label" for="ki-key">{kiEigene ? 'API-Schlüssel (falls nötig)' : 'API-Schlüssel von console.mistral.ai'}</label>
-            <input id="ki-key" class="feld" type="password" autocomplete="off" spellcheck="false" bind:value={kiSchluessel} />
+            <input id="ki-key" class="feld" type="password" autocomplete="off" spellcheck="false" placeholder={kiSchluesselBleibt ? 'Gespeichert, leer lassen zum Behalten' : ''} bind:value={kiSchluessel} />
           </div>
-          <button class="knopf-akzent w-full !py-3" disabled={(kiEigene ? !kiAdresse.trim() || !kiModell.trim() : !kiSchluessel) || kiArbeitet}>Speichern</button>
+          <div class="flex gap-2">
+            <button class="knopf-akzent flex-1 !py-3" disabled={(kiEigene ? !kiAdresse.trim() || !kiModell.trim() : !kiSchluessel && !kiSchluesselBleibt) || kiArbeitet}>Speichern</button>
+            {#if ki.eingerichtet}<button type="button" class="knopf-sekundaer !py-3" onclick={() => (kiBearbeiten = false)}>Abbrechen</button>{/if}
+          </div>
           <p class="text-[13px] leading-relaxed text-muted">
             Der Schlüssel wird verschlüsselt auf deinem Server gespeichert.
             {kiEigene ? 'Händlernamen und Verwendungszwecke gehen an diese Adresse. Nutze http:// nur im eigenen Netz.' : 'Kostet meist unter 10 Cent im Monat.'}

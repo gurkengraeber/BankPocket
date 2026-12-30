@@ -101,7 +101,7 @@ def eingerichtet(s: Session) -> bool:
 
 
 def modell(s: Session) -> str:
-    return (_wert(s, "ki_modell") if _wert(s, "ki_adresse") else None) or MODELL
+    return _wert(s, "ki_modell") or MODELL
 
 
 def adresse_pruefen(adresse: str) -> str:
@@ -124,8 +124,11 @@ def einstellungen_setzen(s: Session, vault, aktiv: bool | None = None, schluesse
         adresse = adresse_pruefen(adresse) if adresse.strip() else None
         if adresse != _wert(s, "ki_adresse"):  # der alte Schlüssel darf nie an einen anderen Dienst gehen
             _setzen(s, "ki_schluessel", None)
+            _setzen(s, "ki_modell", None)
         _setzen(s, "ki_adresse", adresse)
-        _setzen(s, "ki_modell", (modell or "").strip() or None if adresse else None)
+        _setzen(s, "ki_meldung", None)
+    if modell is not None:  # leer = Standardmodell von Mistral
+        _setzen(s, "ki_modell", modell.strip() or None)
         _setzen(s, "ki_meldung", None)
     if schluessel is not None:
         _setzen(s, "ki_schluessel", vault.encrypt(schluessel.strip()) if schluessel.strip() else None)
@@ -283,8 +286,8 @@ class KiClient:
         if not self.eigene:
             daten["reasoning_effort"] = DENKAUFWAND
         r = self._senden(daten)
-        if self.eigene and r.status_code in (400, 422):  # nicht jeder Dienst kennt den JSON-Modus
-            del daten["response_format"]
+        if r.status_code in (400, 422):  # nicht jeder Dienst kennt den JSON-Modus, nicht jedes Modell den Denkaufwand
+            del daten["response_format" if self.eigene else "reasoning_effort"]
             r = self._senden(daten)
         if r.status_code == 401:
             raise KiFehler("Der API-Schlüssel wurde abgelehnt." if self.schluessel
@@ -293,6 +296,8 @@ class KiClient:
             raise KiFehler("Der API-Schlüssel hat keine Berechtigung (Abo oder Guthaben prüfen).")
         if self.eigene and r.status_code == 404:
             raise KiFehler("Adresse oder Modell nicht gefunden (endet die Adresse auf /v1?).")
+        if not self.eigene and r.status_code in (400, 404, 422) and modell != MODELL:
+            raise KiFehler(f"{self.dienst} lehnt das Modell „{modell}“ ab. Stimmt der Name?")
         if r.status_code == 429:
             raise KiFehler("Zu viele Anfragen – später erneut versuchen.")
         if r.status_code >= 300:

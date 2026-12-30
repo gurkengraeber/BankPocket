@@ -8,10 +8,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..analysen import (GEHALT_ARTEN, GEHALT_AUSGABEN, _gehaltsvertrag, budget_stand, gehalt_karte, gehalt_offen, gehalt_verlauf,
-                        gehaltsmonat_buchungen, jahres_analyse, kategorien_verlauf, monats_analyse, monats_buchungen, sparen, vermoegen)
+                        gehaltsmonat_buchungen, jahres_analyse, kategorien_verlauf, monat_offen, monats_analyse, monats_buchungen,
+                        sparen, vermoegen)
 from ..db import Account, Connection, Notice
 from .deps import get_ctx, get_db
-from .konten import buchung_out, kontogruppen
+from .konten import buchung_out, get_account, kontogruppen
 
 router = APIRouter(prefix="/api")
 
@@ -87,9 +88,17 @@ def gehalt_buchungen(art: str = Query(pattern=f"^({'|'.join(GEHALT_ARTEN)}|ausga
 
 
 @router.get("/analysen/vermoegen")
-def analysen_vermoegen(tage: int = Query(365, ge=30, le=3650), s: Session = Depends(get_db),
+def analysen_vermoegen(tage: int = Query(365, ge=30, le=3650), konto: int | None = None, s: Session = Depends(get_db),
                        ctx=Depends(get_ctx)):
-    return vermoegen(s, ctx.today(), tage)
+    if konto is not None:
+        get_account(s, konto)  # 404, wenn es das Konto nicht gibt
+    return vermoegen(s, ctx.today(), tage, konto)
+
+
+@router.get("/analysen/offen")
+def analysen_offen(s: Session = Depends(get_db), ctx=Depends(get_ctx)):
+    """Wiederkehrende Kosten, die in diesem Monat noch fällig werden."""
+    return monat_offen(s, ctx.today())
 
 
 @router.get("/analysen/monat")

@@ -128,6 +128,9 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   -erstattungen (Finanzamt u. a., am Empfänger erkannt) je Empfänger als Jahressumme – einzelne Buchungen lassen
   sich mit dem Kreuz herausnehmen oder an der Buchung unter „Steuerliste“ ausdrücklich dazunehmen –, fürs
   laufende und das letzte Jahr, antippbar bis zur Buchung (zum Nachschlagen, keine Steuerberatung).
+- **Vermögensverlauf je Konto**: Über dem Diagramm in den Analysen von „Alle Konten“ auf ein einzelnes Konto umstellen.
+- **Noch fällig im laufenden Monat** (Analysen): Bestätigte Verträge, deren Abbuchung bis zum Monatsende noch aussteht, mit
+  Summe. Überfällige zählen mit, Sparpläne nicht, bei geteilten Verträgen nur dein Anteil.
 - **Verlauf je Kategorie**: In den Analysen unter den Kategorien – Kategorie wählen, zwölf Monate als Balken mit
   Durchschnitt.
 - **Frage zu deinen Buchungen** (Analysen, braucht eine eingerichtete KI): Fragen wie „Wie viel für Restaurants im
@@ -137,6 +140,9 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
 - **Analysen**: Die sechs Monatsbalken bleiben beim Wechseln stehen. Ein Stück der Torte antippen zeigt Kategorie
   und Summe in der Mitte, „Buchungen“ darunter öffnet die Liste.
 - **Logos**: Buchungen bekannter Anbieter und Läden zeigen deren Logo, alle anderen das Symbol der Kategorie.
+  Ein Tipp auf das Logo in einer Buchung oder einem Vertrag öffnet „Logo ändern“: Anbieter suchen, Internetadresse angeben,
+  „Bild hochladen“ oder „Symbol der Kategorie zeigen“. In einer Buchung gilt das für alle Buchungen des Empfängers, in einem
+  Vertrag für ihn und seine Buchungen. „Wieder automatisch“ nimmt die Wahl zurück.
 - **Verträge**: Die Erkennung schlägt nur vor. Unter *Verträge → Erkannte Verträge bestätigen* bestätigst du oder lehnst ab; ein
   abgelehnter Vertrag wird nicht erneut vorgeschlagen. Aus jeder Buchung lässt sich ein eigener Vertrag anlegen,
   der alle Zahlungen derselben Art einsammelt.

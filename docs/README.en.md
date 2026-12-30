@@ -275,7 +275,8 @@ then classifies the merchants that no rule recognises – each one only once.
 - If a merchant writes other names into the reference of a direct debit or card payment, they may be included. If you do
   not want that, use an AI on your own machine.
 - Your rules and your own corrections always take precedence. Merchants BankPocket recognises from them are not sent to the AI.
-- Model: Mistral 5 Nano. Cost: a few cents on the first run, usually under 10 cents a month afterwards.
+- Model: Mistral 5 Nano, or another one via “Ändern”. Cost with Nano: a few cents on the first run, usually under 10 cents
+  a month afterwards.
 
 **Another or a local AI:** choose “Eigener Dienst (OpenAI-kompatibel)” there and enter address and model, for example
 `http://192.168.1.10:11434/v1` for Ollama on your home network. A key is only needed if the service asks for one.
@@ -404,7 +405,7 @@ There is no BankPocket service and no usage tracking. Outgoing connections only 
 | Trade Republic | additionally the ISINs in your other portfolios, to fetch their price history | only if Trade Republic is connected |
 | Enable Banking | transactions and balances pass through this intermediary | only for Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal |
 | Redirect page on GitHub Pages | the bank's approval code and BankPocket's address in your home network; the code is short-lived and useless without your private key | on each Enable Banking approval without HTTPS, if you entered the page there as redirect URL |
-| Google, DuckDuckGo as fallback | web address of known merchants (e.g. `netflix.com`) to fetch the logo – this reveals which merchants you use, but no amounts or transactions | once per merchant; can be switched off under *Einstellungen → Darstellung* |
+| Google, DuckDuckGo as fallback | web address of merchants that are known or entered by you (e.g. `netflix.com`) to fetch the logo – this reveals which merchants you use, but no amounts or transactions | once per merchant; can be switched off under *Einstellungen → Darstellung* |
 | Mistral or your own AI service | merchant name, shortened payment reference and your categories; for “Frage zu deinen Buchungen” the question, the date and your categories | only if you set up an AI |
 | Your browser's push service | end-to-end encrypted notifications | only with push enabled |
 | Your backup target | encrypted backup | only if set up |

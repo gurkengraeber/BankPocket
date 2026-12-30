@@ -40,7 +40,7 @@ def ki_aendern(body: KiIn, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
     if body.schluessel and not re.fullmatch(muster, body.schluessel.strip()):
         raise HTTPException(422, "Der API-Schlüssel enthält ungültige Zeichen." if eigene
                             else "Das sieht nicht nach einem Mistral-API-Schlüssel aus.")
-    if body.adresse and eigene and not (body.modell or "").strip():
+    if eigene and (body.adresse or body.modell is not None) and not (body.modell or "").strip():
         raise HTTPException(422, "Bitte auch den Namen des Modells angeben.")
     try:
         ki.einstellungen_setzen(s, ctx.vault, aktiv=body.aktiv, schluessel=body.schluessel, adresse=body.adresse,
