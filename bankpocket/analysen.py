@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from .contracts import FALLBACK, NICHT_AUSGABEN, add_months, categorize, naechster_termin
 from .db import Account, Balance, Budget, ContractRow, TransactionRow, oberkategorien
-from . import ausschluss, logo_wahl, zahltag
+from . import ausschluss, logo_wahl, rueckzahlungen, zahltag
 from .service import contract_status, euro
 
 
@@ -81,8 +81,9 @@ def gehalt_offen(s: Session, g: ContractRow, naechste: date, heute: date) -> dic
 
 
 def monat_offen(s: Session, heute: date) -> dict:
-    """Welche wiederkehrenden Kosten im laufenden Monat noch abgehen, ohne Sparpläne. Überfälliges zählt mit."""
-    posten = offene_posten(s, add_months(heute.replace(day=1), 1), heute)["vertraege"]
+    """Welche wiederkehrenden Kosten im laufenden Monat noch abgehen, ohne Sparpläne. Überfälliges zählt mit.
+    Erwartete Rückzahlungen sind keine Abbuchung und fehlen hier."""
+    posten = [p for p in offene_posten(s, add_months(heute.replace(day=1), 1), heute)["vertraege"] if p["betrag"] > 0]
     return {"monat": heute.strftime("%Y-%m"), "summe": sum((p["betrag"] for p in posten), Decimal(0)), "posten": posten}
 
 
@@ -92,25 +93,31 @@ def offene_posten(s: Session, bis: date, heute: date, ohne: int | None = None) -
     ausgeschlossen = ausschluss.vertraege(s)
     for c in s.scalars(select(ContractRow).where(ContractRow.entfernt.is_(False))):
         status, _ = contract_status(c, heute)
-        if (c.id == ohne or c.id in ausgeschlossen or not c.gilt or status == "inaktiv"
-                or c.naechste_faelligkeit >= max(bis, heute + timedelta(days=1))):
+        if c.id == ohne or c.id in ausgeschlossen or not c.gilt or status == "inaktiv":
             continue
+        faellig = c.naechste_faelligkeit < max(bis, heute + timedelta(days=1))
         if c.typ == "einnahme":
-            if c.naechste_faelligkeit >= heute:  # ein ausgebliebener Eingang wird nicht einfach mitgerechnet
+            if faellig and c.naechste_faelligkeit >= heute:  # ein ausgebliebener Eingang wird nicht einfach mitgerechnet
                 offen["einnahmen"].append({"id": c.id, "name": c.name, "kategorie": c.kategorie,
                                            "betrag": abs(c.erwarteter_betrag), "datum": c.naechste_faelligkeit})
             continue
-        if c.naechste_faelligkeit >= heute or status == "ueberfaellig":
+        if faellig and (c.naechste_faelligkeit >= heute or status == "ueberfaellig"):
             # wöchentliche Verträge werden bis zum Gehalt mehrmals fällig
             k, termin = 0, c.naechste_faelligkeit
             while k == 0 or termin < bis:
                 if c.gekuendigt_zum and termin > c.gekuendigt_zum:
                     break  # gekündigt: danach geht nichts mehr ab
                 offen["sparen" if c.kategorie in NICHT_AUSGABEN else "vertraege"].append(
-                    {"id": c.id, "name": c.name, "kategorie": c.kategorie, "betrag": abs(c.mein_betrag),
+                    {"id": c.id, "name": c.name, "kategorie": c.kategorie, "betrag": abs(c.mein_abgang),
                      "datum": termin, "logo": logo_wahl.anzeigen(logo_wahl.wahl_fuer_vertrag(c), c.name)})
                 k += 1
                 termin = naechster_termin(c.naechste_faelligkeit, c.turnus, k)
+        # was andere dazu noch zurückzahlen, kommt später und geht deshalb als eigener Posten ab
+        for r in rueckzahlungen.regeln(s, c.id):
+            offen["sparen" if c.kategorie in NICHT_AUSGABEN else "vertraege"] += [
+                {"id": c.id, "name": f"Rückzahlung von {r.name}", "kategorie": c.kategorie, "betrag": -r.betrag, "datum": d,
+                 "logo": None}
+                for d in rueckzahlungen.offen(r, heute, bis) if not (c.gekuendigt_zum and d > c.gekuendigt_zum)]
     for liste in offen.values():
         liste.sort(key=lambda p: p["datum"])
     return offen
@@ -351,9 +358,9 @@ def _monatssummen(s: Session, start: date, ende: date) -> dict:
                 gespart -= t.betrag
                 belege.append((t, "gespart", t.kategorie))
             elif t.rueckzahlung:  # Geld kam zurück: mindert die Ausgaben seiner Kategorie, ist kein Einkommen
-                kat = _kategorie(t)
-                ausgaben -= t.betrag
-                kategorien[kat][0] -= t.betrag
+                kat, betrag = _kategorie(t), _eigener(t, anteil)
+                ausgaben -= betrag
+                kategorien[kat][0] -= betrag
                 belege.append((t, "ausgabe", kat))
             else:
                 einnahmen += t.betrag

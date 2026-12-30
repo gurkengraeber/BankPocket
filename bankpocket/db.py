@@ -137,6 +137,7 @@ class TransactionRow(Base):
     steuer: Mapped[str] = mapped_column(String(4), default="")  # Steuerliste: "" = automatisch, "ja", "nein"
     # Geld kam zurück (Erstattung, Freund zahlt seinen Teil): mindert die Ausgaben der Kategorie statt Einnahme zu sein
     rueckzahlung: Mapped[bool] = mapped_column(Boolean, default=False)
+    rueckzahlung_id: Mapped[int | None] = mapped_column(Integer)  # Regel (RueckzahlungRow), die sie zugeordnet hat
     buchungstext: Mapped[str] = mapped_column(String(80), default="")  # z. B. „Lastschrift“
     importiert_am: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
@@ -203,6 +204,8 @@ class ContractRow(Base):
     vertragsnummer: Mapped[str] = mapped_column(String(80), default="")
     notiz: Mapped[str] = mapped_column(Text, default="")
     anteil_prozent: Mapped[int] = mapped_column(Integer, default=100)  # geteilte Verträge: so viel davon zahle ich
+    # regelmäßige Rückzahlungen je Zahlung (rueckzahlungen.py), der eigene Anteil ist um sie kleiner
+    rueckzahlung_erwartet: Mapped[Decimal | None] = mapped_column(Money, default=0)
     gekuendigt_zum: Mapped[date | None] = mapped_column(Date)  # Kündigung ist raus: der Vertrag endet an diesem Tag
     # Versicherungen: wo der Vertrag liegt und was im Schadensfall zählt
     verwaltet_ueber: Mapped[str] = mapped_column(String(20), default="")  # direkt | makler | app | portal | …
@@ -214,9 +217,20 @@ class ContractRow(Base):
     logo: Mapped[str | None] = mapped_column(String(100), default="")
 
     @property
+    def mein_abgang(self) -> Decimal:
+        """Der eigene Anteil an einer Zahlung, bevor Rückzahlungen eingehen."""
+        return self.erwarteter_betrag * (self.anteil_prozent or 100) / 100
+
+    @property
+    def _nach_rueckzahlung(self) -> Decimal:
+        if self.typ != "ausgabe" or not self.rueckzahlung_erwartet:
+            return self.mein_abgang
+        return min(self.mein_abgang + self.rueckzahlung_erwartet, Decimal(0))
+
+    @property
     def mein_betrag(self) -> Decimal:
         """Der eigene Anteil am Betrag – bei geteilten Verträgen (WG-Miete, Familien-Abo) weniger als abgebucht."""
-        return (self.erwarteter_betrag * (self.anteil_prozent or 100) / 100).quantize(Decimal("0.01"))
+        return self._nach_rueckzahlung.quantize(Decimal("0.01"))
 
     @property
     def gilt(self) -> bool:
@@ -225,7 +239,7 @@ class ContractRow(Base):
 
     @property
     def monatlich(self) -> Decimal:
-        return monatsbetrag(self.erwarteter_betrag, self.turnus) * (self.anteil_prozent or 100) / 100
+        return monatsbetrag(self._nach_rueckzahlung, self.turnus)
 
 
 class Budget(Base):
@@ -295,6 +309,18 @@ class AusschlussRow(Base):
     schluessel: Mapped[str] = mapped_column(String(200))  # normalisierter Name der Gegenpartei
     name: Mapped[str] = mapped_column(String(200))  # Schreibweise für die Anzeige
     betrag: Mapped[Decimal | None] = mapped_column(Money)  # nur genau dieser Betrag (ohne Vorzeichen), leer = jeder
+
+
+class RueckzahlungRow(Base):
+    """Wiederkehrende Eingänge einer Person, die einen Ausgaben-Vertrag mindern (rueckzahlungen.py)."""
+    __tablename__ = "rueckzahlungen"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    contract_id: Mapped[int] = mapped_column(ForeignKey("contracts.id", ondelete="CASCADE"))
+    schluessel: Mapped[str] = mapped_column(String(200))  # normalisierter Name der Gegenpartei
+    name: Mapped[str] = mapped_column(String(200))  # Schreibweise für die Anzeige
+    betrag: Mapped[Decimal] = mapped_column(Money)  # zuletzt überwiesen
+    turnus: Mapped[str] = mapped_column(String(16))
+    letzte: Mapped[date | None] = mapped_column(Date)  # letzter Eingang
 
 
 class KiKategorieRow(Base):

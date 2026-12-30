@@ -158,7 +158,7 @@
     {#if liste.offen.length}
       <div class="label">Noch erwartet bis {datumKurz(g.datum)}</div>
       <div class="karte mb-4 overflow-hidden">
-        {#each liste.offen as p (p.id + p.datum)}
+        {#each liste.offen as p (`${p.id}|${p.datum}|${p.name}`)}
           <a class="zeile" href="#/vertrag/{p.id}">
             <KategorieAvatar kategorie={p.kategorie} groesse={40} />
             <span class="min-w-0 flex-1"><span class="block truncate text-[16px]">{p.name}</span><span class="block text-[13px] text-muted">{datumKurz(p.datum)}</span></span>

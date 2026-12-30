@@ -16,6 +16,10 @@ Die wichtigsten Änderungen, neueste zuerst.
 - Der Vermögensverlauf in *Analysen* lässt sich auf ein einzelnes Konto umstellen.
 - Modell, API-Schlüssel und Dienst der KI lassen sich über „Ändern“ anpassen, ohne die KI zu entfernen. Auch bei Mistral
   ist das Modell jetzt frei wählbar.
+- Zahlt dir jemand regelmäßig seinen Teil zurück, trägst du das jetzt direkt am Vertrag ein: *Rückzahlung eintragen*, den
+  Eingang antippen, „Ja, regelmäßig“. Dort stehen dann Kosten, Rückzahlung und dein Anteil, und überall zählt nur dein Anteil.
+  Frühere und künftige Eingänge in etwa dieser Höhe kommen von selbst dazu. Fehlt einer, bekommst du einen Hinweis. Ein bisher
+  eingestellter Anteil („Die Hälfte“) entfällt dabei, sonst ginge der Teil der anderen doppelt ab.
 - Verträge lassen sich nach Bereich gruppieren, zum Beispiel Miete, Strom und Internet als „Wohnung“: *Verträge → Nach
   Bereich*. Jeder Bereich zeigt seine Kosten im Monat mit deinem Anteil. Zuordnen kannst du auch auf der Vertragsseite, und
   Einnahmen wie eine Untermiete mindern die Kosten.

@@ -47,10 +47,18 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   üblicher Versicherungen, die nicht erfasst sind.
 - **Geteilte Verträge**: In den Vertragsdaten unter „Wer zahlt?“ deinen Anteil wählen (WG-Miete, Familien-Abo).
   Dann zählt überall nur dein Teil: Vertragsübersicht, Versicherungen, Analysen, Budgets, Sparquote und „frei
-  verfügbar“; an der Buchung steht „dein Anteil“. **Wichtig:** Was die anderen dir dafür überweisen, bei der
+  verfügbar“; an der Buchung steht „dein Anteil“. Kommt das Geld der anderen auf dein Konto, ist die regelmäßige Rückzahlung
+  (nächster Punkt) einfacher. **Wichtig**, wenn du beim festen Anteil bleibst: Was die anderen dir dafür überweisen, bei der
   Buchung auf „Nicht berücksichtigen“ stellen, auf Wunsch gleich für alle künftigen – sonst zählt es zusätzlich als Einnahme. (Ohne eingetragenen Anteil
   geht es auch andersherum: den Eingang als „Rückzahlung“ in derselben Kategorie markieren.) Wer den Ausgleich über
   Splitwise führt, trägt dort nichts doppelt ein.
+- **Regelmäßige Rückzahlung am Vertrag**: Auf der Vertragsseite „Rückzahlung eintragen“, den Eingang antippen und „Ja, regelmäßig“
+  wählen. Die Seite zeigt dann Kosten, Rückzahlung und „Dein Anteil“, und überall zählt nur dieser Teil. Erkannt werden frühere
+  und künftige Eingänge am Namen und an der Höhe (±10 %); anderes Geld derselben Person bleibt außen vor. Ändert sich der
+  Betrag stärker, trägst du den neuen Eingang einmal ein. Mehrere Personen je Vertrag sind möglich. Fehlt eine Rückzahlung, steht das
+  am Vertrag und es kommt ein Hinweis; bleibt sie über zwei Monate aus, zählt wieder der volle Betrag. Der Eingang ist dann kein
+  eigener Einnahme-Vertrag mehr, und „Wer zahlt?“ entfällt, damit nichts doppelt abgeht. „Nicht mehr zuordnen“ beendet es, die
+  bisherigen bleiben beim Vertrag.
 - **Eigene Kategorien** gelten für Einnahmen und Ausgaben – „Anna“ für Geld von Anna lässt sich auch einer Zahlung
   an Anna geben.
 - **Kosten nach Bereich** (Analysen): Lebensbereiche wie „Wohnung“ oder „Auto“ bündeln Kategorien und einzelne
@@ -75,7 +83,7 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
 - **Rückzahlung** (Schalter an jedem Geldeingang): Geld kam zurück – eine Erstattung, oder jemand zahlt seinen
   Teil. Der Eingang zählt dann nicht als Einnahme, sondern mindert die Ausgaben der Kategorie, die du dazu wählst
   (in Analysen, Budgets, Bereichen und bei „frei verfügbar“). Gehört das Geld zu einem Vertrag (Erstattung des
-  Anbieters), geht es auch von dort: auf der Vertragsseite **„Rückzahlung eintragen“** und den Geldeingang antippen.
+  Anbieters), geht es auch von dort: auf der Vertragsseite **„Rückzahlung eintragen“**, den Geldeingang antippen und „Nein, nur diese“.
   Er steht dann bei den Zahlungen des Vertrags und mindert dessen Kosten („Gezahlt in 12 Monaten“, gesamt, „vom Gehalt
   verfügbar“). Der Betrag des Vertrags ist dann, was nach der letzten Zahlung unterm Strich gezahlt wurde (72 € minus
   42,10 € Erstattung = 29,90 €); die nächste Zahlung ohne Rückzahlung setzt ihn wieder auf ihren eigenen Betrag.

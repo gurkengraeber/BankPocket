@@ -231,6 +231,25 @@ def test_vertrag_ueber_zwei_konten_bleibt_auch_privat(lange):
             assert s.scalar(select(ContractRow).where(ContractRow.name.like("%Vermieter%"))), kasse
 
 
+def test_regelmaessige_rueckzahlung_zieht_mit(lange):
+    app, ich, _ = lange
+    tx = Bank.konten[(1, 1)][1][3]
+    tx += [b(30 * m + 1, 200, "Mia Mitbewohnerin", "DE02100100100000000088") for m in range(1, 5)]
+    abruf(app)
+    k = gemeinsames(app)
+    alle = ich.get("/api/contracts", headers=kopf(1)).json()
+    miete = next(v for v in alle["vorschlaege"] if "Vermieter" in v["name"])
+    eingang = next(t for t in zeilen(app, 1, k) if t.gegenpartei == "Mia Mitbewohnerin")
+    r = ich.post(f"/api/contracts/{miete['id']}/rueckzahlungen", headers=kopf(1), json={"buchung_id": eingang.id})
+    assert r.status_code == 201 and r.json()["anzahl"] == 4
+    nr = haushalt(ich)
+    teilen(app, ich, nr, 1, k, verlauf="mitnehmen")
+    liste = [v for g in ich.get("/api/contracts", headers=kopf(nr)).json()["ausgaben"] for v in g["vertraege"]]
+    v = ich.get(f"/api/contracts/{next(v['id'] for v in liste if 'Vermieter' in v['name'])}", headers=kopf(nr)).json()
+    assert [x["betrag"] for x in v["rueckzahler"]] == [200] and v["mein_betrag"] == v["betrag"] + 200
+    assert all(t.rueckzahlung_id for t in zeilen(app, nr) if t.gegenpartei == "Mia Mitbewohnerin")
+
+
 def test_offene_frage_nach_doppelter_buchung_zieht_mit_um(tmp_path):
     from bankpocket.db import make_sessionmaker
     from bankpocket.service import doppelte_fragen

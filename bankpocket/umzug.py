@@ -12,7 +12,7 @@ from collections import Counter
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from . import ausschluss
+from . import ausschluss, rueckzahlungen
 from .contracts import BEITRAG, haendler_schluessel
 from .db import (Account, AusschlussRow, Balance, Bereich, ContractRow, HaendlerLogo, Holding, KategorieRow, KiKategorieRow,
                  Notice, Price, RegelRow, TransactionRow)
@@ -20,7 +20,7 @@ from .service import kurse_ergaenzen, markiere_interne_umbuchungen, sync_contrac
 
 # Nur in der eigenen Datenbank gültig: Nummern anderer Zeilen
 _NICHT_KOPIEREN = {"id", "account_id", "contract_id", "gegenbuchung_id", "paar_nein", "hash", "ausschluss_id",
-                   "doppelt_id"}
+                   "rueckzahlung_id", "doppelt_id"}
 _VERTRAGSDATEN = ("art", "frist_wert", "frist_einheit", "laufzeit_bis", "verlaengerung_monate", "vertragsnummer", "notiz",
                   "gekuendigt_zum", "verwaltet_ueber", "verwaltet_name", "versichert", "selbstbeteiligung", "kontakt",
                   "kuendigen", "folge_abgelehnt", "turnus_abgelehnt", "logo")
@@ -150,6 +150,7 @@ def kopieren(q: Session, quelle: Account, z: Session, ziel: Account, heute, rege
         regeln_laden(z)
         ki.laden(z)
     nummern = _vertraege_mitnehmen(q, z, rows, paare)
+    regel_nummern = rueckzahlungen.mitnehmen(q, z, rows, nummern)
     # Hier meldet die Quelle selbst, was eine Umbuchung ist (Kartenausgleich, Einzahlung): so bleibt es
     quelle_weiss_es = quelle.typ == "kreditkarte" or quelle.quelle in ("paypal", "trade_republic")
     kennungen = {}
@@ -159,9 +160,12 @@ def kopieren(q: Session, quelle: Account, z: Session, ziel: Account, heute, rege
         vertrag = nummern.get(r.contract_id)
         if (da := paare.get(r.id)) is not None:
             _ergaenzen(da, r, vertrag)
+            if da.rueckzahlung and da.contract_id == vertrag:
+                da.rueckzahlung_id = da.rueckzahlung_id or regel_nummern.get(r.rueckzahlung_id)
             kennungen[r.id] = da.hash
             continue
-        t = TransactionRow(**_felder(r, _NICHT_KOPIEREN), account_id=ziel.id, contract_id=vertrag, hash=umzug_hash(ziel.id, r.hash))
+        t = TransactionRow(**_felder(r, _NICHT_KOPIEREN), account_id=ziel.id, contract_id=vertrag, hash=umzug_hash(ziel.id, r.hash),
+                           rueckzahlung_id=regel_nummern.get(r.rueckzahlung_id))
         # Umbuchung nur, weil die andere Seite in derselben Kasse lag: das entscheidet sich am Ziel neu
         if t.intern and (t.intern_name or r.iban_gegenpartei in eigene_ibans or (r.gegenbuchung_id and not quelle_weiss_es)):
             t.intern = t.intern_fix = t.intern_name = False

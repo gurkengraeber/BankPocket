@@ -14,7 +14,7 @@ from ..alltagsworte import alltagskategorie
 from ..contracts import (BEITRAG, FALLBACK, bekannte_marke, categorize, gelernte_kategorie, haendler_schluessel, muster, naechster_termin,
                          paypal_merchant, regelkategorie, zuordnung)
 from ..csv_import import parse_depot, parse_transactions
-from .. import ausschluss, lernen, logo_wahl, umbuchungen
+from .. import ausschluss, lernen, logo_wahl, rueckzahlungen, umbuchungen
 from ..analysen import _kategorie, ist_steuer, kontostand_verlauf
 from ..db import GRUPPEN, KONTOTYPEN, Account, Balance, Connection, ContractRow, Holding, Price, TransactionRow
 from ..models import Transaction
@@ -602,6 +602,8 @@ def buchung_patch(buchung_id: int, body: BuchungPatch, s: Session = Depends(get_
         if t.rueckzahlung != body.rueckzahlung and "kategorie" not in felder:
             t.kategorie = None  # die Kategorien für Einnahmen und Ausgaben sind verschieden – neu wählen
         t.rueckzahlung = body.rueckzahlung
+        if not t.rueckzahlung:
+            rueckzahlungen.loesen(t)
         if not t.rueckzahlung and t.contract_id:  # keine Rückzahlung mehr: gehört nicht länger zum Ausgaben-Vertrag
             zugehoerig = s.get(ContractRow, t.contract_id)
             if zugehoerig and zugehoerig.typ == "ausgabe":
@@ -610,6 +612,8 @@ def buchung_patch(buchung_id: int, body: BuchungPatch, s: Session = Depends(get_
                 sync_contracts(s, ctx.today())
                 netto_nachfuehren(s, zugehoerig, zuruecksetzen=True)
     if "contract_id" in felder:
+        von_regel = t.rueckzahlung_id is not None
+        rueckzahlungen.loesen(t)
         t.vertrag_fix = True  # die Erkennung ordnet diese Buchung nicht mehr um
         if body.contract_id is None:
             t.contract_id = None
@@ -628,6 +632,8 @@ def buchung_patch(buchung_id: int, body: BuchungPatch, s: Session = Depends(get_
                 # die übrigen Zahlungen dieser Art gehören auch dazu – jetzt und bei künftigen Abrufen
                 c.muster = c.muster or muster(_to_dataclass(t))
                 sync_contracts(s, ctx.today())
+        if von_regel:
+            rueckzahlungen.nachfuehren(s, ctx.today())
     s.commit()
     return _buchung_detail(s, t)
 
