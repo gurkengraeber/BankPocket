@@ -149,7 +149,7 @@ def test_konto_in_die_gemeinsame_kasse(wg, tmp_path):
 def test_verlauf_loeschen(wg):
     app, ich, _ = wg
     nr = haushalt(ich)
-    teilen(app, ich, nr, 1, konten(ich, 1)["Gemeinsam"]["id"], verlauf_loeschen=True)
+    teilen(app, ich, nr, 1, konten(ich, 1)["Gemeinsam"]["id"], verlauf="loeschen")
     assert set(buchungen(ich, 1)) == {("Giro", "Max und Anna"), ("Giro", "Beispielladen Nord")}
     beitrag = buchungen(ich, 1)[("Giro", "Max und Anna")]
     assert (beitrag["kategorie"], beitrag["intern"], beitrag["gegenbuchung_id"]) == ("Beitrag", False, None)

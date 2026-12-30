@@ -4,6 +4,12 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 ## 30.12.2026
 
+**Neu**
+
+- Bisherige Buchungen können in eine gemeinsame Kasse mit umziehen, samt Kategorien, Notizen und Verträgen. Beim Zuordnen
+  eines Kontos wählst du „Mitnehmen“, bei schon zugeordneten Konten geht es über den Stift im Konto. Holst du ein Konto zurück
+  oder wird die Kasse aufgelöst, bekommt deine eigene Kasse eine Kopie aller Buchungen.
+
 **Datensicherung – bitte lesen**
 
 - **Zurückspielen:** Neben der Datenbank liegen Dateien mit der Endung `.db-wal` und `.db-shm`. Blieben sie beim Entpacken
@@ -68,7 +74,7 @@ Die wichtigsten Änderungen, neueste zuerst.
   *Einstellungen → Personen*. Wer den Server betreibt, kann technisch weiterhin alles lesen.
 - Gemeinsame Kasse: Mehrere Personen führen ein Konto samt Verträgen, Budgets und Regeln zusammen, die eigenen Konten bleiben
   privat. Anlegen geht unter *Einstellungen → Gemeinsame Kassen*, umgeschaltet wird oben links. Überweisungen dorthin erkennt
-  BankPocket als „Beitrag“. Bisherige Buchungen ziehen nicht mit um.
+  BankPocket als „Beitrag“.
 - Das Passwort lässt sich in den Einstellungen ändern.
 - Ersteinrichtung im Browser mit Name, Bild und Passwort. Der Einrichtungscode dafür steht auf dem Server, abschalten
   lässt er sich mit `BANKPOCKET_EINRICHTUNGSCODE=aus`.

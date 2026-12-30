@@ -45,7 +45,7 @@ jeder Änderung und für Updates `scripts/pakete_aktualisieren.sh` ausführen (b
 | `bankpocket/service.py`, `contracts.py`, `analysen.py` | Import, Einordnung, Vertragserkennung, Auswertungen |
 | `bankpocket/sync.py`, `scheduler.py` | Bankabrufe im Hintergrund und Zeitplan |
 | `bankpocket/fetchers/` | eine Datei je Datenquelle, gemeinsame Typen in `base.py` |
-| `bankpocket/kassen.py`, `personen.py`, `teilen.py` | getrennte Bestände, Personen, gemeinsame Kassen |
+| `bankpocket/kassen.py`, `personen.py`, `teilen.py`, `umzug.py` | getrennte Bestände, Personen, gemeinsame Kassen |
 | `bankpocket/db.py` | Tabellen und Migration |
 | `frontend/src/pages/`, `components/`, `lib/` | Seiten, Bausteine, API-Zugriff und Zustand |
 | `docs/webseite/` | Weiterleitungsseite für Enable Banking (GitHub Pages) |

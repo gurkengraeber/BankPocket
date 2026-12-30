@@ -19,6 +19,9 @@
   let ziele = $state<any[]>([]);
   let ziel = $state<number | ''>('');
   let fuehrtZusammen = $state(false);
+  // Eigenes Konto in einer gemeinsamen Kasse: so viele Buchungen von früher liegen noch privat
+  let privatRest = $state(0);
+  let ziehtUm = $state(false);
 
   // Beim Öffnen den bisherigen Namen vorbelegen
   $effect(() => {
@@ -26,6 +29,9 @@
       name = konto?.name ?? '';
       gruppe = konto?.gruppe ?? '';
       ziel = '';
+      privatRest = 0;
+      if (konto?.geliefert_von_id && konto.geliefert_von_id === auth.person?.id)
+        api(`/kassen/${kasseNr()}/konten/${konto.id}/verlauf`).then((d) => (privatRest = d.buchungen)).catch(fehler);
       if (konto && !konto.connection_id && konto.typ !== 'depot' && !konto.geliefert_von_id)
         api('/accounts')
           .then((d) => (ziele = d.gruppen.flatMap((g: any) => g.konten).filter((k: any) => k.id !== konto!.id && k.typ !== 'depot')))
@@ -81,8 +87,23 @@
     }
   }
 
+  async function mitnehmen() {
+    if (!konto || !confirm(`${privatRest === 1 ? '1 Buchung' : `${privatRest} Buchungen`} von „${konto.name}“ aus deiner eigenen Kasse nach „${kasse()?.name}“ umziehen, mit Kategorien, Notizen und Verträgen? Alle Mitglieder sehen sie dann.`)) return;
+    ziehtUm = true;
+    try {
+      await api(`/kassen/${kasseNr()}/konten/${konto.id}/verlauf`, { method: 'POST' });
+      toast('Buchungen umgezogen');
+      offen = false;
+      ongespeichert?.();
+    } catch (err) {
+      fehler(err);
+    } finally {
+      ziehtUm = false;
+    }
+  }
+
   async function zurueckholen() {
-    if (!konto || !confirm(`„${konto.name}“ wieder privat führen? Neue Umsätze kommen dann nur noch in deine eigene Kasse. Die bisherigen Buchungen bleiben in „${kasse()?.name}“.`)) return;
+    if (!konto || !confirm(`„${konto.name}“ wieder privat führen? Neue Umsätze kommen dann nur noch in deine eigene Kasse. Deine Kasse bekommt eine Kopie aller Buchungen, in „${kasse()?.name}“ bleiben sie stehen.`)) return;
     try {
       await api(`/kassen/${kasseNr()}/konten/${konto.id}`, { method: 'DELETE' });
       toast('Läuft wieder privat');
@@ -143,7 +164,10 @@
     {/if}
     {#if konto?.geliefert_von_id}
       {#if konto.geliefert_von_id === auth.person?.id}
-        <button class="knopf-sekundaer w-full" onclick={zurueckholen}>Wieder privat führen</button>
+        {#if privatRest}
+          <button class="knopf-sekundaer mb-3 w-full" disabled={ziehtUm} onclick={mitnehmen}>Bisherige Buchungen mitnehmen</button>
+        {/if}
+        <button class="knopf-sekundaer w-full" disabled={ziehtUm} onclick={zurueckholen}>Wieder privat führen</button>
       {:else}
         <p class="text-[13px] leading-relaxed text-muted">Dieses Konto kommt aus dem Bankzugang von {konto.geliefert_von}. Nur dort lässt es sich lösen.</p>
       {/if}

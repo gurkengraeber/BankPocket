@@ -278,10 +278,11 @@ class SyncManager:
 
     def _speichern(self, conn_id: int, erg: FetchResult, ia: Interaktion, erstverbindung: bool) -> None:
         heute, jetzt = self.ctx.today(), self.ctx.now()
-        ziele = self.ctx.teilen.ziele(self.ctx.nr) if self.ctx.teilen else {}
         lieferungen: dict[int, tuple[AppContext, list]] = {}  # gemeinsame Kasse → [(Konto dort, Abgerufenes)]
         neues_konto = False
         with self.schreiben, self.ctx.session_factory() as s:
+            # erst mit der Sperre nachsehen: Ein Konto kann während des Abrufs in eine andere Kasse umgezogen sein
+            ziele = self.ctx.teilen.ziele(self.ctx.nr) if self.ctx.teilen else {}
             conn = s.get(Connection, conn_id)
             konten_info, neue_umsaetze, fehlt = [], 0, []
             for fa in erg.konten:
