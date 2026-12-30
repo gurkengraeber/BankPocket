@@ -4,7 +4,9 @@ Fast jede Zahl lässt sich antippen und führt zu den Buchungen dahinter. Ein kl
 
 ## Analysen
 
-- **Vermögen:** Verlauf über alle Konten, gestrichelt die Prognose aus den letzten 90 Tagen
+- **Vermögen:** Verlauf über alle Konten, gestrichelt die Prognose aus den letzten 90 Tagen. Der Verlauf lässt sich auf ein
+  einzelnes Konto umstellen
+- **Noch fällig im …:** welche Verträge in diesem Monat noch abgebucht werden und wie viel das zusammen ist
 - **Einnahmen und Ausgaben:** Umschalten zwischen Monat und Jahr, im Jahr mit Vergleich zum Vorjahr
 - **Kategorien:** als Torte. Ein Stück antippen, dann *Buchungen*
 - **Verlauf je Kategorie:** zwölf Monate mit Durchschnitt

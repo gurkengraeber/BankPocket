@@ -43,6 +43,9 @@ jeder Änderung und für Updates `scripts/pakete_aktualisieren.sh` ausführen (b
 | `bankpocket/api.py` | App, Anmeldeprüfung, Wahl der Kasse, Sicherheits-Header |
 | `bankpocket/routes/` | API-Routen je Thema |
 | `bankpocket/service.py`, `contracts.py`, `analysen.py` | Import, Einordnung, Vertragserkennung, Auswertungen |
+| `bankpocket/bereiche.py`, `rueckzahlungen.py`, `ausschluss.py` | Kosten nach Bereich, regelmäßige Rückzahlungen am Vertrag, dauerhaft nicht berücksichtigen |
+| `bankpocket/waehrung.py` | Währungen, in Summen zählt nur Euro |
+| `bankpocket/datenschutz.py`, `logos.py`, `logo_wahl.py` | Schalter für Abfragen nach außen, Logos holen und selbst wählen |
 | `bankpocket/lernen.py` | Lernen aus Korrekturen, ohne KI-Dienst |
 | `bankpocket/marken.json` | Marken aus dem OpenStreetMap-Index, erzeugt mit `scripts/marken_aktualisieren.py` |
 | `bankpocket/sync.py`, `scheduler.py` | Bankabrufe im Hintergrund und Zeitplan |
@@ -71,10 +74,15 @@ jeder Änderung und für Updates `scripts/pakete_aktualisieren.sh` ausführen (b
 - **Freigaben:** Hintergrund-Abrufe fordern bei Trade Republic bewusst keine neue Anmeldung an.
 - **Protokoll:** Das FinTS-Log enthält Kontodaten und bleibt auf `WARNING`.
 - **KI:** Gesendet werden nur Händlername und gekürzter Verwendungszweck, nie IBAN, Beträge oder Überweisungen an
-  Privatpersonen. Bei Fragen zu Buchungen gehen nur Frage, Datum und Kategorienamen raus.
+  Privatpersonen. Einzige Ausnahme: „Von der KI erkennen lassen“ schickt auf Knopfdruck genau diese Buchung, auch mit
+  privatem Namen. Bei Fragen zu Buchungen gehen nur Frage, Datum und Kategorienamen raus.
+- **Währung:** In Summen, Auswertungen und Verträgen zählt nur Euro, umgerechnet wird nicht. Neue Abfragen über Buchungen
+  filtern auf `TransactionRow.waehrung == EURO`, Summen über Konten auf `Account.waehrung`.
+- **Logos und fremde Kurse** nur holen, wenn `datenschutz.erlaubt(...)` es zulässt. „Hoher Datenschutz“ schaltet beides aus.
 - **Neue Verbindungen nach außen** gehören in die Tabelle „Was deinen Server verlässt“ in beiden READMEs. Der Browser
   lädt nur vom eigenen Server (Content-Security-Policy in `api.py`).
 - **Öffentliche Routen** stehen in `OEFFENTLICH` in `api.py`. Neue Einträge brauchen einen eigenen Schutz.
+  Bei gesperrter App antworten sonst nur die Routen in `TROTZ_SPERRE`.
 - **Tests** sprechen nie mit echten Banken. Für FinTS gibt es `tests/fints_fake.py`, andere Quellen, Datum und KI lassen
   sich über `create_app(...)` ersetzen.
 
@@ -109,6 +117,8 @@ Damit das Update nicht bricht:
 
 ## Doku mitziehen
 
+- **Bei jeder Änderung prüfen**, ob beide READMEs, `docs/FUNKTIONEN.md`, `docs/wiki/` und diese Datei noch stimmen, und
+  Abweichungen im selben PR beheben. Hierher gehören neue Module, Befehle und Stolperfallen, nicht jede neue Funktion.
 - Sichtbare Änderungen in `docs/AENDERUNGEN.md` eintragen, neueste zuerst.
 - `README.md` und `docs/README.en.md` immer zusammen ändern.
 - `docs/FUNKTIONEN.md` nennt Beschriftungen aus der App wörtlich. Bei Umbenennungen anpassen.

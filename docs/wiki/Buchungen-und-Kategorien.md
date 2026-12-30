@@ -21,6 +21,9 @@ Alles läuft auf deinem Server, eine KI brauchst du nicht:
 
 Tippe auf eine Buchung, um Kategorie, Tags, Notiz oder den Vertrag zu ändern. Suchen kannst du nach Text, Kategorie und Tag.
 
+Ein Tipp auf das Logo öffnet *Logo ändern*: Anbieter suchen, Internetadresse angeben, ein Bild hochladen oder das Symbol der
+Kategorie zeigen. Die Wahl gilt für alle Buchungen dieses Empfängers.
+
 ## Umbuchungen
 
 Überweisungen zwischen deinen eigenen Konten zählen weder als Ausgabe noch als Einnahme. BankPocket erkennt sie, wenn beide

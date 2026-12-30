@@ -76,16 +76,19 @@ Revolut, Commerzbank, Santander, bunq, Wise und PayPal · alles andere per [CSV-
   Dazu Warnung bei Preiserhöhung und überfälligen Zahlungen, eigene Verträge sammeln passende Buchungen ein.
   Gruppiert nach Bereich siehst du, was etwa die Wohnung im Monat kostet.
   Zahlt dein Mitbewohner seinen Teil zurück, steht am Vertrag dein eigener Anteil
-- **Analysen**: Vermögensverlauf mit Prognose, Monatsbilanz, Ausgaben nach Kategorie (Tortendiagramm) und nach
-  Tag – jede Zahl führt per Klick zu den Buchungen dahinter
+- **Analysen**: Vermögensverlauf mit Prognose (auch je Konto), Monatsbilanz, was in diesem Monat noch fällig ist,
+  Ausgaben nach Kategorie (Tortendiagramm) und nach Tag – jede Zahl führt per Klick zu den Buchungen dahinter
 - **Buchungen**: Suche nach Text, Kategorie und Tag; je Buchung Kategorie, Tags, Notiz, Umbuchung und
-  Vertragszuordnung; neue Buchungen bleiben markiert, bis du sie liest; unklare Buchungen ordnest du gesammelt zu
+  Vertragszuordnung; neue Buchungen bleiben markiert, bis du sie liest; unklare Buchungen ordnest du gesammelt zu.
+  Was nirgends mitzählen soll, stellst du auf „Nicht berücksichtigen“, auf Wunsch dauerhaft
+- **Mehrere Personen**: jede mit eigenem Passwort und eigenen Konten, dazu auf Wunsch
+  [gemeinsame Kassen](#häufige-fragen), etwa für ein Gemeinschaftskonto
 - **Kategorien** automatisch über eine große Händlerliste und den Buchungstext der Bank; BankPocket lernt aus
   deinen Korrekturen, direkt auf deinem Server. Bei Kartenzahlungen zählt auch die Händlerart der Karte. Eine KI
   brauchst du dafür nicht. Optional ordnet eine **KI**
   (Mistral oder ein eigener OpenAI-kompatibler Dienst, auch lokal) unbekannte Händler ein
 - **Web-App** in hellem oder dunklem Design: auf dem Handy wie eine App (mit Push-Benachrichtigungen), am PC als
-  Dashboard mit Kennzahlen
+  Dashboard mit Kennzahlen, auf Wunsch mit automatischer Sperre per PIN
 - **Datenschutz**: keine BankPocket-Cloud – PINs verschlüsselt auf deinem Server, bei FinTS-Banken Abruf direkt bei der
   Bank; [was nach außen geht](#was-deinen-server-verlässt), steht einzeln aufgelistet
 
@@ -285,8 +288,8 @@ Alles Wichtige liegt in `data/`:
 | Datei | Inhalt |
 |---|---|
 | `bankpocket.db` | Konten, Umsätze, Verträge, Einstellungen |
-| `zentrale.db` | Personen, Profilbilder, Passwörter, gemeinsame Kassen und Geräte für Push |
-| `kassen/<Nummer>/bankpocket.db` | Konten und Umsätze jeder weiteren Person |
+| `zentrale.db` | Personen, Profilbilder, Passwörter, gemeinsame Kassen, hochgeladene Logos und Geräte für Push |
+| `kassen/<Nummer>/bankpocket.db` | Konten und Umsätze jeder weiteren Person und jeder gemeinsamen Kasse |
 | `secret.key` | Schlüssel für die gespeicherten PINs – **ohne ihn sind die PINs nicht lesbar** |
 | `vapid_private.pem` | Schlüssel für Push-Benachrichtigungen |
 
@@ -509,7 +512,8 @@ PINs, Buchungen und der Inhalt der Bankdialoge stehen dort nicht.
   Ein früheres PayPal-Konto aus dem CSV-Import lässt sich beim Bearbeiten des Kontos mit dem neuen zusammenführen.
 - Die Consorsbank lässt sich über Enable Banking nicht verknüpfen (Stand Oktober 2026); sie läuft über FinTS.
 - ING und Consorsbank geben per Abruf nur 90 Tage heraus; Älteres kommt per CSV-Import.
-- Binance liefert nur Guthaben, keine einzelnen Umsätze.
+- Binance liefert nur Guthaben, keine einzelnen Umsätze. Der Verlauf früherer Tage ist eine Näherung.
+- Summen, Auswertungen und Verträge rechnen nur in Euro. Andere Währungen stehen daneben, umgerechnet wird nicht.
 - Sitzungen gelten 180 Tage und lassen sich nicht einzeln beenden; ein neues Passwort meldet alle Geräte
   dieser Person ab.
 - Die Bremse nach Fehlversuchen beim Login zählt je Name und wird bei einem Neustart zurückgesetzt.
@@ -547,17 +551,20 @@ Beschreibung der API (OpenAPI, nach Login): `/api/openapi.json`
 |---|---|
 | FinTS-Abruf, Freigabe, TAN-Verfahren | `bankpocket/fetchers/fints_source.py` |
 | Bankliste (BLZ → FinTS-Adresse) | `bankpocket/bankliste.py`, erzeugt mit `scripts/bankliste_bauen.py` aus [fints-institute-db](https://github.com/jhermsmeier/fints-institute-db) (CC0) |
-| Trade Republic, Bank Norwegian/N26/Revolut (Enable Banking), Binance, Splitwise | `bankpocket/fetchers/trade_republic.py`, `enablebanking.py`, `binance.py`, `splitwise.py` |
+| Trade Republic, Enable Banking, Binance, Splitwise | `bankpocket/fetchers/trade_republic.py`, `enablebanking.py`, `binance.py`, `splitwise.py` |
 | Abruf-Jobs, Status, Hinweise | `bankpocket/sync.py`, `bankpocket/notify.py` |
 | Zeitplan | `bankpocket/scheduler.py` |
 | Vertragserkennung, Kategorien | `bankpocket/contracts.py` |
+| Regelmäßige Rückzahlungen, dauerhaft nicht berücksichtigen | `bankpocket/rueckzahlungen.py`, `ausschluss.py` |
 | Umbuchungen paaren | `bankpocket/umbuchungen.py` |
+| Währungen (nur Euro zählt) | `bankpocket/waehrung.py` |
+| Personen, getrennte und gemeinsame Kassen | `bankpocket/personen.py`, `kassen.py`, `teilen.py`, `umzug.py` |
 | Logos | `bankpocket/logos.py`, eigene Wahl in `logo_wahl.py` |
 | CSV-Import (Kontoauszug, Depotübersicht) | `bankpocket/csv_import.py` |
 | Zahltag-Erkennung (Bankarbeitstage, Feiertage) | `bankpocket/zahltag.py` |
 | Lernen aus Korrekturen (ohne KI-Dienst) | `bankpocket/lernen.py` |
 | KI-Einordnung (Mistral oder OpenAI-kompatibel) | `bankpocket/ki.py` |
-| Auswertungen, Budgets | `bankpocket/analysen.py` |
+| Auswertungen, Budgets, Kosten nach Bereich | `bankpocket/analysen.py`, `bereiche.py` |
 | API | `bankpocket/api.py`, `bankpocket/routes/` |
 | Oberfläche (Svelte + Tailwind) | `frontend/src/` |
 
