@@ -80,16 +80,19 @@ Revolut, Commerzbank, Santander, bunq, Wise and PayPal · everything else by
   for price increases and overdue payments; your own contracts collect matching transactions.
   Grouped by area (“Nach Bereich”), they show what your home costs per month, for example.
   If your flatmate pays back their part, the contract shows your own share
-- **Analytics**: net worth over time with forecast, monthly balance, spending by category (pie chart) and by
-  tag – every number leads to the transactions behind it
+- **Analytics**: net worth over time with forecast (also per account), monthly balance, what is still due this month,
+  spending by category (pie chart) and by tag – every number leads to the transactions behind it
 - **Transactions**: search by text, category and tag; per transaction category, tags, note, internal transfer
-  and contract assignment; new transactions stay marked until you read them; unclear ones are sorted in bulk
+  and contract assignment; new transactions stay marked until you read them; unclear ones are sorted in bulk.
+  Transactions that should not count anywhere are set to “Nicht berücksichtigen”, permanently if you like
+- **Several people**: each with their own password and accounts, plus optional
+  [shared spaces](#frequently-asked-questions), for a joint account for example
 - **Categories** assigned automatically from a large merchant list and the bank's booking text; BankPocket learns
   from your corrections, right on your server. You do not need an AI
   for this. Optionally an **AI** (Mistral or your own OpenAI-compatible service, local ones
   included) classifies unknown merchants
 - **Web app** in a light or dark design: like an app on the phone (with push notifications), a dashboard with
-  key figures on the desktop
+  key figures on the desktop, with an optional automatic lock (PIN)
 - **Privacy**: no BankPocket cloud – PINs are stored encrypted on your server, FinTS banks are contacted directly;
   [everything that goes out](#what-leaves-your-server) is listed
 
@@ -292,8 +295,8 @@ Everything important is in `data/`:
 | File | Content |
 |---|---|
 | `bankpocket.db` | Accounts, transactions, contracts, settings |
-| `zentrale.db` | People, profile pictures, passwords, shared spaces and push devices |
-| `kassen/<number>/bankpocket.db` | Accounts and transactions of each additional person |
+| `zentrale.db` | People, profile pictures, passwords, shared spaces, uploaded logos and push devices |
+| `kassen/<number>/bankpocket.db` | Accounts and transactions of each additional person and each shared space |
 | `secret.key` | Key for the stored PINs – **without it the PINs cannot be read** |
 | `vapid_private.pem` | Key for push notifications |
 
@@ -478,7 +481,8 @@ transactions and the content of the bank dialogs are not in there.
   An earlier PayPal account from the CSV import can be merged into the new one when editing the account.
 - Consorsbank cannot be linked via Enable Banking (as of October 2026); it runs via FinTS.
 - ING and Consorsbank only return 90 days via sync; older data comes via CSV import.
-- Binance only provides balances, no individual transactions.
+- Binance only provides balances, no individual transactions. The history of earlier days is an approximation.
+- Totals, analytics and contracts use euros only. Other currencies are shown separately and are not converted.
 - Sessions last 180 days and cannot be ended individually; a new password logs out all devices of that person.
 - The throttle after failed logins counts per name and is reset on restart.
 - The interface is German only.

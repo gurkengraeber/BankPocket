@@ -27,8 +27,8 @@ viele mehr, eingerichtet wird es einmal mit `rclone config`. Hochgeladen wird nu
 | Datei in `data/` | Inhalt |
 |---|---|
 | `bankpocket.db` | Konten, Umsätze, Verträge, Einstellungen |
-| `zentrale.db` | Personen, Passwörter, gemeinsame Kassen |
-| `kassen/<Nummer>/bankpocket.db` | die Kassen weiterer Personen |
+| `zentrale.db` | Personen, Passwörter, gemeinsame Kassen, hochgeladene Logos |
+| `kassen/<Nummer>/bankpocket.db` | die Kassen weiterer Personen und die gemeinsamen Kassen |
 | `secret.key` | Schlüssel für die gespeicherten PINs. Ohne ihn sind sie nicht lesbar |
 | `vapid_private.pem` | Schlüssel für Push-Nachrichten |
 
