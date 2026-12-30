@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Hilfe bei Problemen
+    url: https://github.com/gurkengraeber/BankPocket#hilfe-bei-problemen
+    about: Häufige Meldungen und was dahintersteckt, etwa „PIN ungültig“ oder „Abruf unvollständig“
