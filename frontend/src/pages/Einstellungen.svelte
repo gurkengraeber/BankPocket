@@ -42,6 +42,8 @@
   let kiAdresse = $state('');
   let kiModell = $state('');
   let kiArbeitet = $state(false);
+  let kiOffen = $state<boolean | null>(null);
+  const kiSichtbar = $derived(kiOffen ?? !!ki?.letzte_meldung); // eingeklappt, außer die KI meldet einen Fehler
   let eigeneNamen = $state('');
   let namenArbeitet = $state(false);
 
@@ -304,8 +306,17 @@
     </div>
   {/if}
 
-  <h2 class="abschnitt">Kategorien mit KI</h2>
-  <div class="karte p-4">
+  <h2 class="abschnitt">Kategorien mit KI (optional)</h2>
+  <div class="karte overflow-hidden">
+    <button class="zeile" onclick={() => (kiOffen = !kiSichtbar)} aria-expanded={kiSichtbar}>
+      <span class="min-w-0 flex-1">
+        <span class="block text-[17px]">{ki?.eingerichtet ? 'KI-Dienst' : 'KI-Dienst einrichten'}</span>
+        <span class="block text-[13px] text-muted">{ki?.eingerichtet ? (ki.aktiv ? 'Ordnet nach jedem Abruf ein' : 'Eingerichtet, automatisch aus') : 'BankPocket ordnet auch ohne ein'}</span>
+      </span>
+      <ChevronRight size={20} class="text-faint transition-transform {kiSichtbar ? 'rotate-90' : ''}" />
+    </button>
+    {#if kiSichtbar}
+    <div class="p-4 pt-2">
     <div class="flex items-center justify-between gap-2 text-[15px] font-semibold">
       KI ordnet unbekannte Händler ein
       <Info label="Was an die KI geht" text="Gesendet werden nur Händlername und gekürzter Verwendungszweck, ohne IBAN, Beträge, Nummern und deinen Namen aus „Umbuchungen“. Schreibt ein Händler andere Namen in den Verwendungszweck, können sie mitgehen. Überweisungen an Privatpersonen bleiben auf deinem Server, bei Firmen geht nur der Name raus. Jeder Händler wird einmal gefragt." />
@@ -360,6 +371,8 @@
           </p>
         </form>
       {/if}
+    {/if}
+    </div>
     {/if}
   </div>
 

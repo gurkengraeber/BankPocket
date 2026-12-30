@@ -83,7 +83,8 @@ Revolut, Commerzbank, Santander, bunq, Wise and PayPal · everything else by
 - **Transactions**: search by text, category and tag; per transaction category, tags, note, internal transfer
   and contract assignment; new transactions stay marked until you read them; unclear ones are sorted in bulk
 - **Categories** assigned automatically from a large merchant list and the bank's booking text; BankPocket learns
-  from your corrections, right on your server. Optionally an **AI** (Mistral or your own OpenAI-compatible service, local ones
+  from your corrections, right on your server. You do not need an AI
+  for this. Optionally an **AI** (Mistral or your own OpenAI-compatible service, local ones
   included) classifies unknown merchants
 - **Web app** in a light or dark design: like an app on the phone (with push notifications), a dashboard with
   key figures on the desktop
@@ -253,7 +254,16 @@ its own certificate authority on `https://<BANKPOCKET_HOST>:8443`. The root cert
 
 ## 5. Categories with AI (optional)
 
-Under **Einstellungen → Kategorien mit KI**, store an API key from console.mistral.ai. After each sync Mistral
+**You do not need an AI.** BankPocket classifies transactions by itself from the start, entirely on your server:
+
+- A merchant list with around 2,700 brands from OpenStreetMap's free index, plus further keywords, recognises many
+  well-known chains and services.
+- BankPocket learns from your corrections: once you have classified a merchant, it also recognises it with a branch number
+  or city in the name. This needs no graphics card and runs on small devices too.
+- For entirely new merchants there are suggestions under “Unklare Buchungen” (unclear transactions), you pick once.
+
+An AI saves you manual work with unknown merchants and answers “Frage zu deinen Buchungen” (questions about your
+transactions). Under **Einstellungen → Kategorien mit KI**, store an API key from console.mistral.ai. After each sync Mistral
 then classifies the merchants that no rule recognises – each one only once.
 
 - Only the merchant name and a shortened payment reference are sent – no IBAN, amounts, balances, street addresses or

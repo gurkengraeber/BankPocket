@@ -12,6 +12,7 @@ Die wichtigsten Änderungen, neueste zuerst.
   auch mit Filialnummer, Ort oder abgekürztem Namen. Das gilt auch für vorhandene Buchungen ohne Kategorie. Für neue
   Händler stehen unter „Unklare Buchungen“ farbige Vorschläge. Was so erkannt wird, geht nicht mehr an die KI. Abschalten:
   *Einstellungen → Kategorien*.
+- Die KI ist in den Einstellungen eingeklappt und als optional gekennzeichnet. Zum Einordnen brauchst du sie nicht.
 - BankPocket kann sich nach 1, 5, 15 oder 60 Minuten ohne Nutzung sperren. Entsperrt wird mit einer PIN oder dem Passwort.
   Einschalten unter *Einstellungen → Automatisch sperren*, vorher bleibt alles wie bisher.
 - Bisherige Buchungen können in eine gemeinsame Kasse mit umziehen, samt Kategorien, Notizen und Verträgen. Beim Zuordnen
