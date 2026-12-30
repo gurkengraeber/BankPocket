@@ -388,7 +388,8 @@ KI; schau ihn dir an, bevor du Bankdaten einträgst. Bekannte Schwachpunkte:
 - `scripts/auto_deploy.sh` übernimmt neue Stände von GitHub, sobald die automatischen Tests bestehen. Angesehen hat sie dann noch niemand außer
   dem Betreiber des Repos. Wer das nicht will, aktualisiert von Hand.
 
-Lücke gefunden? Bitte nicht als öffentliches Issue mit Einzelheiten, sondern erst nur kurz um Kontakt bitten.
+Lücke gefunden? Bitte nicht als öffentliches Issue mit Einzelheiten, sondern erst nur kurz
+[um Kontakt bitten](https://github.com/gurkengraeber/BankPocket/issues/new?template=frage.yml).
 
 ## Was deinen Server verlässt
 
@@ -508,8 +509,8 @@ PINs, Buchungen und der Inhalt der Bankdialoge stehen dort nicht.
 
 ## Mitmachen
 
-Fehlerberichte und Erfahrungen mit weiteren Banken sind willkommen – am besten als Issue mit der „Meldung der
-Bank“ und dem Namen der Bank. Bitte **keine** Zugangsdaten, IBANs oder echten Kontoauszüge anhängen; die Tests
+Fehlerberichte und Erfahrungen mit weiteren Banken sind willkommen – am besten
+[als Issue](https://github.com/gurkengraeber/BankPocket/issues/new/choose) mit der „Meldung der Bank“ und dem Namen der Bank. Bitte **keine** Zugangsdaten, IBANs oder echten Kontoauszüge anhängen; die Tests
 laufen ausschließlich mit erfundenen Daten.
 
 ## Entwicklung

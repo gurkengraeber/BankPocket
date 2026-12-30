@@ -391,6 +391,8 @@ Known weak points: whoever takes over the running server can read everything inc
 factor for the login, so keep BankPocket on your home network or VPN; `scripts/auto_deploy.sh` installs new versions
 from GitHub as soon as the automatic tests pass, with nobody but the owner of the repository having looked at them.
 
+Found a vulnerability? Please do not post details in a public issue, just [ask for contact](https://github.com/gurkengraeber/BankPocket/issues/new?template=frage.yml) first.
+
 ## What leaves your server
 
 There is no BankPocket service and no usage tracking. Outgoing connections only go here:
@@ -477,8 +479,8 @@ transactions and the content of the bank dialogs are not in there.
 
 ## Contributing
 
-Bug reports and experience with further banks are welcome – ideally as an issue with the “Meldung der Bank” and
-the name of the bank. Please do **not** attach credentials, IBANs or real statements; the tests run exclusively
+Bug reports and experience with further banks are welcome – ideally [as an issue](https://github.com/gurkengraeber/BankPocket/issues/new/choose) with the
+“Meldung der Bank” and the name of the bank. The forms are in German, but you can write in English. Please do **not** attach credentials, IBANs or real statements; the tests run exclusively
 on made-up data.
 
 ## Development
