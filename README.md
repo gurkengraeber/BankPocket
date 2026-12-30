@@ -16,7 +16,7 @@
   <a href="https://github.com/gurkengraeber/BankPocket/commits/main"><img src="https://img.shields.io/github/last-commit/gurkengraeber/BankPocket?label=Aktualisiert&color=1f5fd0" alt="Zuletzt aktualisiert"></a>
 </p>
 
-<p align="center">Deutsch · <a href="docs/README.en.md">English</a></p>
+<p align="center">Deutsch · <a href="docs/README.en.md">English</a> · <a href="https://github.com/gurkengraeber/BankPocket/wiki">Wiki</a></p>
 
 # BankPocket
 
@@ -472,7 +472,8 @@ weiterführen. Was sich zuletzt getan hat, steht in den [Änderungen](docs/AENDE
 ## Funktionen im Detail
 
 Was hinter den einzelnen Seiten steckt – Verträge, „frei verfügbar“, Analysen, Sparen, Versicherungen, Umbuchungen,
-Kategorien – steht in [docs/FUNKTIONEN.md](docs/FUNKTIONEN.md).
+Kategorien – steht in [docs/FUNKTIONEN.md](docs/FUNKTIONEN.md). Schritt für Schritt erklärt es das
+[Wiki](https://github.com/gurkengraeber/BankPocket/wiki).
 
 ## Hilfe bei Problemen
 

@@ -112,5 +112,7 @@ Damit das Update nicht bricht:
 - Sichtbare Änderungen in `docs/AENDERUNGEN.md` eintragen, neueste zuerst.
 - `README.md` und `docs/README.en.md` immer zusammen ändern.
 - `docs/FUNKTIONEN.md` nennt Beschriftungen aus der App wörtlich. Bei Umbenennungen anpassen.
+- `docs/wiki/` ist die Quelle des GitHub-Wikis, eine Datei je Seite. `.github/workflows/wiki.yml` überträgt sie nach dem Merge
+  und überschreibt dabei, was direkt im Wiki geändert wurde. Neue Seiten in `_Sidebar.md` eintragen.
 - Haben sich gezeigte Seiten geändert, die Bilder mit `scripts/bildschirmfotos.py` neu erzeugen.
 - Den Hauptordner klein halten: neue Dateien in einen passenden Unterordner legen.

@@ -33,7 +33,7 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   Verlängerung, Vertragsnummer und eine Notiz ein. BankPocket rechnet daraus den letzten Kündigungstermin (ist er
   verpasst und der Vertrag verlängert sich, den der nächsten Runde). Mit „An die Kündigung erinnern“ kommt 30, 7 und 1 Tag
   vorher ein Hinweis; ohne Laufzeit (jederzeit kündbar) sofort.
-- **Versicherungen** (Schild-Symbol auf der Vertragsseite): alle bestätigten Verträge der Kategorie „Versicherung“
+- **Versicherungen** (eigener Reiter, am Handy „Versichert“): alle bestätigten Verträge der Kategorie „Versicherung“
   in einer Liste, jede mit ihren Kosten **pro Monat** – egal ob monatlich oder jährlich abgebucht wird. Oben die
   Summe und der nächste Kündigungstermin. Je Vertrag: die Art (aus den
   30 verbreitetsten, auch mehrere), **verwaltet über** (direkt, Makler, App wie Clark oder Getsafe, Vergleichsportal,
