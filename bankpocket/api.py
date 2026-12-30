@@ -14,7 +14,7 @@ from fastapi.encoders import ENCODERS_BY_TYPE
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import func, select, update
 
-from .auth import COOKIE, LoginBremse, person_im_token, pruefe_token
+from .auth import COOKIE, COOKIE_OFFEN, LoginBremse, ist_offen, person_im_token, pruefe_token
 from .config import Settings
 from .context import AppContext
 from .db import Connection, make_sessionmaker
@@ -45,6 +45,9 @@ BEENDEN_WARTEN = 90  # Sekunden, die ein laufender Abruf beim Beenden noch bekom
 OEFFENTLICH = {"/api/health", "/api/auth", "/api/login", "/api/logout", "/api/enablebanking/callback",
                "/api/einladung/pruefen", "/api/einladung/annehmen",  # geschützt durch den zufälligen Einladungslink
                "/api/einrichten", "/api/passwort-vergessen"}  # geschützt durch einen zufälligen Code
+# Geht auch bei gesperrter Oberfläche: entsperren und vor dem Abmelden die Push-Nachrichten abbestellen
+TROTZ_SPERRE = {("POST", "/api/entsperren"), ("POST", "/api/sperren"), ("DELETE", "/api/push/abo")}
+OHNE_KASSE = {"/api/entsperren", "/api/sperren", "/api/aktiv"}
 KASSE_KOPF = "x-kasse"  # Nummer der Kasse, für die eine Anfrage gilt
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
        "font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
@@ -170,6 +173,13 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
                 person = zentrale.betreiber(z)
             return person, zentrale.kassen(z, person.id)
 
+    def gesperrt(request: Request, person: Person | None) -> bool:
+        """Hat die Person eine automatische Sperre und dieses Gerät zu lange nicht benutzt?"""
+        if not (settings.auth and person and person.sperre_minuten):
+            return False
+        return not ist_offen(person.geheimnis.encode(), request.cookies.get(COOKIE_OFFEN), request.cookies[COOKIE],
+                             person.sperre_minuten)
+
     @app.middleware("http")
     async def sicherheit(request: Request, call_next):
         # Derselbe Pfad, nach dem auch die Route gewählt wird. request.url wird aus dem Host-Header gebaut, und den
@@ -178,9 +188,12 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
         person, erlaubt = wer_fragt(request) if pfad.startswith("/api/") else (None, [])
         if person is None and pfad.startswith("/api/") and pfad not in OEFFENTLICH:
             return JSONResponse({"detail": "Nicht angemeldet"}, status_code=401)
+        request.state.gesperrt = gesperrt(request, person)
+        if request.state.gesperrt and pfad not in OEFFENTLICH and (request.method, pfad) not in TROTZ_SPERRE:
+            return JSONResponse({"detail": "BankPocket ist gesperrt."}, status_code=423)
         if pfad.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS") and fremde_seite(request):
             return JSONResponse({"detail": "Anfrage von einer fremden Seite abgelehnt."}, status_code=403)
-        if not pfad.startswith("/api/") or pfad in OEFFENTLICH or pfad.startswith("/api/logo/"):
+        if not pfad.startswith("/api/") or pfad in OEFFENTLICH or pfad in OHNE_KASSE or pfad.startswith("/api/logo/"):
             kasse = None  # Anmeldung, Oberfläche und Logos hängen an keiner Kasse
         else:
             try:

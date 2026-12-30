@@ -359,6 +359,8 @@ Encrypting the server's disk as well protects you if the server is stolen.
 - Bank PINs and FinTS session data are encrypted (Fernet/AES), the key is kept separate from the database
 - Optionally the whole database is encrypted (SQLCipher, AES-256, see “Backups”)
 - Web app with password (scrypt), session cookie `HttpOnly` + `SameSite=Strict`, throttling after failed logins
+- Optional automatic lock after a period of inactivity, unlocked with a PIN or the password. While locked, the server returns no
+  data either
 - Several people: one database file per person, invitation links work once and for 24 hours. Whoever runs the server can
   still technically read everything, including the others' bank credentials
 - The browser loads scripts only from your own server (Content Security Policy); the database is readable only

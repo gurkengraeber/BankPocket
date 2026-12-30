@@ -202,4 +202,8 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
 - **Wiederherstellungscode**: Den ersten bekommst du bei der Einrichtung, einen neuen unter *Einstellungen → Wiederherstellungscode*.
   Mit ihm setzt du auf der Anmeldeseite unter *Passwort vergessen?* ein neues Passwort. Er gilt einmal, danach zeigt BankPocket
   den nächsten.
+- **Automatisch sperren**: *Einstellungen → Automatisch sperren* sperrt BankPocket nach 1, 5, 15 oder 60 Minuten ohne Nutzung, auf
+  allen Geräten dieser Person. Entsperrt wird mit dem Passwort oder einer PIN aus 4 bis 8 Ziffern. Nach fünf falschen PINs geht nur
+  noch das Passwort. *Jetzt sperren* sperrt sofort dieses Gerät. Abrufe laufen weiter, und Push-Nachrichten kommen auch bei
+  gesperrter App an.
 - **Passwort ändern**: *Einstellungen → Passwort ändern*. Alle anderen Geräte dieser Person werden abgemeldet.

@@ -6,6 +6,7 @@
   import { kasseFestlegen, kasseNr, kasseWechseln } from './lib/kasse';
   import { kategorienMerken } from './lib/kategorien';
   import { route } from './lib/router.svelte';
+  import { nutzungBeobachten, nutzungNeu } from './lib/sperre';
   import { auth } from './lib/store.svelte';
   import Analysen from './pages/Analysen.svelte';
   import Bereich from './pages/Bereich.svelte';
@@ -27,6 +28,7 @@
   import KontenSortieren from './pages/KontenSortieren.svelte';
   import KontoNeu from './pages/KontoNeu.svelte';
   import Login from './pages/Login.svelte';
+  import Sperre from './pages/Sperre.svelte';
   import Uebersicht from './pages/Uebersicht.svelte';
   import Unklar from './pages/Unklar.svelte';
   import Verbinden from './pages/Verbinden.svelte';
@@ -34,15 +36,29 @@
   import VertragDetail from './pages/VertragDetail.svelte';
   import Vertraege from './pages/Vertraege.svelte';
 
+  /** Beim Öffnen und nach dem Entsperren */
+  async function laden() {
+    const neu = await api('/auth');
+    if (!neu.sperre.gesperrt) {
+      kasseFestlegen(neu.kassen);
+      nutzungNeu();
+      try {
+        if (!neu.aktiv || neu.angemeldet) kategorienMerken(await api('/kategorien'));
+      } catch {
+        neu.angemeldet = false;
+      }
+    }
+    Object.assign(auth, neu);
+  }
+
   onMount(async () => {
     try {
-      Object.assign(auth, await api('/auth'));
-      kasseFestlegen(auth.kassen);
-      if (!auth.aktiv || auth.angemeldet) kategorienMerken(await api('/kategorien'));
+      await laden();
     } catch {
       auth.angemeldet = false;
     }
     auth.geprueft = true;
+    nutzungBeobachten(laden);
     // Klick auf eine Push-Benachrichtigung: der Service Worker schickt das Ziel
     navigator.serviceWorker?.addEventListener('message', (e) => {
       if (typeof e.data?.navigate !== 'string') return;
@@ -69,6 +85,8 @@
   <PasswortVergessen />
 {:else if auth.aktiv && !auth.angemeldet}
   <Login />
+{:else if auth.aktiv && auth.sperre.gesperrt}
+  <Sperre entsperrt={laden} />
 {:else}
   <div class="lg:pl-60">
   <main class="mx-auto min-h-dvh max-w-[480px] pb-32 lg:pb-12 lg:pt-4 {breit ? 'lg:max-w-[1080px]' : 'lg:max-w-[600px]'}">
