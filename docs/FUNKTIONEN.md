@@ -43,7 +43,7 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
 - **Geteilte Verträge**: In den Vertragsdaten unter „Wer zahlt?“ deinen Anteil wählen (WG-Miete, Familien-Abo).
   Dann zählt überall nur dein Teil: Vertragsübersicht, Versicherungen, Analysen, Budgets, Sparquote und „frei
   verfügbar“; an der Buchung steht „dein Anteil“. **Wichtig:** Was die anderen dir dafür überweisen, bei der
-  Buchung auf „Nicht berücksichtigen“ stellen – sonst zählt es zusätzlich als Einnahme. (Ohne eingetragenen Anteil
+  Buchung auf „Nicht berücksichtigen“ stellen, auf Wunsch gleich für alle künftigen – sonst zählt es zusätzlich als Einnahme. (Ohne eingetragenen Anteil
   geht es auch andersherum: den Eingang als „Rückzahlung“ in derselben Kategorie markieren.) Wer den Ausgleich über
   Splitwise führt, trägt dort nichts doppelt ein.
 - **Eigene Kategorien** gelten für Einnahmen und Ausgaben – „Anna“ für Geld von Anna lässt sich auch einer Zahlung
@@ -92,7 +92,12 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   Vertrag zu, auch künftige in der neuen Schreibweise; „Nein“ merkt sich die Ablehnung. Das alles läuft als feste
   Regeln bei jedem Abgleich mit, ganz ohne KI.
 - **Nicht berücksichtigen** (Schalter an jeder Buchung): Die Buchung zählt nirgends mit – weder bei „frei
-  verfügbar“ noch in Analysen und Budgets (z. B. Auslagen, die du zurückbekommst).
+  verfügbar“ noch in Analysen und Budgets (z. B. Auslagen, die du zurückbekommst). Darunter lässt sich das für alles von
+  derselben Person oder Firma festlegen: **„Jeden Betrag“** oder nur genau diesen. Das gilt für vorhandene und neue
+  Buchungen, etwa den Mietanteil, den dein Mitbewohner jeden Monat überweist. Ist der Eingang ein Vertrag, zählt er auch in
+  der Vertragsübersicht nicht mit und fehlt im Kalender. Einzelne Buchungen kannst du wieder mitzählen lassen. Löschst du
+  die Regel (an der Buchung oder unter *Kategorien und Regeln*), zählt wieder mit, was nur ihretwegen fehlte. Eingänge, die
+  du als „Rückzahlung“ markiert hast, lässt die Regel in Ruhe.
 - **Gekündigt**: Auf der Vertragsseite bei „Schon gekündigt?“ auf „Eintragen“ tippen – der Vertrag endet zum berechneten Termin, es wird
   nicht mehr erinnert, und danach plant BankPocket keine Abbuchung mehr ein. „An die Kündigung erinnern“ meldet sich bei
   Verträgen ohne feste Laufzeit eine Woche vor der nächsten Abbuchung.

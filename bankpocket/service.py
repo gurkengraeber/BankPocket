@@ -14,7 +14,7 @@ from decimal import Decimal
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, aliased
 
-from . import lernen
+from . import ausschluss, lernen
 from .contracts import (BEITRAG, FALLBACK, KEINE_IBAN, PRICE_CHANGE_THRESHOLD, SCHWANKENDE_ERTRAEGE, SCHWANKUNG_MAX, TURNI,
                         aehnlichkeit, compute_status, add_months, detect_contracts, haendler_schluessel, juengster_rhythmus, muster,
                         kasse_aktiv, naechster_termin, paypal_merchant, zuordnung)
@@ -72,7 +72,7 @@ def _kennungen(account: Account, bilden) -> list[str]:
     return out
 
 
-def _extern_speichern(session: Session, account: Account, t: Transaction, existing: set[str]) -> int:
+def _extern_speichern(session: Session, account: Account, t: Transaction, existing: set[str], ausschluesse: list) -> int:
     """Buchung mit stabiler ID der Quelle: neu anlegen, aktualisieren oder entfernen."""
     kennungen = _kennungen(account, lambda konto: _extern_hash(konto, t.extern_id))
     h = next((k for k in kennungen if k in existing), kennungen[0])
@@ -90,12 +90,14 @@ def _extern_speichern(session: Session, account: Account, t: Transaction, existi
         row.kategorie = row.kategorie or t.kategorie or None
         return 0
     existing.add(h)
-    session.add(TransactionRow(
+    neue = TransactionRow(
         account_id=account.id, buchungsdatum=t.buchungsdatum, betrag=t.betrag, gegenpartei=t.gegenpartei,
         iban_gegenpartei=t.iban_gegenpartei, verwendungszweck=t.verwendungszweck, glaeubiger_id=t.glaeubiger_id,
         mandatsreferenz=t.mandatsreferenz, hash=h, rohdaten=t.rohdaten, buchungstext=t.buchungstext,
         kategorie=t.kategorie or None, intern=t.intern,
-    ))
+    )
+    ausschluss.anwenden([neue], ausschluesse)
+    session.add(neue)
     return 1
 
 
@@ -130,6 +132,7 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
     - "abruf" (die ganze Historie wird nachgeholt): Buchungen aus CSV-Dateien stehen auch im Abruf, jede zählt einmal."""
     seen: Counter = Counter()
     neu = 0
+    ausschluesse = ausschluss.regeln(session)
     vorhanden = list(session.execute(select(
         TransactionRow.hash, TransactionRow.buchungsdatum, TransactionRow.betrag, TransactionRow.gegenpartei,
         TransactionRow.verwendungszweck, func.substr(TransactionRow.rohdaten, 1, 2) == "[[")  # so beginnt nur eine CSV-Zeile
@@ -139,7 +142,7 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
     kommt: set[str] = set()
     for t in txs:
         if t.extern_id:
-            neu += _extern_speichern(session, account, t, existing)
+            neu += _extern_speichern(session, account, t, existing, ausschluesse)
             continue
         ident = (t.buchungsdatum, t.betrag, t.gegenpartei, t.verwendungszweck)
         nr = uuid.uuid4().hex if eindeutig else seen[ident]
@@ -153,13 +156,15 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
         offen = _abgleichen(offen, [v for v in vorhanden if v[0] not in kommt], abgleich, uebernehmen,
                             unsicher if unsicher is not None else [])
     for h, t in offen:
-        session.add(TransactionRow(
+        neue = TransactionRow(
             account_id=account.id, buchungsdatum=t.buchungsdatum, betrag=t.betrag, gegenpartei=t.gegenpartei,
             iban_gegenpartei=t.iban_gegenpartei, verwendungszweck=t.verwendungszweck,
             glaeubiger_id=t.glaeubiger_id, mandatsreferenz=t.mandatsreferenz, hash=h, rohdaten=t.rohdaten,
             buchungstext=t.buchungstext, kategorie=t.kategorie or None, intern=t.intern,
             gesehen=eindeutig,  # selbst eingetragen: nicht als neu melden
-        ))
+        )
+        ausschluss.anwenden([neue], ausschluesse)
+        session.add(neue)
     return neu + len(offen)
 
 
@@ -387,6 +392,8 @@ def konten_zusammenfuehren(session: Session, quelle: Account, ziel: Account, tod
         if gleiche:
             paar = gleiche.pop(0)
             kennung, roh, paar_id = paar.hash, paar.rohdaten, paar.id
+            if paar.ausgeschlossen and not r.ausgeschlossen:
+                r.ausgeschlossen, r.ausschluss_id = True, paar.ausschluss_id
             for feld in _UEBERNEHMEN:  # was nur die Ziel-Buchung weiß, nicht verlieren
                 if not getattr(r, feld) and getattr(paar, feld):
                     setattr(r, feld, getattr(paar, feld))

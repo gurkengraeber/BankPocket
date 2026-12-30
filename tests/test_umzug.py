@@ -91,6 +91,21 @@ def test_buchungen_ziehen_mit_allem_um(lange):
     assert len(zeilen(app, nr)) == len(vorher)
 
 
+def test_regel_nicht_beruecksichtigen_zieht_mit(lange):
+    app, ich, _ = lange
+    k = gemeinsames(app)
+    cafe = next(t for t in zeilen(app, 1, k) if t.gegenpartei == "Beispielcafé")
+    ich.post("/api/ausschluesse", headers=kopf(1), json={"buchung_id": cafe.id})
+    nr = haushalt(ich)
+    teilen(app, ich, nr, 1, k, verlauf="mitnehmen")
+    Bank.konten[(1, 1)][1][3].append(b(0, -4, "Beispielcafé"))
+    abruf(app)
+    assert [t.ausgeschlossen for t in zeilen(app, nr) if t.gegenpartei == "Beispielcafé"] == [True] * 3
+    regel = ich.get("/api/kategorien", headers=kopf(nr)).json()["ausschluesse"][0]
+    # die von Hand gewählte bleibt, die beiden anderen fehlten nur wegen der Regel
+    assert ich.delete(f"/api/ausschluesse/{regel['id']}", headers=kopf(nr)).json() == {"zaehlt_wieder": 2}
+
+
 def test_quelle_aendert_umgezogene_buchung(lange):
     app, ich, _ = lange
     nr = haushalt(ich)

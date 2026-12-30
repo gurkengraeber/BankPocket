@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from .contracts import FALLBACK, NICHT_AUSGABEN, add_months, categorize, naechster_termin
 from .db import Account, Balance, Budget, ContractRow, TransactionRow, oberkategorien
-from . import zahltag
+from . import ausschluss, zahltag
 from .service import contract_status, euro
 
 
@@ -78,9 +78,10 @@ def gehalt_offen(s: Session, g: ContractRow, naechste: date, heute: date) -> dic
     """Was bis zum nächsten Gehalt noch erwartet wird: fällige Verträge und Sparpläne, dazu weitere regelmäßige
     Eingänge (nicht das Gehalt selbst)."""
     offen: dict[str, list[dict]] = {"einnahmen": [], "vertraege": [], "sparen": []}
+    ohne = ausschluss.vertraege(s)
     for c in s.scalars(select(ContractRow).where(ContractRow.entfernt.is_(False))):
         status, _ = contract_status(c, heute)
-        if (c.id == g.id or not c.gilt or status == "inaktiv"
+        if (c.id == g.id or c.id in ohne or not c.gilt or status == "inaktiv"
                 or c.naechste_faelligkeit >= max(naechste, heute + timedelta(days=1))):
             continue
         if c.typ == "einnahme":
@@ -512,8 +513,9 @@ def sparen(s: Session, heute: date, fenster: int = 6) -> dict:
                         "quote": float(uebrig / v["einnahmen"]) if v["einnahmen"] > 0 else None})
     volle = [v for v in verlauf[:-1] if v["einnahmen"] > 0][-fenster:]  # der laufende Monat ist noch nicht fertig
     ein = sum((v["einnahmen"] for v in volle), Decimal(0))
+    ohne = ausschluss.vertraege(s)
     plaene = [c for c in s.scalars(select(ContractRow).where(ContractRow.entfernt.is_(False), ContractRow.typ == "ausgabe"))
-              if c.gilt and c.kategorie in NICHT_AUSGABEN and contract_status(c, heute)[0] != "inaktiv"]
+              if c.gilt and c.id not in ohne and c.kategorie in NICHT_AUSGABEN and contract_status(c, heute)[0] != "inaktiv"]
     return {"verlauf": verlauf, "monate": len(volle), "von": volle[0]["monat"] if volle else None,
             "bis": volle[-1]["monat"] if volle else None,
             "quote": float(sum((v["uebrig"] for v in volle), Decimal(0)) / ein) if ein > 0 else None,

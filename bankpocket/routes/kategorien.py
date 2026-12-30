@@ -9,10 +9,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from .. import ki, lernen
+from .. import ausschluss, ki, lernen
 from ..alltagsworte import ALLTAGSWORTE, alltagskategorie
 from ..contracts import AUSGABEN_REGELN, BEITRAG, EINNAHMEN_REGELN, FALLBACK, categorize, paypal_merchant, regeln_setzen, zuordnung
-from ..db import (Account, Budget, ContractRow, KategorieRow, KiKategorieRow, RegelRow, TransactionRow, kv_get, kv_set,
+from ..db import (Account, AusschlussRow, Budget, ContractRow, KategorieRow, KiKategorieRow, RegelRow, TransactionRow, kv_get, kv_set,
                   oberkategorien)
 from ..service import _to_dataclass, sync_contracts
 from .deps import get_ctx, get_db
@@ -88,6 +88,7 @@ def kategorien(s: Session = Depends(get_db)):
         "emoji": {**_emoji_eingebaut(s), **{k.name: k.emoji for k in eigene}},
         "ober": oberkategorien(s),
         "regeln": [{"id": r.id, "stichwort": r.stichwort, "kategorie": r.kategorie, "typ": r.typ} for r in regeln],
+        "ausschluesse": [{"id": a.id, "name": a.name, "typ": a.typ, "betrag": a.betrag} for a in ausschluss.regeln(s)],
         "eingebaut": {k: v for k, v in {**AUSGABEN_REGELN, **EINNAHMEN_REGELN}.items()},
         "alltagsworte": {**ALLTAGSWORTE["ausgabe"], **ALLTAGSWORTE["einnahme"]},
     }
@@ -223,6 +224,42 @@ def regel_loeschen(regel_id: int, s: Session = Depends(get_db)):
     regeln_laden(s)
     lernen.laden(s)
     s.commit()
+
+
+class AusschlussIn(BaseModel):
+    buchung_id: int
+    nur_betrag: bool = False  # nur Buchungen in genau dieser Höhe
+
+
+@router.post("/ausschluesse", status_code=201)
+def ausschluss_anlegen(body: AusschlussIn, s: Session = Depends(get_db)):
+    """Buchungen wie diese nicht berücksichtigen: die vorhandenen und alle künftigen."""
+    t = s.get(TransactionRow, body.buchung_id)
+    if not t:
+        raise HTTPException(404, "Buchung nicht gefunden")
+    typ, schluessel = ausschluss.schluessel(t)
+    if not schluessel:
+        raise HTTPException(422, "Diese Buchung nennt keinen Namen, an dem sich weitere erkennen lassen.")
+    betrag = abs(t.betrag) if body.nur_betrag else None
+    regel = next((a for a in ausschluss.regeln(s) if (a.typ, a.schluessel, a.betrag) == (typ, schluessel, betrag)), None)
+    if regel is None:
+        regel = AusschlussRow(typ=typ, schluessel=schluessel, name=_haendler(t)[:200], betrag=betrag)
+        s.add(regel)
+        s.flush()
+    t.ausgeschlossen = True
+    geaendert = ausschluss.anwenden(s.scalars(select(TransactionRow)), [regel])
+    s.commit()
+    return {"id": regel.id, "geaendert": sum(not x.intern for x in geaendert)}
+
+
+@router.delete("/ausschluesse/{ausschluss_id}")
+def ausschluss_loeschen(ausschluss_id: int, s: Session = Depends(get_db)):
+    regel = s.get(AusschlussRow, ausschluss_id)
+    if not regel:
+        raise HTTPException(404, "Regel nicht gefunden")
+    zaehlt_wieder = ausschluss.loeschen(s, regel)
+    s.commit()
+    return {"zaehlt_wieder": zaehlt_wieder}
 
 
 # ---------- Unklare Buchungen: was weder Regel noch KI einordnen konnte ----------
