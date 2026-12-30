@@ -128,7 +128,7 @@ docker compose up -d --build
 docker compose exec -u bankpocket bankpocket python -m bankpocket.seed       # optional: Bargeld & Co. anlegen
 ```
 
-Dann im Heimnetz öffnen: `http://<IP-deines-Servers>:8000` und Name, Bild und Passwort festlegen. Den Einrichtungscode
+Dann im Heimnetz öffnen: `http://<IP-deines-Servers>:8000` und Name, Bild, Passwort und Datenschutz festlegen. Den Einrichtungscode
 dafür zeigt `docker compose logs bankpocket | grep Einrichtungscode` (er steht auch in `data/einrichtungscode.txt`). So kann
 niemand anderes im Netz die Einrichtung übernehmen (abschaltbar in der `.env` mit `BANKPOCKET_EINRICHTUNGSCODE=aus`). Am Ende bekommst du einen Wiederherstellungscode für den Fall, dass du
 das Passwort vergisst: bitte außerhalb des Servers aufbewahren.
@@ -401,10 +401,10 @@ Es gibt keinen BankPocket-Dienst und keine Nutzungsstatistik. Verbindungen nach 
 | Wohin | Was | Wann |
 |---|---|---|
 | Deine Bank (FinTS), Trade Republic, Binance, Splitwise | Zugangsdaten und Abfragen, direkt | nur für verbundene Konten |
-| Trade Republic | zusätzlich die ISINs aus deinen anderen Depots, um deren Kursverlauf zu holen | nur wenn Trade Republic verbunden ist |
+| Trade Republic | zusätzlich die ISINs aus deinen anderen Depots, um deren Kursverlauf zu holen | nur wenn Trade Republic verbunden ist; abschaltbar unter *Einstellungen → Datenschutz* |
 | Enable Banking | Umsätze und Salden laufen über diesen Zwischendienst | nur für Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal |
 | Weiterleitungsseite auf GitHub Pages | Freigabe-Code der Bank und die Adresse von BankPocket im Heimnetz; der Code gilt nur kurz und nur zusammen mit deinem privaten Schlüssel | bei jeder Freigabe über Enable Banking ohne HTTPS, wenn du die Seite dort als Redirect-URL eingetragen hast |
-| Google, ersatzweise DuckDuckGo | Internetadresse bekannter oder von dir angegebener Anbieter (z. B. `netflix.com`), um das Logo zu holen – daraus lässt sich ablesen, welche Anbieter bei dir vorkommen, aber keine Beträge oder Buchungen | je Anbieter einmal; abschaltbar unter *Einstellungen → Darstellung* |
+| Google, ersatzweise DuckDuckGo | Internetadresse bekannter oder von dir angegebener Anbieter (z. B. `netflix.com`), um das Logo zu holen – daraus lässt sich ablesen, welche Anbieter bei dir vorkommen, aber keine Beträge oder Buchungen | je Anbieter einmal; beim Einrichten wählbar, später unter *Einstellungen → Datenschutz* |
 | Mistral oder dein eigener KI-Dienst | Händlername, gekürzter Verwendungszweck und deine Kategorien; bei „Frage zu deinen Buchungen“ die Frage, das Datum und deine Kategorien | nur wenn du eine KI einrichtest |
 | Push-Dienst des Browsers | Ende-zu-Ende verschlüsselte Hinweise | nur mit eingeschaltetem Push |
 | Dein Sicherungsziel | verschlüsselte Sicherung | nur wenn eingerichtet |

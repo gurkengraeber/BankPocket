@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Bell, CircleAlert, Hourglass, Link2, Repeat, ScrollText, Smartphone, TrendingUp, TriangleAlert } from '@lucide/svelte';
+  import { Bell, CircleAlert, Copy, Hourglass, Link2, Repeat, ScrollText, Smartphone, TrendingUp, TriangleAlert } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import Header from '../components/Header.svelte';
   import Laden from '../components/Laden.svelte';
@@ -19,6 +19,7 @@
     rhythmus: [Repeat, 'text-accent bg-accent-soft'],
     gleicher_vertrag: [Link2, 'text-accent bg-accent-soft'],
     ueberfaellig: [Hourglass, 'text-warn bg-warn-soft'],
+    doppelt: [Copy, 'text-warn bg-warn-soft'],
     sicherung: [CircleAlert, 'text-neg bg-neg-soft'],
     kuendigen: [Hourglass, 'text-accent bg-accent-soft'],
   };

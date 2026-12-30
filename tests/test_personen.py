@@ -145,6 +145,7 @@ def test_logos_schaltet_der_betreiber_fuer_alle(zwei, monkeypatch):
     assert ich.get("/api/einstellungen").json()["logos"] is True
     assert anna.get("/api/einstellungen").json()["logos"] is None
     assert anna.put("/api/einstellungen/logos", json={"an": False}).status_code == 403
+    assert anna.put("/api/einstellungen/kurse", json={"an": False}).status_code == 403
     anna.get("/api/logo/netflix.com")
     assert ich.put("/api/einstellungen/logos", json={"an": False}).json() == {"logos": False}
     assert ich.get("/api/einstellungen").json()["logos"] is False

@@ -258,6 +258,26 @@ def test_splitwise_saldo_buchungen_und_analyse(umgebung):
         assert account_saldo(s, konto) == Decimal("27.50")  # EUR-Bilanzen; USD wird nicht vermischt
 
 
+@pytest.mark.parametrize("neu", [
+    ausgabe(10, "2026-09-20", "Pizza", "0.0", [("Anna", "0")]),
+    {**ausgabe(10, "2026-09-20", "Pizza", "0", [("Anna", "0")]), "users": [{"user": {"id": 2}, "net_balance": "0"}]},
+    {**ausgabe(10, "2026-09-20", "Pizza", "40.0", [("Anna", "-40")]), "currency_code": "USD"}])
+def test_splitwise_ausgabe_ohne_eigenen_anteil_faellt_weg(umgebung, neu):
+    ausgaben = [ausgabe(10, "2026-09-20", "Pizza", "40.0", [("Anna", "-40")]),
+                ausgabe(11, "2026-09-21", "Nicht meine", "0", [("Anna", "5"), ("Ben", "-5")])]
+    ctx, _ = umgebung({"splitwise": functools.partial(SplitwiseSource, http=splitwise_http(ausgaben))})
+    cid = verbindung(ctx, "splitwise", pin=KEY)
+
+    def betraege():
+        with ctx.session_factory() as s:
+            return list(s.scalars(select(TransactionRow.betrag)))
+    ctx.manager.ausfuehren(cid, interaktiv=True, erstverbindung=True)
+    assert betraege() == [40]
+    ausgaben[0] = neu
+    assert ctx.manager.ausfuehren(cid) == "ok"
+    assert betraege() == []
+
+
 def test_splitwise_falscher_schluessel(umgebung):
     ctx, _ = umgebung({"splitwise": functools.partial(SplitwiseSource, http=splitwise_http([]))})
     assert ctx.manager.ausfuehren(verbindung(ctx, "splitwise", pin="x" * 30), interaktiv=False) == "pin_falsch"
@@ -407,6 +427,7 @@ def test_trade_republic_liefert_kursverlauf_fuer_fremde_depots(umgebung):
     import asyncio
     from datetime import datetime, timezone
 
+    from bankpocket import datenschutz
     from bankpocket.db import Price
     from bankpocket.service import wertpapiere_ohne_verlauf
 
@@ -459,6 +480,11 @@ def test_trade_republic_liefert_kursverlauf_fuer_fremde_depots(umgebung):
         s.add(Price(symbol="FR0000000001", datum=date(2026, 9, 30), kurs=Decimal("243.7")))
         s.commit()
         assert wertpapiere_ohne_verlauf(s, cid) == ["FR0000000001", "LU0000000002"]
+    datenschutz.setzen(ctx, kurse=False)  # ausgeschaltet erfährt Trade Republic nichts von anderen Depots
+    assert ctx.manager.ausfuehren(cid, interaktiv=True, erstverbindung=True) == "ok"
+    with ctx.session_factory() as s:
+        assert s.scalar(select(func.count()).select_from(Price).where(Price.symbol == "FR0000000001")) == 1
+    datenschutz.setzen(ctx, kurse=True)
     assert ctx.manager.ausfuehren(cid, interaktiv=True, erstverbindung=True) == "ok"
     with ctx.session_factory() as s:
         kurse = dict(s.execute(select(Price.datum, Price.kurs).where(Price.symbol == "FR0000000001")).all())
@@ -496,3 +522,28 @@ def test_trade_republic_nach_dem_code_noch_app_bestaetigung(umgebung):
     threading.Thread(target=code_eingeben, daemon=True).start()
     assert ctx.manager.ausfuehren(cid, interaktiv=True, erstverbindung=True) == "ok"
     assert schritte == [("code", "123456"), ("app", None)]
+
+
+def _antwort(status: int) -> requests.Response:
+    r = requests.Response()
+    r.status_code = status
+    return r
+
+
+@pytest.mark.parametrize("fehler", [requests.HTTPError(response=_antwort(429)), ValueError("Too many requests")])
+def test_trade_republic_zu_viele_versuche_sperren_den_zugang_nicht(umgebung, fehler):
+    class Voll(FakeTR):
+        def initiate_weblogin(self):
+            raise fehler
+    szenario = TRSzenario()
+    szenario.sitzung_gueltig = False
+
+    class Quelle(FakeTRQuelle):
+        def __init__(self, **kw):
+            super().__init__(**kw)
+            self.api_factory = lambda **k: Voll(szenario, **k)
+    ctx, _ = umgebung({"trade_republic": Quelle})
+    cid = verbindung(ctx, "trade_republic", login="+491701234567", pin="1234")
+    assert ctx.manager.ausfuehren(cid, interaktiv=True) == "freigabe_noetig"
+    with ctx.session_factory() as s:
+        assert "zu viele Versuche" in s.get(Connection, cid).meldung

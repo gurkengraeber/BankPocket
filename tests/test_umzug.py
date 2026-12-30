@@ -248,3 +248,24 @@ def test_regelmaessige_rueckzahlung_zieht_mit(lange):
     v = ich.get(f"/api/contracts/{next(v['id'] for v in liste if 'Vermieter' in v['name'])}", headers=kopf(nr)).json()
     assert [x["betrag"] for x in v["rueckzahler"]] == [200] and v["mein_betrag"] == v["betrag"] + 200
     assert all(t.rueckzahlung_id for t in zeilen(app, nr) if t.gegenpartei == "Mia Mitbewohnerin")
+
+
+def test_offene_frage_nach_doppelter_buchung_zieht_mit_um(tmp_path):
+    from bankpocket.db import make_sessionmaker
+    from bankpocket.service import doppelte_fragen
+    sitzungen = [make_sessionmaker(f"sqlite:///{tmp_path / name}")() for name in ("a.db", "b.db")]
+    konten_ = [Account(name="Giro", quelle="ing", typ="giro", gruppe="Tägliche Konten") for _ in sitzungen]
+    for s, k in zip(sitzungen, konten_):
+        s.add(k)
+        s.flush()
+    q, z = sitzungen
+    gemeinsam = dict(account_id=konten_[0].id, buchungsdatum=HEUTE, betrag=-20)
+    datei = TransactionRow(**gemeinsam, gegenpartei="Bäckerei", hash="d")
+    q.add_all([TransactionRow(**{**gemeinsam, "betrag": -5}, gegenpartei="Kiosk", hash="k"), datei])
+    q.flush()
+    q.add(TransactionRow(**gemeinsam, gegenpartei="Apotheke", hash="a", doppelt_id=datei.id))
+    q.flush()
+    umzug.kopieren(q, konten_[0], z, konten_[1], HEUTE, regeln=False)
+    assert [(t.gegenpartei, v.gegenpartei) for t, v in doppelte_fragen(z)] == [("Apotheke", "Bäckerei")]
+    for s in sitzungen:
+        s.close()

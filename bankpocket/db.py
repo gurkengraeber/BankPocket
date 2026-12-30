@@ -129,6 +129,7 @@ class TransactionRow(Base):
     notiz: Mapped[str] = mapped_column(Text, default="")
     gegenbuchung_id: Mapped[int | None] = mapped_column(Integer)  # andere Seite einer Umbuchung (eigenes Konto)
     paar_nein: Mapped[str] = mapped_column(Text, default="")  # Buchungen, die der Nutzer als Gegenbuchung ablehnt
+    doppelt_id: Mapped[int | None] = mapped_column(Integer)  # vielleicht dieselbe wie diese aus einer CSV-Datei – nachfragen
     vertrag_fix: Mapped[bool] = mapped_column(Boolean, default=False)  # Vertragszuordnung vom Nutzer – bleibt so
     tags: Mapped[str] = mapped_column(Text, default="")  # frei vergebene Schlagworte, durch Komma getrennt
     ausgeschlossen: Mapped[bool] = mapped_column(Boolean, default=False)  # zählt nicht bei „frei verfügbar“
@@ -423,6 +424,18 @@ def fints_adressen_umziehen(engine: Engine) -> None:
                          .values(server_url=FINTS_UMZUEGE[alt], client_data_enc=None))
 
 
+def abruflimits_entsperren(engine: Engine) -> None:
+    """Früher galt ein erreichtes Abruflimit als gesperrter Zugang und blieb es, bis die Zugangsdaten neu eingetragen
+    wurden. Beide Quellen melden keine echte Sperre, nur FinTS tut das."""
+    for art, status in (("enablebanking", "fehler"), ("trade_republic", "freigabe_noetig")):
+        betroffen = (Connection.art == art, Connection.status == "gesperrt")
+        with engine.connect() as conn:  # wie oben: nur schreiben, wenn es etwas zu ändern gibt
+            if conn.scalar(select(Connection.id).where(*betroffen).limit(1)) is None:
+                continue
+        with engine.begin() as conn:
+            conn.execute(update(Connection).where(*betroffen).values(status=status))
+
+
 def make_sessionmaker(url: str, schluessel: str | None = None, basis: type[DeclarativeBase] = Base) -> sessionmaker:
     """basis: welche Tabellen die Datei hat (die einer Kasse oder die zentralen).
     schluessel: Schlüssel der verschlüsselten Datenbank (SQLCipher); ohne ihn bleibt sie ein normales SQLite."""
@@ -445,6 +458,7 @@ def make_sessionmaker(url: str, schluessel: str | None = None, basis: type[Decla
         ensure_schema(engine, basis)
         if basis is Base:
             fints_adressen_umziehen(engine)
+            abruflimits_entsperren(engine)
     except DatabaseError as e:
         if schluessel:
             raise DbSchluesselFehler("Der Datenbank-Schlüssel passt nicht zur Datenbank.") from e
@@ -469,9 +483,6 @@ def oberkategorien(session) -> dict[str, str]:
 def kv_get(session, key: str) -> str | None:
     row = session.get(KeyValue, key)
     return row.value if row else None
-
-
-LOGOS_AUS = "logos_aus"  # in der ersten Kasse, gilt für alle: keine neuen Logos aus dem Internet holen
 
 
 def kv_set(session, key: str, value: str) -> None:

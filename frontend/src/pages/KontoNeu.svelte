@@ -53,6 +53,9 @@
   let unsicher = $state<any[]>([]);
   let unsicherOffen = $state(false);
   let gewaehlt = $state<Record<string, boolean>>({});
+  // Wertpapiere einer Depotübersicht ohne Stückzahl oder Wert
+  let unlesbar = $state<string[]>([]);
+  let unlesbarOffen = $state(false);
   let importZiel = $state<number | null>(null);
   const auswahl = $derived(unsicher.filter((u) => gewaehlt[u.kennung]).map((u) => u.kennung));
 
@@ -89,10 +92,11 @@
     csvOffen = true;
   }
 
-  function hochladen(id: number, uebernehmen: string[] = []) {
+  function hochladen(id: number, uebernehmen: string[] = [], unvollstaendig = false) {
     const form = new FormData();
     form.append('file', datei![0]);
     if (uebernehmen.length) form.append('uebernehmen', uebernehmen.join(','));
+    if (unvollstaendig) form.append('unvollstaendig', 'true');
     return api(`/accounts/${id}/import?delimiter=${encodeURIComponent(trenner)}`, { form });
   }
 
@@ -112,8 +116,7 @@
     }
   }
 
-  async function importieren(e: SubmitEvent) {
-    e.preventDefault();
+  async function importieren(unvollstaendig = false) {
     if (!datei?.length) return;
     laeuft = true;
     try {
@@ -125,7 +128,14 @@
         const typ = quelle === 'norwegian' ? 'kreditkarte' : 'giro';
         id = (await api('/accounts', { body: { name: csvName, quelle, typ, gruppe: 'Tägliche Konten' } })).id;
       }
-      const r = await hochladen(id);
+      const r = await hochladen(id, [], unvollstaendig);
+      if (r.unlesbar?.length) {
+        if (csvKonto === 'neu') await api(`/accounts/${id}`, { method: 'DELETE' }); // noch leer, bei „Trotzdem“ neu
+        unlesbar = r.unlesbar;
+        csvOffen = false;
+        unlesbarOffen = true;
+        return;
+      }
       toast(r.depot ? `Depot mit ${r.importiert} Positionen importiert` : `${r.importiert} Buchungen importiert${r.duplikate ? `, ${r.duplikate} schon vorhanden` : ''}`);
       if (r.unsicher?.length) {
         importZiel = id;
@@ -248,7 +258,7 @@
 </Sheet>
 
 <Sheet bind:offen={csvOffen} titel="Kontoauszug importieren">
-  <form class="space-y-4" onsubmit={importieren}>
+  <form class="space-y-4" onsubmit={(e) => { e.preventDefault(); importieren(); }}>
     <div>
       <label class="label" for="c-konto">In welches Konto?</label>
       <select id="c-konto" class="feld appearance-none" bind:value={csvKonto}>
@@ -272,6 +282,20 @@
     </div>
     <button class="knopf-primaer w-full" disabled={!datei?.length || (csvKonto === 'neu' && !csvName) || laeuft}>Importieren</button>
   </form>
+</Sheet>
+
+<Sheet bind:offen={unlesbarOffen} titel="Depotübersicht unvollständig">
+  <p class="-mt-2 text-[14px] leading-relaxed text-muted">
+    Bei {unlesbar.length === 1 ? 'diesem Wertpapier' : 'diesen Wertpapieren'} fehlt in der Datei die Stückzahl oder der Wert. Es
+    wurde noch nichts geändert. Importierst du trotzdem, {unlesbar.length === 1 ? 'fehlt es' : 'fehlen sie'} im Bestand.
+  </p>
+  <div class="karte mt-4 divide-y divide-line overflow-hidden">
+    {#each unlesbar as name, i (i)}<div class="break-words px-4 py-3.5 text-[16px]">{name}</div>{/each}
+  </div>
+  <div class="mt-5 space-y-3">
+    <button class="knopf-primaer w-full" onclick={() => (unlesbarOffen = false)}>Nicht importieren</button>
+    <button class="knopf-sekundaer w-full" disabled={laeuft} onclick={() => importieren(true)}>Trotzdem importieren</button>
+  </div>
 </Sheet>
 
 <Sheet bind:offen={unsicherOffen} titel="Schon vorhanden?">

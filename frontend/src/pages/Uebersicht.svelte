@@ -91,8 +91,9 @@
           timer = undefined;
           laeuft = false;
           await laden();
-          const fehlgeschlagen = vs.filter((v: any) => v.live?.phase === 'fehler');
-          if (fehlgeschlagen.length) toast(`${fehlgeschlagen[0].name}: ${fehlgeschlagen[0].live.text}`, 'fehler');
+          // Auch ein unvollständiger oder übersprungener Abruf ist nicht aktuell
+          const offen = vs.find((v: any) => v.live?.phase === 'fehler') ?? vs.find((v: any) => v.status !== 'ok');
+          if (offen) toast(`${offen.name}: ${offen.meldung || offen.live?.text || 'nicht aktuell'}`, 'fehler');
           else toast('Alles aktuell');
         }
       } catch (e) {

@@ -9,14 +9,14 @@ from datetime import timedelta
 
 from sqlalchemy import func, select
 
-from . import ki
+from . import datenschutz, ki
 from .analysen import pruefe_budgets
 from .context import AppContext
 from .db import Account, Balance, Connection, TransactionRow, kv_get, kv_set
 from .fetchers.base import (Abgebrochen, AuswahlNoetig, FetchedAccount, FetchError, FetchResult, FreigabeNoetig, Interaktion,
                             PinFalsch, ZugangGesperrt)
 from .protokoll import fehlerart
-from .service import (GRUPPE_FUER_TYP, holdings_setzen, kurse_ergaenzen, markiere_interne_umbuchungen, melde_vertragsereignisse,
+from .service import (GRUPPE_FUER_TYP, doppelte_fragen, holdings_setzen, kurse_ergaenzen, markiere_interne_umbuchungen, melde_vertragsereignisse,
                       pruefe_kuendigungen, pruefe_ueberfaellig, salden_ergaenzen, saldo_setzen, speichere_transaktionen, sync_contracts,
                       wertpapiere_ohne_verlauf)
 
@@ -222,9 +222,13 @@ class SyncManager:
             tan_medium=conn.tan_medium, letzte_buchung=letzte, heute=self.ctx.today(),
             bei_freigabe=None if ia.interaktiv else bei_freigabe,
             arbeitsordner=self.ctx.settings.data_dir, verbindung_id=conn.id, bank=conn.bank, kasse=self.ctx.nr,
-            fremde_wertpapiere=wertpapiere_ohne_verlauf(s, conn.id) if conn.art == "trade_republic" else None,
+            fremde_wertpapiere=(wertpapiere_ohne_verlauf(s, conn.id)
+                                if conn.art == "trade_republic" and self._kurse_erlaubt() else None),
             verlauf_nachladen=conn.art == "binance" and self._verlauf_nachladen(s, conn),
         )
+
+    def _kurse_erlaubt(self) -> bool:
+        return datenschutz.erlaubt(self.ctx.teilen.kassen.erste if self.ctx.teilen else self.ctx, "kurse")
 
     def _verlauf_nachladen(self, s, conn: Connection) -> bool:
         """Fehlen in den letzten Wochen Tagesstände? Höchstens einmal am Tag nachfragen – die Abfrage ist bei Binance
@@ -362,12 +366,18 @@ class SyncManager:
                 with andere.aktiv(), andere.session_factory() as s:
                     ki.nachlauf(andere, s)
 
-    @staticmethod
-    def _konto_fuellen(s, acc: Account, fa: FetchedAccount, heute) -> int:
+    def _konto_fuellen(self, s, acc: Account, fa: FetchedAccount, heute) -> int:
         """Umsätze, Bestand und Kontostand übernehmen. Gibt die Zahl der neuen Umsätze zurück."""
         # Kommt die ganze Historie, können ältere Buchungen schon aus einer CSV-Datei da sein – mit anderem Text
         abgleich = "abruf" if fa.historie_offen is False else ""
         neu = speichere_transaktionen(s, acc, fa.transaktionen, abgleich=abgleich) if fa.transaktionen else 0
+        if abgleich and neu:
+            s.flush()
+            if n := sum(t.account_id == acc.id for t, _ in doppelte_fragen(s)):
+                self.ctx.notifier.hinweis(
+                    s, "doppelt", f"{acc.name}: {n} {'Buchung ist' if n == 1 else 'Buchungen sind'} vielleicht doppelt",
+                    "Tippe hier und vergleiche sie mit denen aus deiner CSV-Datei. Bis dahin zählen beide.",
+                    link="#/unklar", schluessel=f"doppelt|{acc.id}|{heute}", push=False)
         if fa.holdings is not None:
             holdings_setzen(s, acc, heute, fa.holdings)
         if fa.saldo_verlauf is not None:

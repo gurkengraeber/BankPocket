@@ -705,3 +705,47 @@ def test_teilbetrag_vom_bankkonto_gehoert_zum_hoeheren_einkauf(tmp_path, gutschr
     ([(2, "-100", "Laden"), (3, "-60", "Laden")], "-160")])  # schon ganz abgebucht
 def test_teilbetraege_werden_nur_bis_zur_hoehe_des_einkaufs_verbunden(tmp_path, giro, ausgaben):
     assert _paypal_abgleich(tmp_path, giro, [(0, "-100", "Laden")])[0] == Decimal(ausgaben)
+
+
+def test_abruflimit_ist_keine_sperre(tmp_path, schluessel):
+    """Meldet die Bank ihr Tageslimit, versucht es der nächste automatische Abruf ohne Zutun wieder."""
+    from datetime import datetime
+
+    from bankpocket.context import AppContext
+    from bankpocket.db import Connection, make_sessionmaker
+    from bankpocket.notify import Notifier
+    from bankpocket.config import Settings
+    from bankpocket.sync import SyncManager
+    from bankpocket.vault import Vault
+
+    _, pem = schluessel
+    normal, limit = api(), [True]
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if limit[0] and req.url.path.endswith("/transactions"):
+            return httpx.Response(429, json={"error": "ASPSP_RATE_LIMIT_EXCEEDED"})
+        return normal._transport.handler(req)
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    settings = Settings(data_dir=tmp_path, auth=False, scheduler=False)
+    S = make_sessionmaker(settings.db_url)
+    ctx = AppContext(settings=settings, session_factory=S, vault=Vault.from_file(settings.key_file),
+                     notifier=Notifier(S, tmp_path, "mailto:t@x", sender=lambda a, p: None, asynchron=False),
+                     today=lambda: date(2026, 9, 30), now=lambda: datetime(2026, 9, 30, 12), source_factory=None,
+                     quellen={"enablebanking": lambda **kw: EnableBankingSource(**kw, http=http)})
+    ctx.manager = SyncManager(ctx)
+    sitzung = {"session_id": "s1", "valid_until": "2099-01-01T00:00:00Z", "accounts": [
+        {"uid": "u1", "hash": "h1", "name": "Karte", "iban": None, "currency": "EUR", "typ": "CARD"}]}
+    with S() as s:
+        c = Connection(art="enablebanking", bank="norwegian", name="Bank Norwegian", blz="", server_url=REDIRECT,
+                       login_enc=ctx.vault.encrypt(APP_ID), pin_enc=ctx.vault.encrypt(pem),
+                       client_data_enc=ctx.vault.encrypt(json.dumps(sitzung)))
+        s.add(c)
+        s.commit()
+        cid = c.id
+    assert ctx.manager.ausfuehren(cid) == "fehler"
+    with S() as s:
+        assert "wenige Male am Tag" in s.get(Connection, cid).meldung
+    limit[0] = False
+    ctx.manager.automatisch_abrufen()
+    with S() as s:
+        assert s.get(Connection, cid).status == "ok"

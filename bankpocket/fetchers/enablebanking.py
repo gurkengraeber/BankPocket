@@ -26,7 +26,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 
 from ..models import Transaction
-from .base import (FetchedAccount, FetchError, FetchResult, FreigabeNoetig, Interaktion, PinFalsch, ZugangGesperrt)
+from .base import (FetchedAccount, FetchError, FetchResult, FreigabeNoetig, Interaktion, PinFalsch)
 
 log = logging.getLogger(__name__)
 
@@ -338,8 +338,9 @@ class EnableBankingSource:
     @staticmethod
     def _uebersetzen(e: "FehlerAntwort") -> FetchError:
         if e.status == 429:
-            return ZugangGesperrt("Die Bank erlaubt Abrufe ohne deine Mitwirkung nur wenige Male am Tag – "
-                                  "bitte später erneut versuchen.")
+            # Kein gesperrter Zugang: Das Limit läuft von selbst ab, der nächste Abruf versucht es wieder
+            return FetchError("Die Bank erlaubt Abrufe ohne deine Mitwirkung nur wenige Male am Tag. "
+                              "Der nächste Abruf versucht es wieder.")
         return e
 
     def _konten(self) -> list[FetchedAccount]:

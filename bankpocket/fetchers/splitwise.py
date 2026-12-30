@@ -63,7 +63,7 @@ class SplitwiseSource:
             while True:
                 seite = self._get("/get_expenses", {"dated_after": start.isoformat(), "limit": SEITE,
                                                     "offset": offset}).get("expenses", [])
-                buchungen += [t for t in (self._buchung(e, meine_id) for e in seite) if t]
+                buchungen += [self._buchung(e, meine_id) for e in seite]
                 if len(seite) < SEITE:
                     break
                 offset += SEITE
@@ -74,16 +74,14 @@ class SplitwiseSource:
         return FetchResult(konten=[konto])
 
     @staticmethod
-    def _buchung(e: dict, meine_id: int) -> Transaction | None:
-        if e.get("currency_code", "EUR") != "EUR":
-            return None
+    def _buchung(e: dict, meine_id: int) -> Transaction:
         def uid(u: dict):
             return u.get("user_id") or (u.get("user") or {}).get("id")
         ich = next((u for u in e.get("users", []) if uid(u) == meine_id), None)
         netto = Decimal(str((ich or {}).get("net_balance") or 0)).quantize(CENT)
-        geloescht = bool(e.get("deleted_at"))
-        if not geloescht and (ich is None or netto == 0):
-            return None
+        # Geht dich eine Ausgabe nicht (mehr) an, fällt sie weg wie eine gelöschte: Vielleicht steht sie noch mit dem
+        # früheren Anteil da. War sie nie da, passiert nichts.
+        geloescht = bool(e.get("deleted_at")) or netto == 0 or e.get("currency_code", "EUR") != "EUR"
         andere = [((u.get("user") or {}).get("first_name") or "").strip() for u in e.get("users", []) if uid(u) != meine_id]
         zahlung = bool(e.get("payment"))
         return Transaction(

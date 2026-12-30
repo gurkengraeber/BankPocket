@@ -2,7 +2,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from bankpocket import passwort
+from bankpocket import datenschutz, passwort
 from bankpocket.api import create_app
 from bankpocket.config import Settings
 from bankpocket.personen import MAX_BILD, Person
@@ -41,6 +41,23 @@ def test_ersteinrichtung_nur_mit_code_vom_server(tmp_path):
     anmelden(c.app)
     frisch(tmp_path)
     assert not datei.exists()
+
+
+def test_hoher_datenschutz_bei_der_einrichtung(tmp_path, monkeypatch):
+    monkeypatch.setattr("bankpocket.logos.abrufen", lambda *a: pytest.fail("fragt nach außen"))
+    c = TestClient(frisch(tmp_path / "a"))
+    online = lambda c: [c.get("/api/einstellungen").json()[was] for was in ("logos", "kurse")]  # noqa: E731
+    wahl = {"name": "Max", "passwort": PW, "hoher_datenschutz": True}
+    assert c.post("/api/einrichten", json={**wahl, "code": "falsch"}).status_code == 422
+    assert datenschutz.erlaubt(c.app.state.ctx, "logos")  # ohne den Code ändert niemand etwas
+    code = (tmp_path / "a" / "einrichtungscode.txt").read_text()
+    assert c.post("/api/einrichten", json={**wahl, "code": code}).status_code == 200
+    assert online(c) == [False, False] and c.get("/api/logo/netflix.com").status_code == 404
+    # später einzeln änderbar
+    assert c.put("/api/einstellungen/kurse", json={"an": True}).json() == {"kurse": True} and online(c) == [False, True]
+    # ohne die Wahl bleibt es wie bisher
+    c = TestClient(frisch(tmp_path / "b", einrichtungscode=False))
+    assert einrichten(c, "").status_code == 200 and online(c) == [True, True]
 
 
 def test_einrichtung_auf_dem_server_oder_ohne_anmeldung(tmp_path, monkeypatch):

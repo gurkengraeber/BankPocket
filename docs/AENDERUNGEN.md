@@ -6,6 +6,9 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Neu**
 
+- Hoher Datenschutz: Beim Einrichten wählst du, ob der Server Logos bei Google oder DuckDuckGo holt oder ob du sie selbst
+  hinzufügst. Hoher Datenschutz schaltet auch die Frage nach Kursverläufen anderer Depots bei Trade Republic aus. Bestehende
+  Installationen behalten ihre Einstellung. Ändern: *Einstellungen → Datenschutz*, dort steht jetzt auch „Logos online holen“.
 - Logos selbst wählen: Tippe in einem Vertrag oder einer Buchung auf das Logo. Du kannst suchen, eine Internetadresse
   angeben, ein Bild hochladen oder das Symbol der Kategorie zeigen. Bei einer Buchung gilt die Wahl für alle Buchungen des
   Empfängers. Der Rundfunkbeitrag zeigt nicht mehr von selbst einen nichtssagenden Pfeil.
@@ -57,7 +60,7 @@ Die wichtigsten Änderungen, neueste zuerst.
   Verwendungszweck weg. Dadurch bleiben mehr Händler ohne Vorschlag, die ordnest du selbst ein.
 - **Server-Log:** Suchbegriffe und Buchungsdaten in Fehlermeldungen werden nicht mehr mitgeschrieben. Ältere Einträge
   bleiben stehen, bis du das Log löschst (ohne Docker `bankpocket.log`).
-- **Logos:** Das Laden bei Google und DuckDuckGo lässt sich unter *Einstellungen → Darstellung* abschalten.
+- **Logos:** Das Laden bei Google und DuckDuckGo lässt sich unter *Einstellungen → Datenschutz* abschalten.
 
 **Updates**
 
@@ -69,6 +72,14 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Behoben**
 
+- Holt ein Abruf die ganze Historie nach, konnte eine Buchung fehlen, wenn aus einer CSV-Datei schon eine andere mit gleichem
+  Datum und Betrag da war. Jetzt bleiben beide stehen, und BankPocket fragt unter „Unklare Buchungen“ nach, ob es dieselbe ist.
+- **Enable Banking und Trade Republic:** Zu viele Abrufe oder Anmeldungen galten als gesperrter Zugang, bis du die
+  Zugangsdaten neu eingetragen hast. Bei Enable Banking versucht es jetzt der nächste Abruf wieder, bei Trade Republic
+  meldest du dich einfach später neu an. Bereits so gesperrte Verbindungen gibt das Update frei.
+- **Depotübersicht als CSV:** Fehlt bei einem Wertpapier Stückzahl oder Wert, fragt der Import nach. Bisher fiel es still weg.
+- „Alles aktuell“ erscheint nicht mehr, wenn ein Abruf unvollständig war.
+- **Splitwise:** Sinkt dein Anteil an einer Ausgabe nachträglich auf 0, zählt sie nicht mehr mit.
 - **DKB:** Der Abruf nutzt jetzt den neuen FinTS-Server der Bank (`https://fints.dkb.de/fints`), der bisher hinterlegte
   ist seit November 2024 abgelöst. Bestehende Verbindungen werden beim Update umgestellt, starte danach den Abruf einmal neu.
 - Kann eine Bank über FinTS den Kontostand liefern, die Umsätze aber nicht (oder umgekehrt), galt die Verbindung trotzdem

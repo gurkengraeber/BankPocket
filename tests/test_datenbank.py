@@ -164,3 +164,13 @@ def test_dkb_verbindung_zieht_auf_den_neuen_fints_server_um(tmp_path):
         assert (dkb.login_enc, dkb.pin_enc, dkb.status) == ("x", "y", "pin_falsch")  # PIN-Sperre bleibt
         assert (ing.server_url, ing.client_data_enc) == ("https://fints.ing.de/fints/", "sitzung")
     assert bankliste.nach_blz("12030000")["url"] == neu
+
+
+def test_fruehere_abruflimits_gelten_nicht_mehr_als_sperre(tmp_path):
+    url = f"sqlite:///{tmp_path / 'alt.db'}"
+    with make_sessionmaker(url)() as s:
+        for art in ("enablebanking", "trade_republic", "fints"):
+            s.add(Connection(art=art, bank="x", name=art, blz="", server_url="", login_enc="x", pin_enc="y", status="gesperrt"))
+        s.commit()
+    with make_sessionmaker(url)() as s:  # Neustart nach dem Update; bei FinTS bleibt die Sperre
+        assert [c.status for c in s.query(Connection).order_by(Connection.id)] == ["fehler", "freigabe_noetig", "gesperrt"]
