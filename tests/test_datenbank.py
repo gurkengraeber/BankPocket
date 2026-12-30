@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 pytest.importorskip("sqlcipher3.dbapi2")
 
-from bankpocket import backup, datenbank
+from bankpocket import backup, bankliste, datenbank
 from bankpocket.api import create_app
 from bankpocket.config import DbSchluesselFehler, Settings
 from bankpocket.db import Account, Connection, ist_klartext, make_sessionmaker
@@ -148,3 +148,19 @@ def test_verbindungsdiagnose_zeigt_nur_anmeldezustand(tmp_path):
     text = "\n".join(datenbank.verbindungen(settings))
     assert "trade_republic/trade_republic" in text and "freigabe_noetig" in text and "Abruf pausiert" in text
     assert "Streamflix" not in text and "Girokonto" not in text
+
+
+def test_dkb_verbindung_zieht_auf_den_neuen_fints_server_um(tmp_path):
+    alt, neu = "https://banking-dkb.s-fints-pt-dkb.de/fints30", "https://fints.dkb.de/fints"
+    url = f"sqlite:///{tmp_path / 'alt.db'}"
+    with make_sessionmaker(url)() as s:
+        for bank, adresse in (("dkb", alt), ("ing", "https://fints.ing.de/fints/")):
+            s.add(Connection(bank=bank, name=bank, blz="", server_url=adresse, login_enc="x", pin_enc="y",
+                             client_data_enc="sitzung", status="pin_falsch"))
+        s.commit()
+    with make_sessionmaker(url)() as s:  # Neustart nach dem Update
+        dkb, ing = s.query(Connection).order_by(Connection.id)
+        assert (dkb.server_url, dkb.client_data_enc) == (neu, None)
+        assert (dkb.login_enc, dkb.pin_enc, dkb.status) == ("x", "y", "pin_falsch")  # PIN-Sperre bleibt
+        assert (ing.server_url, ing.client_data_enc) == ("https://fints.ing.de/fints/", "sitzung")
+    assert bankliste.nach_blz("12030000")["url"] == neu
