@@ -436,6 +436,27 @@ def test_depotuebersicht_importieren(client):
     assert client.post(f"/api/accounts/{giro}/import", files={"file": ("depot.csv", DEPOT_CSV)}).status_code == 422
 
 
+def test_unvollstaendige_depotuebersicht_fragt_vor_dem_ersetzen(client):
+    acc = client.post("/api/accounts", json={"name": "Consors Depot", "quelle": "csv", "typ": "giro",
+                                             "gruppe": "Tägliche Konten"}).json()["id"]
+    def rein(datei, **form):
+        return client.post(f"/api/accounts/{acc}/import", files={"file": ("depot.csv", datei)}, data=form)
+    def bestand():
+        return [(p["name"], p["wert"]) for p in client.get(f"/api/accounts/{acc}/positionen").json()["positionen"]]
+    rein(DEPOT_CSV)
+    luecke = DEPOT_CSV.replace(b";200,00;EUR", b";n. a.;EUR")
+    assert luecke != DEPOT_CSV
+    r = rein(luecke).json()
+    assert (r["importiert"], r["unlesbar"]) == (0, ["RENTEN FONDS"])
+    assert bestand() == [("WELT ETF 1C", 500), ("RENTEN FONDS", 200)]  # nichts ersetzt
+    r = rein(luecke, unvollstaendig="true").json()
+    assert (r["importiert"], r["wert"]) == (1, 500)
+    assert bestand() == [("WELT ETF 1C", 500)]
+    alles = luecke.replace(b";500,00;EUR", b";n. a.;EUR")
+    assert rein(alles, unvollstaendig="true").status_code == 422
+    assert bestand() == [("WELT ETF 1C", 500)]
+
+
 def test_konto_loeschen(client):
     from bankpocket.db import Balance, Holding, TransactionRow
 
@@ -945,6 +966,57 @@ def test_csv_import_fragt_bei_abgerufenen_buchungen_nach(client):
     assert (r["importiert"], r["duplikate"], r["unsicher"]) == (1, 1, [])
     assert _namen(client, konto) == ["Apotheke", "BAECKEREI KARTE", "Kiosk"]
     assert upload(client, konto, datei)["unsicher"] == []  # beim nächsten Mal ist sie bekannt
+
+
+def _historie(client, konto, *zeilen):
+    """Der Abruf holt die ganze Historie nach. (Tag, Gegenpartei, Zweck[, IBAN]), jede über 20 Euro."""
+    from bankpocket.db import Account
+    from bankpocket.fetchers.base import FetchedAccount
+    from bankpocket.models import Transaction
+    ctx = client.app.state.ctx
+    with ctx.session_factory() as s:
+        neu = ctx.manager._konto_fuellen(s, s.get(Account, konto), FetchedAccount(
+            kontonummer="1", name="Giro", typ="giro", historie_offen=False, transaktionen=[
+                Transaction(date(2026, 9, tag), Decimal("-20"), wer, zweck, *iban) for tag, wer, zweck, *iban in zeilen]),
+            ctx.today())
+        s.commit()
+        return neu
+
+
+def test_nachgeholte_historie_laesst_keine_buchung_still_weg(client):
+    konto = make_account(client)
+    upload(client, konto, _csv(("20", "Bäckerei", "Brot", "-20,00"), ("21", "Kiosk", "Zeitung", "-20,00")))
+    abruf = [(20, "APOTHEKE KARTE", "Salbe"), (21, "TANKSTELLE", "Diesel")]
+    assert _historie(client, konto, *abruf) == 2
+    assert _namen(client, konto) == ["APOTHEKE KARTE", "Bäckerei", "Kiosk", "TANKSTELLE"]
+    fragen = client.get("/api/unklar").json()["doppelte"]
+    assert [(p["abgerufen"]["gegenpartei"], p["datei"]["gegenpartei"]) for p in fragen] == [
+        ("TANKSTELLE", "Kiosk"), ("APOTHEKE KARTE", "Bäckerei")]
+    hinweise = [h for h in client.get("/api/hinweise").json() if h["art"] == "doppelt"]
+    assert len(hinweise) == 1 and "2 Buchungen sind vielleicht doppelt" in hinweise[0]["titel"]
+
+    kiosk = fragen[0]["datei"]["id"]
+    client.patch(f"/api/buchungen/{kiosk}", json={"notiz": "Beispielnotiz"})
+    assert client.post(f"/api/buchungen/{fragen[0]['abgerufen']['id']}/doppelt", json={"gleich": True}).status_code == 200
+    assert client.post(f"/api/buchungen/{fragen[1]['abgerufen']['id']}/doppelt", json={"gleich": False}).status_code == 200
+    assert client.get("/api/unklar").json()["doppelte"] == []
+    assert _namen(client, konto) == ["APOTHEKE KARTE", "Bäckerei", "Kiosk"]
+    assert client.get(f"/api/buchungen/{kiosk}").json()["notiz"] == "Beispielnotiz"
+    assert _historie(client, konto, *abruf) == 0  # der nächste Abruf kennt beide
+    assert client.get("/api/unklar").json()["doppelte"] == []
+
+
+def test_nachgeholte_historie_erkennt_dieselbe_buchung_an_eindeutigen_angaben(client):
+    konto = make_account(client)
+    iban = "DE02100100100000000099"
+    kopf, *_ = _csv().decode().splitlines()
+    zeilen = [("20", "Beispielwerke", iban, "Abschlag"), ("21", "Muster Hausverwaltung Nord GmbH", "", "Nebenkosten"),
+              ("22", "Shop A", "", "Bestellung 4711 Beispiel"), ("23", "Bäckerei", "", "Brot")]
+    upload(client, konto, "\n".join([kopf, *(f"{t}.09.2026;{t}.09.2026;{wer};{i};;Lastschrift;{z};-20,00;EUR"
+                                             for t, wer, i, z in zeilen)]).encode())
+    assert _historie(client, konto, (20, "BW Vertrieb", "Rechnung", iban), (21, "MUSTER HAUSVERWALTUNG NO", "NK 09"),
+                     (22, "Zahlungsdienst B", "BESTELLUNG 4711 BEISPIEL"), (23, "BAECKEREI KARTE", "")) == 0
+    assert client.get("/api/unklar").json()["doppelte"] == []
 
 
 def test_csv_import_verwechselt_paypal_haendler_nicht(client):

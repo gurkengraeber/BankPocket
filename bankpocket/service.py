@@ -117,6 +117,18 @@ def _gleicher_name(a: tuple[str, str], b: tuple[str, str]) -> bool:
     return bool(wa and wb) and (wa <= wb or wb <= wa)
 
 
+def _gleiche_angaben(t: Transaction, v) -> bool:
+    """Eindeutige Hinweise auf dieselbe Buchung trotz anderem Namen: IBAN, Mandat, Verwendungszweck oder ein von der
+    Bank abgeschnittener Name."""
+    if (t.iban_gegenpartei and t.iban_gegenpartei == v[6]) or (t.mandatsreferenz and t.mandatsreferenz == v[7]):
+        return True
+    def glatt(text: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", (text or "").lower().translate(_UMLAUTE))
+    zweck, name, name_v = glatt(t.verwendungszweck), glatt(t.gegenpartei), glatt(v[3])
+    return (len(zweck) >= 12 and zweck == glatt(v[4])) or (
+        min(len(name), len(name_v)) >= 10 and (name.startswith(name_v) or name_v.startswith(name)))
+
+
 def speichere_transaktionen(session: Session, account: Account, txs: list[Transaction], eindeutig: bool = False,
                             abgleich: str = "", uebernehmen: Collection[str] = (),
                             unsicher: list[dict] | None = None) -> int:
@@ -129,16 +141,19 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
       andere Gegenpartei kann dieselbe oder eine eigene Buchung sein; ebenso eine aus einer früheren Datei mit
       gleicher Gegenpartei, aber anderem Text. Solche Zeilen werden nicht gespeichert, sondern in „unsicher“
       genannt; steht ihre Kennung beim nächsten Aufruf in „uebernehmen“, werden sie gespeichert.
-    - "abruf" (die ganze Historie wird nachgeholt): Buchungen aus CSV-Dateien stehen auch im Abruf, jede zählt einmal."""
+    - "abruf" (die ganze Historie wird nachgeholt): Buchungen aus CSV-Dateien stehen auch im Abruf, erkennbar dieselben
+      zählen einmal. Sonst wird die abgerufene gespeichert und mit „doppelt_id“ zur Rückfrage vorgemerkt."""
     seen: Counter = Counter()
     neu = 0
     ausschluesse = ausschluss.regeln(session)
     vorhanden = list(session.execute(select(
         TransactionRow.hash, TransactionRow.buchungsdatum, TransactionRow.betrag, TransactionRow.gegenpartei,
-        TransactionRow.verwendungszweck, func.substr(TransactionRow.rohdaten, 1, 2) == "[[")  # so beginnt nur eine CSV-Zeile
+        TransactionRow.verwendungszweck, func.substr(TransactionRow.rohdaten, 1, 2) == "[[",  # so beginnt nur eine CSV-Zeile
+        TransactionRow.iban_gegenpartei, TransactionRow.mandatsreferenz, TransactionRow.id)
         .where(TransactionRow.account_id == account.id)))
     existing = {v[0] for v in vorhanden}
     offen: list[tuple[str, Transaction]] = []
+    doppelt: dict[str, int] = {}
     kommt: set[str] = set()
     for t in txs:
         if t.extern_id:
@@ -154,7 +169,7 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
             offen.append((h, t))
     if abgleich and not eindeutig:
         offen = _abgleichen(offen, [v for v in vorhanden if v[0] not in kommt], abgleich, uebernehmen,
-                            unsicher if unsicher is not None else [])
+                            unsicher if unsicher is not None else [], doppelt)
     for h, t in offen:
         neue = TransactionRow(
             account_id=account.id, buchungsdatum=t.buchungsdatum, betrag=t.betrag, gegenpartei=t.gegenpartei,
@@ -162,6 +177,7 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
             glaeubiger_id=t.glaeubiger_id, mandatsreferenz=t.mandatsreferenz, hash=h, rohdaten=t.rohdaten,
             buchungstext=t.buchungstext, kategorie=t.kategorie or None, intern=t.intern,
             gesehen=eindeutig,  # selbst eingetragen: nicht als neu melden
+            doppelt_id=doppelt.get(h),
         )
         ausschluss.anwenden([neue], ausschluesse)
         session.add(neue)
@@ -169,8 +185,9 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
 
 
 def _abgleichen(offen: list[tuple[str, Transaction]], vorhanden: list, abgleich: str, uebernehmen: Collection[str],
-                unsicher: list[dict]) -> list[tuple[str, Transaction]]:
-    """Welche der noch unbekannten Buchungen sind wirklich neu? Jede vorhandene entspricht höchstens einer."""
+                unsicher: list[dict], doppelt: dict[str, int]) -> list[tuple[str, Transaction]]:
+    """Welche der noch unbekannten Buchungen sind wirklich neu? Jede vorhandene entspricht höchstens einer.
+    doppelt: Kennung → vorhandene CSV-Buchung, die vielleicht dieselbe ist (nur beim Abruf)."""
     datei = abgleich == "datei"
     fremd: dict[tuple, list] = {}  # Buchungen der anderen Herkunft: abgerufene bei einer Datei, CSV-Zeilen beim Abruf
     frueher: dict[tuple, list] = {}  # nur bei einer Datei: Zeilen aus früheren Dateien
@@ -181,7 +198,8 @@ def _abgleichen(offen: list[tuple[str, Transaction]], vorhanden: list, abgleich:
 
     def nehmen(liste: list, t: Transaction):
         """Die vorhandene Buchung mit derselben Gegenpartei – sie steht danach nicht mehr zur Wahl."""
-        treffer = next((v for v in liste if _gleicher_name((t.gegenpartei, t.verwendungszweck), (v[3], v[4]))), None)
+        treffer = next((v for v in liste if _gleicher_name((t.gegenpartei, t.verwendungszweck), (v[3], v[4]))
+                        or (not datei and _gleiche_angaben(t, v))), None)
         if treffer is not None:
             liste.remove(treffer)
         return treffer
@@ -208,8 +226,9 @@ def _abgleichen(offen: list[tuple[str, Transaction]], vorhanden: list, abgleich:
             neue.add(h)
         elif datei:  # welche der Zeilen gemeint ist, lässt sich nicht sagen: nach allen fragen
             fragen(h, t, uebrig[0])
-        else:
-            uebrig.pop()
+        else:  # beim Abruf ist niemand da, der gefragt werden kann: speichern und später klären, nie still weglassen
+            neue.add(h)
+            doppelt[h] = uebrig.pop(0)[8]
     return [(h, t) for h, t in offen if h in neue]
 
 
@@ -368,6 +387,33 @@ def loesch_folgen(session: Session, account: Account) -> dict:
     return {"buchungen": buchungen, "vertraege": len(vertraege), "beispiele": sorted(vertraege)[:4]}
 
 
+def doppelte_fragen(session: Session) -> list[tuple[TransactionRow, TransactionRow]]:
+    """Offene Fragen „Ist das dieselbe Buchung?“ als (abgerufen, aus einer CSV-Datei). Gibt es eine der beiden nicht
+    mehr, entfällt die Frage. Nummern gelöschter Zeilen vergibt SQLite neu, darum müssen Konto, Tag und Betrag passen."""
+    datei = aliased(TransactionRow)
+    return [(t, v) for t, v in session.execute(
+        select(TransactionRow, datei).join(datei, TransactionRow.doppelt_id == datei.id)
+        .where(datei.account_id == TransactionRow.account_id, datei.buchungsdatum == TransactionRow.buchungsdatum,
+               datei.betrag == TransactionRow.betrag, datei.id != TransactionRow.id)
+        .order_by(TransactionRow.buchungsdatum.desc(), TransactionRow.id))]
+
+
+def buchung_vereinen(session: Session, r: TransactionRow, paar: TransactionRow) -> None:
+    """Zweimal dieselbe Buchung: r bleibt mit Kategorie, Vertrag und Notiz, paar fällt weg. r bekommt dessen Kennung,
+    damit der nächste Abruf sie wiedererkennt und nichts doppelt anlegt."""
+    kennung, roh, paar_id = paar.hash, paar.rohdaten, paar.id
+    if paar.ausgeschlossen and not r.ausgeschlossen:
+        r.ausgeschlossen, r.ausschluss_id = True, paar.ausschluss_id
+    for feld in _UEBERNEHMEN:  # was nur die andere Buchung weiß, nicht verlieren
+        if not getattr(r, feld) and getattr(paar, feld):
+            setattr(r, feld, getattr(paar, feld))
+    session.delete(paar)
+    session.flush()
+    session.execute(update(TransactionRow).where(TransactionRow.gegenbuchung_id == paar_id)
+                    .values(gegenbuchung_id=r.id))
+    r.hash, r.rohdaten = kennung, roh or r.rohdaten
+
+
 _UEBERNEHMEN = ("kategorie", "contract_id", "notiz", "tags", "gegenbuchung_id", "iban_gegenpartei", "glaeubiger_id",
                 "mandatsreferenz", "buchungstext")
 
@@ -390,18 +436,7 @@ def konten_zusammenfuehren(session: Session, quelle: Account, ziel: Account, tod
                                   .order_by(TransactionRow.id))):
         gleiche = frei.get((r.buchungsdatum, r.betrag))
         if gleiche:
-            paar = gleiche.pop(0)
-            kennung, roh, paar_id = paar.hash, paar.rohdaten, paar.id
-            if paar.ausgeschlossen and not r.ausgeschlossen:
-                r.ausgeschlossen, r.ausschluss_id = True, paar.ausschluss_id
-            for feld in _UEBERNEHMEN:  # was nur die Ziel-Buchung weiß, nicht verlieren
-                if not getattr(r, feld) and getattr(paar, feld):
-                    setattr(r, feld, getattr(paar, feld))
-            session.delete(paar)
-            session.flush()
-            session.execute(update(TransactionRow).where(TransactionRow.gegenbuchung_id == paar_id)
-                            .values(gegenbuchung_id=r.id))
-            r.hash, r.rohdaten = kennung, roh or r.rohdaten
+            buchung_vereinen(session, r, gleiche.pop(0))
             doppelt += 1
         r.account_id = ziel.id
         uebernommen += 1

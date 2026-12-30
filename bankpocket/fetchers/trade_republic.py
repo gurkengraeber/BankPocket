@@ -17,13 +17,14 @@ from pathlib import Path
 from typing import Callable
 
 from ..models import Transaction
-from .base import (FetchedAccount, FetchedHolding, FetchError, FetchResult, FreigabeNoetig, Interaktion, PinFalsch,
-                   ZugangGesperrt)
+from .base import (FetchedAccount, FetchedHolding, FetchError, FetchResult, FreigabeNoetig, Interaktion, PinFalsch)
 from .fints_source import iban_gueltig
 
 log = logging.getLogger(__name__)
 
 CENT = Decimal("0.01")
+# Kommt nur bei der Anmeldung vor und läuft von selbst ab. Automatisch meldet sich BankPocket ohnehin nie neu an.
+ZU_VIELE_VERSUCHE = "Trade Republic meldet zu viele Versuche. Warte etwas und melde dich dann neu an."
 ERSTABRUF_TAGE = 730
 EMPFANG_TIMEOUT = 30  # Sekunden pro Timeline-Seite
 FREMDE_HOECHSTENS = 40  # so viele Wertpapiere aus anderen Depots je Abruf nachschlagen
@@ -113,11 +114,11 @@ class TradeRepublicSource:
         except requests.HTTPError as e:
             status = getattr(e.response, "status_code", None)
             if status == 429:
-                raise ZugangGesperrt("Trade Republic meldet zu viele Versuche – bitte später erneut anmelden.") from e
+                raise FreigabeNoetig(ZU_VIELE_VERSUCHE) from e
             raise FetchError(f"Trade Republic antwortet mit Fehler {status}.") from e
         except ValueError as e:  # pytr meldet Anmeldefehler als ValueError
             if "Too many" in str(e):
-                raise ZugangGesperrt("Trade Republic meldet zu viele Versuche – bitte später erneut anmelden.") from e
+                raise FreigabeNoetig(ZU_VIELE_VERSUCHE) from e
             raise FetchError(f"Trade Republic: {e}") from e
         except (OSError, asyncio.TimeoutError) as e:
             raise FetchError(f"Trade Republic nicht erreichbar: {e}") from e

@@ -174,11 +174,14 @@ DEPOT_SPALTEN = {
     "kurs": ["kurs", "aktueller kurs"],
     "wert": ["gesamtwert", "kurswert", "wert"],
 }
+_RE_WERTPAPIER = re.compile(r"[A-Z0-9]{6}|[A-Z]{2}[A-Z0-9]{9}\d")  # WKN oder ISIN
 _RE_EXPORTDATUM = re.compile(r"\b(\d{2}\.\d{2}\.\d{4})\b")
 
 
 def parse_depot(raw: bytes, delimiter: str = ";") -> dict | None:
-    """Eine Depotübersicht lesen: {"datum", "positionen": [{name, symbol, menge, kurs, einstand, wert}]}.
+    """Eine Depotübersicht lesen: {"datum", "positionen": [{name, symbol, menge, kurs, einstand, wert}], "unlesbar"}.
+    „unlesbar“ nennt Wertpapiere, bei denen Stückzahl oder Wert fehlen: Der Import ersetzt den Bestand, sie dürfen
+    darum nicht still wegfallen.
     None, wenn die Datei keine Positionsliste ist (dann ist es ein normaler Kontoauszug)."""
     lines = _decode(raw).splitlines()
     kopf = None
@@ -197,22 +200,25 @@ def parse_depot(raw: bytes, delimiter: str = ";") -> dict | None:
         return next((header.index(a) for a in DEPOT_SPALTEN[key] if a in header), None)
 
     idx = {k: spalte(k) for k in DEPOT_SPALTEN}
-    positionen = []
+    positionen, unlesbar = [], []
     for row in reader:
         def get(key: str) -> str:
             i = idx[key]
             return row[i].strip() if i is not None and i < len(row) else ""
-        if not get("symbol") or not get("menge"):
-            continue
+        if not get("menge") and not _RE_WERTPAPIER.fullmatch(get("symbol")):
+            continue  # Leer- und Summenzeilen
         try:
             menge, wert = parse_amount(get("menge")), parse_amount(get("wert"))
             kurs = parse_amount(get("kurs")) if get("kurs") else None
             einstand = parse_amount(get("einstand")) if get("einstand") else None
         except ValueError:
+            menge = None
+        if menge is None or not get("symbol"):
+            unlesbar.append(get("name") or get("symbol") or "Ohne Namen")
             continue
         positionen.append({"name": get("name") or get("symbol"), "symbol": get("symbol"), "menge": menge, "kurs": kurs,
                            "einstand": einstand, "wert": wert})
-    if not positionen:
+    if not positionen and not unlesbar:
         return None
     # Das Exportdatum steht im Kopf der Datei (z. B. „03.10.2026, 19:25:34“)
     datum = None
@@ -221,4 +227,4 @@ def parse_depot(raw: bytes, delimiter: str = ";") -> dict | None:
         if m:
             datum = parse_date(m.group(1))
             break
-    return {"datum": datum, "positionen": positionen}
+    return {"datum": datum, "positionen": positionen, "unlesbar": unlesbar}

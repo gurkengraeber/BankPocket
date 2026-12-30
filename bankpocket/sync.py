@@ -16,7 +16,7 @@ from .db import Account, Balance, Connection, TransactionRow, kv_get, kv_set
 from .fetchers.base import (Abgebrochen, AuswahlNoetig, FetchedAccount, FetchError, FetchResult, FreigabeNoetig, Interaktion,
                             PinFalsch, ZugangGesperrt)
 from .protokoll import fehlerart
-from .service import (GRUPPE_FUER_TYP, holdings_setzen, kurse_ergaenzen, markiere_interne_umbuchungen, melde_vertragsereignisse,
+from .service import (GRUPPE_FUER_TYP, doppelte_fragen, holdings_setzen, kurse_ergaenzen, markiere_interne_umbuchungen, melde_vertragsereignisse,
                       pruefe_kuendigungen, pruefe_ueberfaellig, salden_ergaenzen, saldo_setzen, speichere_transaktionen, sync_contracts,
                       wertpapiere_ohne_verlauf)
 
@@ -362,12 +362,18 @@ class SyncManager:
                 with andere.aktiv(), andere.session_factory() as s:
                     ki.nachlauf(andere, s)
 
-    @staticmethod
-    def _konto_fuellen(s, acc: Account, fa: FetchedAccount, heute) -> int:
+    def _konto_fuellen(self, s, acc: Account, fa: FetchedAccount, heute) -> int:
         """Umsätze, Bestand und Kontostand übernehmen. Gibt die Zahl der neuen Umsätze zurück."""
         # Kommt die ganze Historie, können ältere Buchungen schon aus einer CSV-Datei da sein – mit anderem Text
         abgleich = "abruf" if fa.historie_offen is False else ""
         neu = speichere_transaktionen(s, acc, fa.transaktionen, abgleich=abgleich) if fa.transaktionen else 0
+        if abgleich and neu:
+            s.flush()
+            if n := sum(t.account_id == acc.id for t, _ in doppelte_fragen(s)):
+                self.ctx.notifier.hinweis(
+                    s, "doppelt", f"{acc.name}: {n} {'Buchung ist' if n == 1 else 'Buchungen sind'} vielleicht doppelt",
+                    "Tippe hier und vergleiche sie mit denen aus deiner CSV-Datei. Bis dahin zählen beide.",
+                    link="#/unklar", schluessel=f"doppelt|{acc.id}|{heute}", push=False)
         if fa.holdings is not None:
             holdings_setzen(s, acc, heute, fa.holdings)
         if fa.saldo_verlauf is not None:

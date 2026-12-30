@@ -58,6 +58,14 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Behoben**
 
+- Holt ein Abruf die ganze Historie nach, konnte eine Buchung fehlen, wenn aus einer CSV-Datei schon eine andere mit gleichem
+  Datum und Betrag da war. Jetzt bleiben beide stehen, und BankPocket fragt unter „Unklare Buchungen“ nach, ob es dieselbe ist.
+- **Enable Banking und Trade Republic:** Zu viele Abrufe oder Anmeldungen galten als gesperrter Zugang, bis du die
+  Zugangsdaten neu eingetragen hast. Bei Enable Banking versucht es jetzt der nächste Abruf wieder, bei Trade Republic
+  meldest du dich einfach später neu an. Bereits so gesperrte Verbindungen gibt das Update frei.
+- **Depotübersicht als CSV:** Fehlt bei einem Wertpapier Stückzahl oder Wert, fragt der Import nach. Bisher fiel es still weg.
+- „Alles aktuell“ erscheint nicht mehr, wenn ein Abruf unvollständig war.
+- **Splitwise:** Sinkt dein Anteil an einer Ausgabe nachträglich auf 0, zählt sie nicht mehr mit.
 - **DKB:** Der Abruf nutzt jetzt den neuen FinTS-Server der Bank (`https://fints.dkb.de/fints`), der bisher hinterlegte
   ist seit November 2024 abgelöst. Bestehende Verbindungen werden beim Update umgestellt, starte danach den Abruf einmal neu.
 - Kann eine Bank über FinTS den Kontostand liefern, die Umsätze aber nicht (oder umgekehrt), galt die Verbindung trotzdem
