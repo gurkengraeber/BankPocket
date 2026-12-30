@@ -74,6 +74,7 @@ def test_bestehende_installation_wird_uebernommen(tmp_path):
     c = anmelden(app)  # gleiches Passwort, kein Name
     assert c.get("/api/auth").json() == {"aktiv": True, "passwort_gesetzt": True, "einrichtungscode_noetig": True,
                                          "angemeldet": True, "name_noetig": False,
+                                         "sperre": {"minuten": 0, "pin": False, "gesperrt": False},
                                          "kassen": [{"nr": 1, "name": "Privat", "gemeinsam": False}],
                                          "person": {"id": 1, "name": "", "betreiber": True, "bild": None,
                                                     "wiederherstellung": False}}

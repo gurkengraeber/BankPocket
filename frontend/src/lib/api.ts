@@ -29,6 +29,10 @@ export async function api<T = any>(pfad: string, opt: Optionen = {}): Promise<T>
     auth.angemeldet = false;
     throw new ApiFehler(401, 'Bitte melde dich an.');
   }
+  if (res.status === 423) {
+    auth.sperre.gesperrt = true;
+    throw new ApiFehler(423, 'BankPocket ist gesperrt.');
+  }
   if (!res.ok) {
     const daten = await res.json().catch(() => ({}));
     const detail = typeof daten.detail === 'string' ? daten.detail : 'Etwas ist schiefgelaufen.';

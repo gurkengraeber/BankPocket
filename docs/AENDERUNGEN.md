@@ -6,6 +6,8 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Neu**
 
+- BankPocket kann sich nach 1, 5, 15 oder 60 Minuten ohne Nutzung sperren. Entsperrt wird mit einer PIN oder dem Passwort.
+  Einschalten unter *Einstellungen → Automatisch sperren*, vorher bleibt alles wie bisher.
 - Bisherige Buchungen können in eine gemeinsame Kasse mit umziehen, samt Kategorien, Notizen und Verträgen. Beim Zuordnen
   eines Kontos wählst du „Mitnehmen“, bei schon zugeordneten Konten geht es über den Stift im Konto. Holst du ein Konto zurück
   oder wird die Kasse aufgelöst, bekommt deine eigene Kasse eine Kopie aller Buchungen.
