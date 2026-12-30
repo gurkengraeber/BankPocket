@@ -17,12 +17,13 @@ from typing import Callable
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text, delete, select, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
-from .auth import hash_passwort
+from .auth import hash_passwort, pruefe_passwort
 from .config import Settings
 from .db import PushSubscription, kv_get, make_sessionmaker
 
 EINLADUNG_STUNDEN = 24
 MIN_PASSWORT = 10
+MAX_PIN_FEHLER = 5  # danach hilft nur noch das Passwort: Eine kurze PIN wäre sonst bald erraten
 DATEI = "zentrale.db"
 CODE_DATEI = "einrichtungscode.txt"
 # ohne 0/O, 1/I/L – die Codes werden auch von Hand abgeschrieben
@@ -46,7 +47,15 @@ class Person(ZentraleBase):
     einladung_bis: Mapped[datetime | None] = mapped_column(DateTime)
     wiederherstellung_hash: Mapped[str | None] = mapped_column(String(64))  # SHA-256, nie der Code selbst
     bild_stand: Mapped[str | None] = mapped_column(String(16))  # wechselt mit jedem Bild; leer: keins
+    # Automatische Sperre. Dürfen leer sein, damit auch der vorige Stand noch Personen anlegen kann
+    sperre_minuten: Mapped[int | None] = mapped_column(Integer)  # leer oder 0: nie
+    pin_hash: Mapped[str | None] = mapped_column(Text)
+    pin_fehler: Mapped[int | None] = mapped_column(Integer)
     erstellt_am: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    @property
+    def pin_gilt(self) -> bool:
+        return bool(self.pin_hash) and (self.pin_fehler or 0) < MAX_PIN_FEHLER
 
 
 class PersonenBild(ZentraleBase):
@@ -244,6 +253,19 @@ class Zentrale:
             p.name = self._name_frei(z, name, ausser=p.id)
             z.commit()
             return p.name
+
+    def pin_pruefen(self, person_id: int, pin: str) -> bool:
+        with self._lock, self.session_factory() as z:
+            p = z.get(Person, person_id)
+            if not p.pin_gilt:
+                raise PersonenFehler("Bitte gib dein Passwort ein.")
+            p.pin_fehler = (p.pin_fehler or 0) + 1  # vor dem Prüfen gespeichert, ein Neustart setzt es nicht zurück
+            z.commit()
+            if not pruefe_passwort(pin, p.pin_hash):
+                return False
+            p.pin_fehler = 0
+            z.commit()
+            return True
 
     def bild_setzen(self, person_id: int, jpeg: bytes | None) -> str | None:
         """Profilbild ersetzen oder (None) löschen. Gibt den neuen Stand zurück."""

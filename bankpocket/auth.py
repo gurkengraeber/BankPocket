@@ -10,6 +10,8 @@ import threading
 import time
 
 COOKIE = "bp_session"
+COOKIE_OFFEN = "bp_offen"  # wann dieses Gerät zuletzt benutzt wurde, für die automatische Sperre
+SPERRE_NACHLAUF = 30  # Sekunden: Die Oberfläche meldet Nutzung nur alle paar Sekunden
 SESSION_TAGE = 180
 MAX_FEHLVERSUCHE = 5
 MAX_FEHLVERSUCHE_GESAMT = 50
@@ -52,6 +54,23 @@ def pruefe_token(secret: bytes, token: str | None, jetzt: float | None = None) -
         return hmac.compare_digest(signatur.encode(), erwartet.encode()) and int(ablauf) > (jetzt or time.time())
     except ValueError:
         return False
+
+
+def _offen_signatur(secret: bytes, zeit: str, sitzung: str) -> str:
+    return hmac.new(secret, f"offen.{zeit}.{sitzung}".encode(), hashlib.sha256).hexdigest()
+
+
+def erzeuge_offen(secret: bytes, sitzung: str) -> str:
+    """Bestätigt, dass genau diese Sitzung gerade benutzt wird. Mit jeder gemeldeten Nutzung kommt ein neuer."""
+    zeit = str(int(time.time()))
+    return f"{zeit}.{_offen_signatur(secret, zeit, sitzung)}"
+
+
+def ist_offen(secret: bytes, token: str | None, sitzung: str, minuten: int) -> bool:
+    zeit, _, signatur = (token or "").partition(".")
+    if not hmac.compare_digest(signatur.encode(), _offen_signatur(secret, zeit, sitzung).encode()):
+        return False
+    return time.time() - int(zeit) <= minuten * 60 + SPERRE_NACHLAUF
 
 
 class LoginBremse:

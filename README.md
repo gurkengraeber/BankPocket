@@ -352,6 +352,7 @@ Die Server-Festplatte zusätzlich zu verschlüsseln schützt bei Diebstahl des S
 - Bank-PINs und FinTS-Sitzungsdaten verschlüsselt (Fernet/AES), Schlüssel getrennt von der Datenbank
 - Auf Wunsch die ganze Datenbank verschlüsselt (SQLCipher, AES-256, siehe „Datensicherung“)
 - Web-App mit Passwort (scrypt), Session-Cookie `HttpOnly` + `SameSite=Strict`, Bremse nach Fehlversuchen
+- Auf Wunsch automatische Sperre nach Zeit ohne Nutzung, mit PIN oder Passwort. Gesperrt gibt auch der Server keine Daten heraus
 - Ersteinrichtung im Browser nur mit einem Code, der auf dem Server steht. Vom Wiederherstellungscode liegt nur ein Hash in der
   Datenbank, er gilt einmal
 - Mehrere Personen: je Person eine eigene Datenbankdatei, Einladungslinks gelten einmal und 24 Stunden. Wer den Server

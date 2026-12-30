@@ -12,6 +12,7 @@ export const auth = $state({
   einrichtungscode_noetig: true,
   name_noetig: false, // erst ab der zweiten Person
   person: null as null | { id: number; name: string; betreiber: boolean; bild: string | null; wiederherstellung: boolean },
+  sperre: { minuten: 0, pin: false, gesperrt: false }, // automatische Sperre, 0 Minuten: nie
   kassen: [] as Kasse[], // die eigene zuerst, dann die gemeinsamen
 });
 
@@ -36,6 +37,7 @@ export function toast(text: string, art: 'ok' | 'fehler' = 'ok') {
 }
 
 export function fehler(e: unknown) {
+  if (auth.sperre.gesperrt) return; // der Sperrbildschirm sagt schon alles
   toast(e instanceof Error ? e.message : String(e), 'fehler');
 }
 

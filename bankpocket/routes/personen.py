@@ -1,11 +1,13 @@
 """Anmeldung, Einladungen und die Verwaltung der Personen."""
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from ..auth import COOKIE, SESSION_TAGE, erzeuge_token, pruefe_passwort
+from ..auth import COOKIE, COOKIE_OFFEN, SESSION_TAGE, erzeuge_offen, erzeuge_token, hash_passwort, pruefe_passwort
 from ..personen import MAX_BILD, Person, PersonenFehler, neue_wiederherstellung, passwort_setzen
 from .deps import betreiber_noetig
 
@@ -49,6 +51,20 @@ class CodeIn(BaseModel):
     passwort: str = Field(max_length=1000)
 
 
+class SperreIn(BaseModel):
+    minuten: Literal[0, 1, 5, 15, 60]  # 0: nie
+
+
+class PinIn(BaseModel):
+    passwort: str = Field(max_length=1000)
+    pin: str | None = Field(pattern=r"^[0-9]{4,8}$")  # None: PIN entfernen
+
+
+class EntsperrenIn(BaseModel):
+    pin: str | None = Field(default=None, max_length=20)
+    passwort: str = Field(default="", max_length=1000)
+
+
 class ProfilIn(BaseModel):
     name: str = Field(max_length=60)
 
@@ -58,10 +74,20 @@ class PersonIn(BaseModel):
     eigener_name: str | None = Field(default=None, max_length=60)
 
 
-def _anmelden(request: Request, response: Response, p: Person) -> None:
+def _cookie(request: Request, response: Response, name: str, wert: str) -> None:
     https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
-    response.set_cookie(COOKIE, erzeuge_token(p.id, p.geheimnis.encode()), max_age=SESSION_TAGE * 86400, httponly=True,
-                        samesite="strict", secure=https, path="/")
+    response.set_cookie(name, wert, max_age=SESSION_TAGE * 86400, httponly=True, samesite="strict", secure=https, path="/")
+
+
+def _offen_halten(request: Request, response: Response, p: Person, sitzung: str | None = None) -> None:
+    """Die automatische Sperre zählt für dieses Gerät ab jetzt von vorn."""
+    _cookie(request, response, COOKIE_OFFEN, erzeuge_offen(p.geheimnis.encode(), sitzung or request.cookies[COOKIE]))
+
+
+def _anmelden(request: Request, response: Response, p: Person) -> None:
+    sitzung = erzeuge_token(p.id, p.geheimnis.encode())
+    _cookie(request, response, COOKIE, sitzung)
+    _offen_halten(request, response, p, sitzung)
 
 
 def _nur_mit_anmeldung(request: Request) -> None:
@@ -72,10 +98,15 @@ def _nur_mit_anmeldung(request: Request) -> None:
 @router.get("/auth")
 def auth_status(request: Request):
     zentrale, aktiv = request.app.state.zentrale, request.app.state.ctx.settings.auth
-    ich = request.state.person
+    ich, gesperrt = request.state.person, request.state.gesperrt
+    sperre = {"minuten": ich.sperre_minuten or 0 if ich and aktiv else 0, "pin": bool(ich and ich.pin_gilt), "gesperrt": gesperrt}
+    angemeldet = ich is not None
+    if gesperrt:
+        ich = None  # Namen und Kassen erst nach dem Entsperren
     with zentrale.session_factory() as z:
         return {"aktiv": aktiv, "passwort_gesetzt": bool(zentrale.betreiber(z).passwort_hash),
-                "einrichtungscode_noetig": zentrale.code_noetig, "angemeldet": ich is not None, "name_noetig": len(zentrale.mit_passwort(z)) > 1,
+                "einrichtungscode_noetig": zentrale.code_noetig, "angemeldet": angemeldet,
+                "name_noetig": len(zentrale.mit_passwort(z)) > 1, "sperre": sperre,
                 "person": {"id": ich.id, "name": ich.name, "betreiber": ich.betreiber, "bild": ich.bild_stand,
                            "wiederherstellung": bool(ich.wiederherstellung_hash)} if ich else None,
                 "kassen": request.app.state.teilen.kassen_von(ich.id) if ich else []}
@@ -98,6 +129,8 @@ def login(body: LoginIn, request: Request, response: Response):
         if not pruefe_passwort(body.passwort, gespeichert or _LEERER_HASH) or not gespeichert:
             raise HTTPException(401, "Passwort falsch." if allein else "Name oder Passwort falsch.")
         bremse.erfolg(schluessel)
+        p.pin_fehler = 0
+        z.commit()
         _anmelden(request, response, p)
         return {"ok": True, "name": p.name}
 
@@ -178,6 +211,7 @@ def bild(person_id: int, request: Request):
 @router.post("/logout")
 def logout(response: Response):
     response.delete_cookie(COOKIE, path="/")
+    response.delete_cookie(COOKIE_OFFEN, path="/")
     return {"ok": True}
 
 
@@ -228,6 +262,63 @@ def passwort_aendern(body: PasswortIn, request: Request, response: Response):
             raise HTTPException(422, str(e)) from e
         z.commit()
         _anmelden(request, response, p)
+    return {"ok": True}
+
+
+@router.put("/sperre")
+def sperre_setzen(body: SperreIn, request: Request, response: Response):
+    """Nach wie vielen Minuten ohne Nutzung die Geräte dieser Person sperren."""
+    _nur_mit_anmeldung(request)
+    with request.app.state.zentrale.session_factory() as z:
+        p = z.get(Person, request.state.person.id)
+        p.sperre_minuten = body.minuten
+        z.commit()
+        _offen_halten(request, response, p)
+    return {"minuten": body.minuten}
+
+
+@router.put("/pin")
+def pin_setzen(body: PinIn, request: Request):
+    """PIN zum Entsperren festlegen oder entfernen. Fragt nach dem Passwort wie beim Wiederherstellungscode."""
+    _nur_mit_anmeldung(request)
+    with request.app.state.zentrale.session_factory() as z:
+        p = _mit_passwort(request, z, body.passwort, "Das Passwort stimmt nicht.")
+        p.pin_hash, p.pin_fehler = hash_passwort(body.pin) if body.pin else None, 0
+        z.commit()
+    return {"pin": bool(body.pin)}
+
+
+@router.post("/aktiv")
+def aktiv(request: Request, response: Response):
+    """Die Oberfläche wird gerade benutzt. Nur das zählt, nicht jede Anfrage: Manche Seiten laden von selbst nach."""
+    _nur_mit_anmeldung(request)
+    _offen_halten(request, response, request.state.person)
+    return {"ok": True}
+
+
+@router.post("/sperren")
+def sperren(response: Response):
+    response.delete_cookie(COOKIE_OFFEN, path="/")
+    return {"ok": True}
+
+
+@router.post("/entsperren")
+def entsperren(body: EntsperrenIn, request: Request, response: Response):
+    """Mit PIN oder Passwort. Nach fünf falschen PINs geht nur noch das Passwort."""
+    _nur_mit_anmeldung(request)
+    zentrale, ich = request.app.state.zentrale, request.state.person
+    if body.pin is not None:
+        try:
+            if not zentrale.pin_pruefen(ich.id, body.pin):
+                raise HTTPException(422, "Die PIN stimmt nicht.")
+        except PersonenFehler as e:
+            raise HTTPException(422, str(e)) from e
+    else:
+        with zentrale.session_factory() as z:
+            p = _mit_passwort(request, z, body.passwort, "Das Passwort stimmt nicht.")
+            p.pin_fehler = 0
+            z.commit()
+    _offen_halten(request, response, ich)
     return {"ok": True}
 
 

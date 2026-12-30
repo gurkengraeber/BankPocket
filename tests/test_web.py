@@ -43,6 +43,7 @@ def test_login_pflicht_und_bremse(tmp_path):
     assert client.get("/api/uebersicht").status_code == 401
     assert client.get("/api/auth").json() == {"aktiv": True, "passwort_gesetzt": False,
                                               "einrichtungscode_noetig": True, "angemeldet": False,
+                                              "sperre": {"minuten": 0, "pin": False, "gesperrt": False},
                                               "name_noetig": False, "person": None, "kassen": []}
     passwort_setzen(client.app, "ein-langes-passwort")
     assert client.post("/api/login", json={"passwort": "falsch"}).status_code == 401

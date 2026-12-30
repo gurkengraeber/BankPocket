@@ -9,11 +9,13 @@
   import PersonAvatar from '../components/PersonAvatar.svelte';
   import ProfilSheet from '../components/ProfilSheet.svelte';
   import Schalter from '../components/Schalter.svelte';
+  import SperreSheet from '../components/SperreSheet.svelte';
   import Startbildschirm from '../components/Startbildschirm.svelte';
   import { api } from '../lib/api';
   import { zeitpunkt } from '../lib/format';
   import { pushAktivieren, pushDeaktivieren, pushZustand, type PushZustand } from '../lib/push';
   import { abgemeldet } from '../lib/sitzung';
+  import { SPERRZEITEN } from '../lib/sperre';
   import { auth, budgetsUmschalten, fehler, kasse, toast, ui, versteckenUmschalten } from '../lib/store.svelte';
   import { thema, themaSetzen, type Thema } from '../lib/thema.svelte';
 
@@ -127,6 +129,7 @@
   let passwortOffen = $state(false);
   let profilOffen = $state(false);
   let codeOffen = $state(false);
+  let sperreOffen = $state(false);
   let sichert = $state(false);
   async function jetztSichern() {
     sichert = true;
@@ -387,6 +390,11 @@
           <ChevronRight size={20} class="text-faint" />
         </a>
       {/if}
+      <button class="zeile" onclick={() => (sperreOffen = true)}>
+        <span class="flex-1 text-[17px]">Automatisch sperren</span>
+        <span class="text-[15px] text-muted">{SPERRZEITEN.find(([m]) => m === auth.sperre.minuten)?.[1]}</span>
+        <ChevronRight size={20} class="text-faint" />
+      </button>
       <button class="zeile" onclick={() => (passwortOffen = true)}>
         <span class="flex-1 text-[17px]">Passwort ändern</span>
         <ChevronRight size={20} class="text-faint" />
@@ -400,6 +408,7 @@
       </button>
     </div>
     <PasswortAendern bind:offen={passwortOffen} />
+    <SperreSheet bind:offen={sperreOffen} />
     <CodeSheet bind:offen={codeOffen} />
     <button class="knopf-sekundaer mt-8 w-full" onclick={abmelden}><LogOut size={18} /> Abmelden</button>
   {/if}
