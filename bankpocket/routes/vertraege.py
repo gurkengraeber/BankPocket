@@ -16,8 +16,10 @@ from .. import ausschluss, bereiche, logo_wahl, rueckzahlungen
 from ..db import Account, Bereich, ContractRow, RueckzahlungRow, TransactionRow
 from ..service import (contract_status, finde_nachfolger, ist_rueckzahlung, kuendigung, nachfolger_uebernehmen,
                        pruefe_kuendigungen, rhythmus_uebernehmen, sync_contracts)
+from ..waehrung import EURO
 from .deps import get_ctx, get_db
 from .kategorien import alle_kategorien
+from .konten import nur_euro_pruefen
 
 router = APIRouter(prefix="/api")
 
@@ -192,7 +194,7 @@ def contract_detail(contract_id: int, s: Session = Depends(get_db), ctx=Depends(
     if not c or c.entfernt:
         raise HTTPException(404, "Vertrag nicht gefunden")
     namen = dict(s.execute(select(Account.id, Account.name)).all())
-    zahlungen = list(s.scalars(select(TransactionRow).where(TransactionRow.contract_id == c.id)
+    zahlungen = list(s.scalars(select(TransactionRow).where(TransactionRow.contract_id == c.id, TransactionRow.waehrung == EURO)
                                .order_by(TransactionRow.buchungsdatum.desc())))
     heute = ctx.today()
     vor_einem_jahr = add_months(heute, -12)
@@ -358,6 +360,7 @@ def rueckzahlung_anlegen(contract_id: int, body: RueckzahlungIn, s: Session = De
         raise HTTPException(404, "Vertrag oder Buchung nicht gefunden")
     if c.typ != "ausgabe" or t.betrag <= 0 or t.intern:
         raise HTTPException(422, "Nur ein Geldeingang kann die Kosten eines Vertrags mindern.")
+    nur_euro_pruefen(t)
     if not rueckzahlungen.schluessel(t):
         raise HTTPException(422, "Diese Buchung nennt keinen Namen, an dem sich weitere erkennen lassen.")
     c.bestaetigt = True

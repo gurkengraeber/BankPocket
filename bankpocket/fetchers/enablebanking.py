@@ -26,6 +26,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 
 from ..models import Transaction
+from ..waehrung import kuerzel
 from .base import (FetchedAccount, FetchError, FetchResult, FreigabeNoetig, Interaktion, PinFalsch)
 
 log = logging.getLogger(__name__)
@@ -132,6 +133,7 @@ def umsatz(e: dict, karte: bool = False) -> Transaction | None:
         buchungsdatum=date.fromisoformat(str(tag)[:10]), betrag=betrag.quantize(CENT),
         gegenpartei=(partei.get("name") or "").strip(), verwendungszweck=zweck,
         buchungstext=str(art.get("description") or ""),
+        waehrung=kuerzel((e.get("transaction_amount") or {}).get("currency")) or "",
         intern=karte and str(art.get("code") or "").strip().lower() in AUSGLEICH_CODES,
         extern_id=f"eb-{kennung}", rohdaten=json.dumps(e, default=str))
 

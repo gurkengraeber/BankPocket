@@ -7,6 +7,9 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   Übersicht und zählt nicht mehr zur Summe; Buchungen und Abrufe bleiben. Zurück über „ausgeblendete Konten
   anzeigen“ ganz unten in der Übersicht. Löschen dagegen nimmt alle Buchungen des Kontos mit – und damit die
   Verträge, die daran hingen.
+- **Andere Währungen**: Konten und Buchungen in Dollar, Pfund oder Franken stehen in ihrer Währung da. Neben der Summe steht
+  „dazu 100,00 $“. In Summen, Auswertungen, Budgets und Verträgen zählt nur Euro, umgerechnet wird nicht. Ein CSV-Konto
+  übernimmt die Währung der Datei. Stehen mehrere darin, behält jede Buchung ihre eigene.
 - **Was kostet ein Vertrag im Jahr?** In der Vertragsliste steht unter dem Betrag der aufs Jahr gerechnete Wert.
   Die Vertragsseite zeigt beides: „Im Jahr“ (aktueller Betrag, hochgerechnet) und „Gezahlt in 12 Monaten“
   (tatsächlich gebucht); neben „Zahlungen“ steht die Summe aller zugeordneten Zahlungen.

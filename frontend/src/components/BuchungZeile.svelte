@@ -15,5 +15,5 @@
       <span>{tag}</span><span>{b.mein_betrag ? `dein Anteil ${euro(Math.abs(Number(b.mein_betrag)))}` : dazu}</span>
     </span>
   </span>
-  <Amount wert={b.betrag} vorzeichen farbig klasse="text-[16px] font-medium" />
+  <Amount wert={b.betrag} waehrung={b.waehrung} vorzeichen farbig klasse="text-[16px] font-medium" />
 </button>

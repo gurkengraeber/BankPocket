@@ -12,7 +12,7 @@ from ..analysen import (GEHALT_ARTEN, GEHALT_AUSGABEN, _gehaltsvertrag, budget_s
                         sparen, vermoegen)
 from ..db import Account, Connection, Notice
 from .deps import get_ctx, get_db
-from .konten import buchung_out, get_account, kontogruppen
+from .konten import buchung_out, fremd_summen, get_account, kontogruppen
 
 router = APIRouter(prefix="/api")
 
@@ -92,7 +92,7 @@ def analysen_vermoegen(tage: int = Query(365, ge=30, le=3650), konto: int | None
                        ctx=Depends(get_ctx)):
     if konto is not None:
         get_account(s, konto)  # 404, wenn es das Konto nicht gibt
-    return vermoegen(s, ctx.today(), tage, konto)
+    return {**vermoegen(s, ctx.today(), tage, konto), "fremd": kontogruppen(s)["fremd"] if konto is None else []}
 
 
 @router.get("/analysen/offen")
@@ -126,7 +126,8 @@ def analysen_kategorien_verlauf(monate: int = Query(12, ge=3, le=36), s: Session
 def sparen_uebersicht(fenster: int = Query(6, ge=1, le=11), s: Session = Depends(get_db), ctx=Depends(get_ctx)):
     """Sparquote, Sparpläne und die Konten, auf denen das Ersparte liegt."""
     gruppen = [g for g in kontogruppen(s)["gruppen"] if g["name"] in ("Sparkonten", "Crypto") and g["konten"]]
-    return {**sparen(s, ctx.today(), fenster), "gruppen": gruppen, "erspartes": sum(g["summe"] for g in gruppen)}
+    return {**sparen(s, ctx.today(), fenster), "gruppen": gruppen, "erspartes": sum(g["summe"] for g in gruppen),
+            "fremd": fremd_summen((f["waehrung"], f["summe"]) for g in gruppen for f in g["fremd"])}
 
 
 @router.get("/analysen/buchungen")

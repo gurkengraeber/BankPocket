@@ -51,7 +51,7 @@
 
   async function suchen() {
     try {
-      const p = new URLSearchParams({ limit: '80' });
+      const p = new URLSearchParams({ limit: '80', nur_euro: 'true' });
       if (suche.trim()) p.set('suche', suche.trim());
       const d = await api(`/buchungen?${p}`);
       // nur Buchungen in dieselbe Richtung, die noch nicht zu diesem Vertrag gehören
@@ -90,7 +90,7 @@
 
   async function rzSuchen() {
     try {
-      const p = new URLSearchParams({ limit: '80', eingaenge: 'true' });
+      const p = new URLSearchParams({ limit: '80', eingaenge: 'true', nur_euro: 'true' });
       if (rzSuche.trim()) p.set('suche', rzSuche.trim());
       const d = await api(`/buchungen?${p}`);
       rzTreffer = d.buchungen.filter((b: any) => b.contract_id !== id);

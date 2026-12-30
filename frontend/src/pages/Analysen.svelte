@@ -5,6 +5,7 @@
   import BereichSheet from '../components/BereichSheet.svelte';
   import BuchungDetail from '../components/BuchungDetail.svelte';
   import BuchungZeile from '../components/BuchungZeile.svelte';
+  import Fremdwaehrungen from '../components/Fremdwaehrungen.svelte';
   import Header from '../components/Header.svelte';
   import Info from '../components/Info.svelte';
   import KategorieAvatar from '../components/KategorieAvatar.svelte';
@@ -266,11 +267,12 @@
                 {#each konten as k (k.id)}<option value={String(k.id)}>{kontoName(k)}</option>{/each}
               </select>
             {/if}
-            <Amount wert={vermoegen.aktuell} klasse="text-[30px] font-bold tracking-tight" />
+            <Amount wert={vermoegen.aktuell} waehrung={konto?.waehrung} klasse="text-[30px] font-bold tracking-tight" />
+            {#if !konto}<Fremdwaehrungen liste={vermoegen.fremd} info />{/if}
             {#if vermoegen.punkte.length > 1}
               <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span class="whitespace-nowrap text-[15px] font-semibold {steigt ? 'text-pos' : 'text-neg'}">
-                  <Amount wert={vermoegen.veraenderung} vorzeichen kurz />
+                  <Amount wert={vermoegen.veraenderung} waehrung={konto?.waehrung} vorzeichen kurz />
                   {#if vermoegen.veraenderung_prozent !== null}
                     ({vermoegen.veraenderung_prozent > 0 ? '+' : ''}{(vermoegen.veraenderung_prozent * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %)
                   {/if}
@@ -280,7 +282,7 @@
             {/if}
             <div class="mt-6">
               {#if vermoegen.punkte.length > 1}
-                <VermoegenChart punkte={vermoegen.punkte} prognose={vermoegen.prognose} titel={konto ? `Verlauf von ${konto.name}` : undefined} />
+                <VermoegenChart punkte={vermoegen.punkte} prognose={vermoegen.prognose} waehrung={konto?.waehrung} titel={konto ? `Verlauf von ${konto.name}` : undefined} />
               {:else}
                 <p class="py-12 text-center text-[15px] text-muted">Der Verlauf entsteht mit den nächsten Abrufen.</p>
               {/if}

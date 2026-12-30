@@ -4,7 +4,7 @@
   import DatumFeld from './DatumFeld.svelte';
   import Sheet from './Sheet.svelte';
 
-  let { offen = $bindable(false), konto, ongespeichert }: { offen: boolean; konto: { id: number; name: string; saldo?: number | null; typ?: string } | null; ongespeichert?: () => void } =
+  let { offen = $bindable(false), konto, ongespeichert }: { offen: boolean; konto: { id: number; name: string; saldo?: number | null; typ?: string; waehrung?: string } | null; ongespeichert?: () => void } =
     $props();
 
   let art = $state<'plus' | 'minus'>('plus');
@@ -56,7 +56,7 @@
       <label class="label" for="s-betrag">Aktueller Stand</label>
       <div class="relative">
         <input id="s-betrag" class="feld pr-10 text-2xl font-semibold" inputmode="decimal" placeholder="0,00" bind:value={betrag} />
-        <span class="absolute right-4 top-1/2 -translate-y-1/2 text-xl text-muted">€</span>
+        <span class="absolute right-4 top-1/2 -translate-y-1/2 text-xl text-muted">{konto?.waehrung && konto.waehrung !== 'EUR' ? konto.waehrung : '€'}</span>
       </div>
     </div>
     <div>

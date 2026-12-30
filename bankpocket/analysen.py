@@ -13,6 +13,7 @@ from .contracts import FALLBACK, NICHT_AUSGABEN, add_months, categorize, naechst
 from .db import Account, Balance, Budget, ContractRow, TransactionRow, oberkategorien
 from . import ausschluss, logo_wahl, rueckzahlungen, zahltag
 from .service import contract_status, euro
+from .waehrung import EURO
 
 
 def _tage(start: date, ende: date):
@@ -45,7 +46,8 @@ def gehaltsmonat_buchungen(s: Session, start: date, ende: date | None = None) ->
     """Die Buchungen eines Gehaltsmonats (ab Gehaltseingang, bis vor dem nächsten) in vier Töpfen:
     Einnahmen, Verträge, Sparen, sonstige Ausgaben – plus die vom Nutzer ausgeschlossenen."""
     q = select(TransactionRow).where(TransactionRow.account_id.in_(_taegliche_konten(s)),
-                                     TransactionRow.buchungsdatum >= start, TransactionRow.intern.is_(False))
+                                     TransactionRow.buchungsdatum >= start, TransactionRow.intern.is_(False),
+                                     TransactionRow.waehrung == EURO)
     if ende:
         q = q.where(TransactionRow.buchungsdatum < ende)
     gueltig = {c.id for c in s.scalars(select(ContractRow).where(ContractRow.entfernt.is_(False))) if c.gilt}
@@ -152,7 +154,7 @@ def gehalt_karte(s: Session, heute: date) -> dict | None:
     alltag = [t for t in s.scalars(select(TransactionRow).where(
         TransactionRow.account_id.in_(konten), TransactionRow.buchungsdatum > seit,
         TransactionRow.buchungsdatum <= heute, TransactionRow.betrag < 0, TransactionRow.intern.is_(False),
-        TransactionRow.contract_id.is_(None)))
+        TransactionRow.contract_id.is_(None), TransactionRow.waehrung == EURO))
         if _kategorie(t) not in NICHT_AUSGABEN and not t.ausgeschlossen]
     # Was daneben hereinkommt (Erstattungen, Freunde zahlen ihren Anteil zurück), gehört dagegengerechnet – sonst
     # zählt durchgereichtes Geld voll als Ausgabe und die Prognose rutscht weit ins Minus.
@@ -160,7 +162,7 @@ def gehalt_karte(s: Session, heute: date) -> dict | None:
     eingaenge = [t for t in s.scalars(select(TransactionRow).where(
         TransactionRow.account_id.in_(konten), TransactionRow.buchungsdatum > seit,
         TransactionRow.buchungsdatum <= heute, TransactionRow.betrag > 0, TransactionRow.intern.is_(False),
-        TransactionRow.contract_id.is_(None)))
+        TransactionRow.contract_id.is_(None), TransactionRow.waehrung == EURO))
         if t.account_id not in manuell and _kategorie(t) not in NICHT_AUSGABEN and not t.ausgeschlossen]
     erste = min((t.buchungsdatum for t in alltag), default=heute)
     netto = -sum((t.betrag for t in alltag), Decimal(0)) - sum((t.betrag for t in eingaenge), Decimal(0))
@@ -201,7 +203,7 @@ def konto_verlauf(s: Session, acc: Account, start: date, ende: date) -> dict[dat
     snaps = list(s.execute(select(Balance.datum, Balance.saldo).where(Balance.account_id == acc.id)
                            .order_by(Balance.datum)))
     txs = list(s.execute(select(TransactionRow.buchungsdatum, TransactionRow.betrag)
-                         .where(TransactionRow.account_id == acc.id)))
+                         .where(TransactionRow.account_id == acc.id, TransactionRow.waehrung == (acc.waehrung or EURO))))
     tage = list(_tage(start, ende))
     if acc.typ == "depot" or (snaps and not txs):
         # Vor dem ersten Snapshot ist nichts bekannt – den ersten Wert annehmen statt eines Sprungs von 0 auf
@@ -273,18 +275,18 @@ def kontostand_verlauf(s: Session, acc: Account, heute: date, tage: int) -> dict
     erster = s.scalar(select(func.min(Balance.datum)).where(Balance.account_id == acc.id))
     werte = konto_verlauf(s, acc, max(erster, heute - timedelta(days=tage)), heute) if erster else {}
     if not werte:
-        return {"punkte": [], "veraenderung": Decimal(0), "veraenderung_prozent": None}
+        return {"waehrung": acc.waehrung, "punkte": [], "veraenderung": Decimal(0), "veraenderung_prozent": None}
     alle = sorted(werte)
     start, ende = werte[alle[0]], werte[alle[-1]]
-    return {"punkte": _punkte(werte, alle), "veraenderung": ende - start,
+    return {"waehrung": acc.waehrung, "punkte": _punkte(werte, alle), "veraenderung": ende - start,
             "veraenderung_prozent": round(float((ende - start) / abs(start) * 100), 1) if start else None}
 
 
 def vermoegen(s: Session, heute: date, tage: int = 365, konto: int | None = None) -> dict:
-    """Verlauf aller aktiven Konten zusammen oder eines einzelnen."""
+    """Verlauf aller aktiven Euro-Konten zusammen oder eines einzelnen in seiner Währung."""
     start = heute - timedelta(days=tage)
     summe: dict[date, Decimal] = defaultdict(Decimal)
-    auswahl = Account.aktiv.is_(True) if konto is None else Account.id == konto
+    auswahl = (Account.aktiv.is_(True) & (Account.waehrung == EURO)) if konto is None else Account.id == konto
     for acc in s.scalars(select(Account).where(auswahl)):
         for d, w in konto_verlauf(s, acc, start, heute).items():
             summe[d] += w
@@ -328,7 +330,8 @@ def _eigener(t: TransactionRow, anteil: dict[int, Decimal]) -> Decimal:
 def _monatssummen(s: Session, start: date, ende: date) -> dict:
     rows = s.scalars(select(TransactionRow).join(Account).where(
         TransactionRow.buchungsdatum >= start, TransactionRow.buchungsdatum < ende,
-        TransactionRow.intern.is_(False), TransactionRow.ausgeschlossen.is_(False), Account.typ != "depot"))
+        TransactionRow.intern.is_(False), TransactionRow.ausgeschlossen.is_(False), Account.typ != "depot",
+        TransactionRow.waehrung == EURO))
     anteil = anteile(s)
     konten = list(s.scalars(select(Account)))
     manuell = {a.id for a in konten if a.quelle == "manuell"}

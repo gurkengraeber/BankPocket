@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from .contracts import AMOUNT_TOLERANCE, SCHWANKUNG_MAX, compute_status, detect_turnus, haendler_schluessel, naechster_termin
 from .db import ContractRow, RueckzahlungRow, TransactionRow
 from .models import monatsbetrag
+from .waehrung import EURO
 
 VORLAUF = timedelta(days=31)  # so lange vor der ersten Zahlung des Vertrags kann eine Rückzahlung schon dazugehören
 
@@ -53,7 +54,7 @@ def anwenden(s: Session) -> int:
     anzahl = 0
     for t in s.scalars(select(TransactionRow).where(
             TransactionRow.betrag > 0, TransactionRow.intern.is_(False), TransactionRow.rueckzahlung.is_(False),
-            TransactionRow.vertrag_fix.is_(False))
+            TransactionRow.vertrag_fix.is_(False), TransactionRow.waehrung == EURO)
             .order_by(TransactionRow.buchungsdatum, TransactionRow.id)):
         if t.ausgeschlossen and t.ausschluss_id is None:
             continue

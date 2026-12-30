@@ -32,6 +32,7 @@ class Transaction:
     kategorie: str = field(default="", compare=False)  # Vorgabe der Quelle oder des Nutzers
     intern: bool = field(default=False, compare=False)  # Umbuchung zwischen eigenen Konten
     extern_id: str = field(default="", compare=False)  # stabile ID der Quelle (Splitwise, Trade Republic)
+    waehrung: str = field(default="", compare=False)  # leer: die des Kontos
     geloescht: bool = field(default=False, compare=False)  # in der Quelle gelöscht → hier entfernen
 
 
