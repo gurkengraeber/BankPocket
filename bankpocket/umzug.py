@@ -14,8 +14,8 @@ from sqlalchemy.orm import Session
 
 from . import ausschluss
 from .contracts import BEITRAG, haendler_schluessel
-from .db import (Account, AusschlussRow, Balance, Bereich, ContractRow, Holding, KategorieRow, KiKategorieRow, Notice, Price, RegelRow,
-                 TransactionRow)
+from .db import (Account, AusschlussRow, Balance, Bereich, ContractRow, HaendlerLogo, Holding, KategorieRow, KiKategorieRow,
+                 Notice, Price, RegelRow, TransactionRow)
 from .service import kurse_ergaenzen, markiere_interne_umbuchungen, sync_contracts, umzug_hash, umzug_merken
 
 # Nur in der eigenen Datenbank gültig: Nummern anderer Zeilen
@@ -23,7 +23,7 @@ _NICHT_KOPIEREN = {"id", "account_id", "contract_id", "gegenbuchung_id", "paar_n
                    "doppelt_id"}
 _VERTRAGSDATEN = ("art", "frist_wert", "frist_einheit", "laufzeit_bis", "verlaengerung_monate", "vertragsnummer", "notiz",
                   "gekuendigt_zum", "verwaltet_ueber", "verwaltet_name", "versichert", "selbstbeteiligung", "kontakt",
-                  "kuendigen", "folge_abgelehnt", "turnus_abgelehnt")
+                  "kuendigen", "folge_abgelehnt", "turnus_abgelehnt", "logo")
 
 
 def _felder(zeile, ohne: set[str]) -> dict:
@@ -80,6 +80,10 @@ def _einordnung_mitnehmen(q: Session, z: Session, rows: list[TransactionRow], ve
             if (k.typ, k.schluessel) in haendler and z.get(KiKategorieRow, (k.typ, k.schluessel)) is None:
                 z.add(KiKategorieRow(**_felder(k, set())))
                 namen.add(k.kategorie)
+        schluessel = {k for _, k in haendler}
+        for x in q.scalars(select(HaendlerLogo)):
+            if x.schluessel in schluessel and z.get(HaendlerLogo, x.schluessel) is None:
+                z.add(HaendlerLogo(**_felder(x, set())))
     eigene = {k.name: k for k in q.scalars(select(KategorieRow))}
     namen |= {eigene[n].ober for n in namen if n in eigene}
     for n in sorted(namen & set(eigene)):

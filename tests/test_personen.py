@@ -140,7 +140,7 @@ def test_nur_der_betreiber_verwaltet(zwei):
 def test_logos_schaltet_der_betreiber_fuer_alle(zwei, monkeypatch):
     app, ich, anna = zwei
     gefragt = []
-    monkeypatch.setattr("bankpocket.routes.vertraege.logos.logo_datei",
+    monkeypatch.setattr("bankpocket.routes.logos.logos.logo_datei",
                         lambda ordner, domain, holen: gefragt.append(holen))
     assert ich.get("/api/einstellungen").json()["logos"] is True
     assert anna.get("/api/einstellungen").json()["logos"] is None

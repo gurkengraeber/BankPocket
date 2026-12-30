@@ -30,6 +30,7 @@ from . import backup, ki, lernen
 from .routes import analysen, budgets, kategorien, konten, system, verbindungen, vertraege
 from .routes import bereiche as bereiche_routen
 from .routes import ki as ki_routen
+from .routes import logos as logo_routen
 from .routes import personen as personen_routen
 from .routes import teilen as teilen_routen
 from .scheduler import Scheduler
@@ -213,7 +214,8 @@ def create_app(settings: Settings | None = None, today: Callable[[], date] = dat
             response.headers.setdefault("Cache-Control", "no-store")
         return response
 
-    for modul in (personen_routen, teilen_routen, system, konten, vertraege, verbindungen, analysen, budgets, kategorien, ki_routen, bereiche_routen):
+    for modul in (personen_routen, teilen_routen, system, konten, vertraege, verbindungen, analysen, budgets, kategorien, ki_routen, bereiche_routen,
+                  logo_routen):
         app.include_router(modul.router)
 
     dist = Path(settings.frontend_dir) if settings.frontend_dir else None

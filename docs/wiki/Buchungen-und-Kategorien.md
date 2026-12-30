@@ -35,6 +35,12 @@ Konten verbunden sind. Für die übrigen trägst du unter *Einstellungen → Umb
 | Du legst etwas aus und bekommst alles zurück | *Nicht berücksichtigen*, bei beiden Buchungen | Beide zählen nirgends mit |
 | Der Anbieter eines Vertrags erstattet etwas | auf der Vertragsseite *Rückzahlung eintragen* | Der Vertrag kostet entsprechend weniger |
 
+### Dauerhaft nicht berücksichtigen
+
+Überweist dir dein Mitbewohner jeden Monat seinen Mietanteil? Schalte bei einer der Buchungen *Nicht berücksichtigen* ein und wähle
+darunter *Jeden Betrag* oder nur genau diesen. Das gilt dann für vorhandene und neue Buchungen von derselben Person oder Firma. Einzelne
+kannst du wieder mitzählen lassen. Die Regel löschst du an der Buchung oder unter *Kategorien und Regeln*.
+
 ## Eigene Kategorien und Regeln
 
 *Einstellungen → Kategorien und Regeln*:

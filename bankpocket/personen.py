@@ -65,6 +65,13 @@ class PersonenBild(ZentraleBase):
     jpeg: Mapped[bytes] = mapped_column(LargeBinary)
 
 
+class LogoBild(ZentraleBase):
+    """Selbst hochgeladenes Logo. Hier statt in der Kasse, weil der Browser Bilder ohne Angabe der Kasse lädt."""
+    __tablename__ = "logo_bilder"
+    kennung: Mapped[str] = mapped_column(String(32), primary_key=True)  # zufällig, nicht zu erraten
+    daten: Mapped[bytes] = mapped_column(LargeBinary)
+
+
 class Mitgliedschaft(ZentraleBase):
     """Diese Person sieht diese Kasse."""
     __tablename__ = "mitgliedschaften"
