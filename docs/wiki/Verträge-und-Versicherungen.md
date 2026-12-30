@@ -21,13 +21,23 @@ tatsächlich gezahlt hast. Ein Tipp auf die Monatssumme oben zeigt die Aufteilun
 **Betrag oder Rhythmus falsch?** Tippe auf der Vertragsseite darauf und ändere ihn. Dein Wert bleibt, bis du *Wieder automatisch
 erkennen* wählst.
 
+## Nach Bereich gruppieren
+
+Was kostet die Wohnung im Monat? Mit *Nach Bereich* fasst die Seite *Verträge* zusammen, was zusammengehört, zum Beispiel Miete, Strom
+und Internet. Jährliche Zahlungen sind auf den Monat umgerechnet, bei geteilten Verträgen zählt dein Anteil, und Einnahmen wie eine
+Untermiete gehen ab. *Nach Zeitraum* zeigt wieder monatlich, vierteljährlich und jährlich.
+
+Zuordnen kannst du auf der Vertragsseite in der Zeile *Bereich*. Es sind dieselben Bereiche wie in den
+[Analysen](Analysen-und-Sparen#kosten-nach-bereich).
+
 ## Geteilte Verträge
 
 Teilst du dir Miete oder ein Familien-Abo? Wähle in den Vertragsdaten unter *Wer zahlt?* deinen Anteil. Dann zählt überall nur
 dein Teil.
 
 > [!IMPORTANT]
-> Stelle das Geld, das dir die anderen dafür überweisen, auf *Nicht berücksichtigen*. Sonst zählt es zusätzlich als Einnahme.
+> Stelle das Geld, das dir die anderen dafür überweisen, auf *Nicht berücksichtigen*, am besten
+> [gleich dauerhaft](Buchungen-und-Kategorien#dauerhaft-nicht-berücksichtigen). Sonst zählt es zusätzlich als Einnahme.
 
 ## Kündigen
 
