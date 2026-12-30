@@ -10,7 +10,7 @@ DATEI = Path(__file__).with_name("fints_banken.json")
 
 # Bankgruppen für Kachel, Hinweise und Login-Bezeichnung in der Oberfläche
 FAMILIEN = (
-    ("dkb", ("dkb",)),  # vor Sparkasse: läuft über die Sparkassen-Server
+    ("dkb", ("dkb",)),
     ("sparkasse", ("sparkasse", "landesbank", "s-fints-pt")),
     ("volksbank", ("volksbank", "raiffeisen", "vr bank", "vr-bank", "vr ", "spardabank", "sparda", "psd bank",
                    "genossenschaft", "atruvia")),

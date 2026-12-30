@@ -55,6 +55,8 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Behoben**
 
+- **DKB:** Der Abruf nutzt jetzt den neuen FinTS-Server der Bank (`https://fints.dkb.de/fints`), der bisher hinterlegte
+  ist seit November 2024 abgelöst. Bestehende Verbindungen werden beim Update umgestellt, starte danach den Abruf einmal neu.
 - Kann eine Bank über FinTS den Kontostand liefern, die Umsätze aber nicht (oder umgekehrt), galt die Verbindung trotzdem
   als aktuell. Jetzt steht dort „Abruf unvollständig“ und was fehlt. BankPocket versucht es beim nächsten Abruf wieder.
 - Scheitert der allererste Abruf der Umsätze, holt der nächste Abruf in der App die ganze Historie nach. Bisher blieb es
