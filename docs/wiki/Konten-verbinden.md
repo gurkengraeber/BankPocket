@@ -97,7 +97,8 @@ Für Banken ohne Anbindung und für ältere Buchungen: *Konto hinzufügen → Ko
 - Ältere Buchungen importierst du **in dasselbe Konto**. Was schon da ist, wird nicht doppelt angelegt. Ist BankPocket sich nicht
   sicher, fragt es unter „Schon vorhanden?“ nach.
 - Steht im Auszug kein Kontostand, trag ihn über *Stand eintragen* nach. Erst dann zählt das Konto zum Vermögen.
-- Revolut: Exportiere nur ein Euro-Konto je Datei.
+- Revolut: Exportiere nur ein Konto je Datei.
+- Andere Währungen als Euro stehen in ihrer Währung da und zählen in keiner Summe mit. Umgerechnet wird nicht.
 - Eine Depotübersicht, etwa von der Consorsbank, wird zum Depot mit allen Positionen.
 
 ## Manuelle Konten

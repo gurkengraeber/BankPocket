@@ -4,6 +4,7 @@
   import Amount from '../components/Amount.svelte';
   import BuchungDetail from '../components/BuchungDetail.svelte';
   import BuchungNeu from '../components/BuchungNeu.svelte';
+  import Fremdwaehrungen from '../components/Fremdwaehrungen.svelte';
   import Header from '../components/Header.svelte';
   import IconKnopf from '../components/IconKnopf.svelte';
   import Info from '../components/Info.svelte';
@@ -95,7 +96,7 @@
       for (const g of d.gruppen) for (const k of g.konten) if (k.id === konto) info = k;
     } else {
       const g = d.gruppen.find((x: any) => x.name === gruppe);
-      info = { name: gruppe, saldo: g?.summe, ungesehen: g?.ungesehen ?? 0, istGruppe: true };
+      info = { name: gruppe, saldo: g?.summe, fremd: g?.fremd, ungesehen: g?.ungesehen ?? 0, istGruppe: true };
     }
   }
 
@@ -171,7 +172,8 @@
   </Header>
 
   <div class="flex flex-col items-center pb-6 pt-4 text-center">
-    <Amount wert={info?.saldo} klasse="text-[36px] font-bold tracking-tight" />
+    <Amount wert={info?.saldo} waehrung={info?.waehrung} klasse="text-[36px] font-bold tracking-tight" />
+    <Fremdwaehrungen liste={info?.fremd} info />
     <div class="mt-1 flex gap-3 text-[14px] text-muted">
       {#if info?.istGruppe}Summe aller Konten{:else if info?.stand}Stand: {zeitpunkt(info.stand)}{:else if info}&nbsp;{/if}
       {#if info?.iban_ende}<span>IBAN endet auf {info.iban_ende}</span>{/if}
@@ -201,11 +203,11 @@
       {#if verlauf.punkte.length > 1}
         <div class="mb-5 text-[14px]">
           <span class="font-semibold {Number(verlauf.veraenderung) < 0 ? 'text-neg' : 'text-pos'}">
-            <Amount wert={verlauf.veraenderung} vorzeichen />{#if verlauf.veraenderung_prozent != null}{' '}({prozent(verlauf.veraenderung_prozent)}){/if}
+            <Amount wert={verlauf.veraenderung} waehrung={verlauf.waehrung} vorzeichen />{#if verlauf.veraenderung_prozent != null}{' '}({prozent(verlauf.veraenderung_prozent)}){/if}
           </span>
           <span class="text-muted">seit {datum(verlauf.punkte[0].d)}</span>
         </div>
-        <VermoegenChart punkte={verlauf.punkte} hoehe={200} titel="Entwicklung des Kontostands" />
+        <VermoegenChart punkte={verlauf.punkte} waehrung={verlauf.waehrung} hoehe={200} titel="Entwicklung des Kontostands" />
       {:else}
         <p class="py-8 text-center text-[14px] text-muted">Der Verlauf entsteht mit den nächsten Abrufen.</p>
       {/if}
@@ -226,7 +228,7 @@
       <h3>Bestand</h3>
       {#if bestand?.gewinn != null}
         <span class={Number(bestand.gewinn) < 0 ? 'text-neg' : 'text-pos'}>
-          <Amount wert={bestand.gewinn} vorzeichen /> ({prozent(bestand.gewinn_prozent)}) seit Kauf
+          <Amount wert={bestand.gewinn} waehrung={info?.waehrung} vorzeichen /> ({prozent(bestand.gewinn_prozent)}) seit Kauf
         </span>
       {/if}
     </div>
@@ -236,14 +238,14 @@
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[16px]">{p.name}</span>
             <span class="block truncate text-[13px] text-muted">
-              {Number(p.menge).toLocaleString('de-DE', { maximumFractionDigits: 6 })} Stück{#if Number(p.kurs)} zu {euro(p.kurs)}{/if}
+              {Number(p.menge).toLocaleString('de-DE', { maximumFractionDigits: 6 })} Stück{#if Number(p.kurs)} zu {euro(p.kurs, { waehrung: info?.waehrung })}{/if}
             </span>
           </span>
           <span class="text-right">
-            <Amount wert={p.wert} klasse="block text-[16px] font-medium" />
+            <Amount wert={p.wert} waehrung={info?.waehrung} klasse="block text-[16px] font-medium" />
             {#if p.gewinn != null}
               <span class="block text-[13px] {Number(p.gewinn) < 0 ? 'text-neg' : 'text-pos'}">
-                <Amount wert={p.gewinn} vorzeichen /> ({prozent(p.gewinn_prozent)})
+                <Amount wert={p.gewinn} waehrung={info?.waehrung} vorzeichen /> ({prozent(p.gewinn_prozent)})
               </span>
             {/if}
           </span>
@@ -305,7 +307,7 @@
                 {#if info?.istGruppe}<span>{b.konto_name}</span>{:else if b.verwendungszweck}<span>{b.verwendungszweck}</span>{/if}
               </span>
             </span>
-            <Amount wert={b.betrag} vorzeichen farbig klasse="text-[16px] font-medium {b.intern ? 'opacity-60' : ''}" />
+            <Amount wert={b.betrag} waehrung={b.waehrung} vorzeichen farbig klasse="text-[16px] font-medium {b.intern ? 'opacity-60' : ''}" />
           </button>
         {/each}
       </div>
@@ -339,14 +341,14 @@
 <Sheet bind:offen={positionOffen} titel={position?.name ?? ''}>
   {#if position}
     <div class="text-center">
-      <Amount wert={position.wert} klasse="text-[32px] font-bold tracking-tight" />
+      <Amount wert={position.wert} waehrung={info?.waehrung} klasse="text-[32px] font-bold tracking-tight" />
       {#if position.gewinn != null}
         <div class="text-[15px] {Number(position.gewinn) < 0 ? 'text-neg' : 'text-pos'}">
-          <Amount wert={position.gewinn} vorzeichen /> ({prozent(position.gewinn_prozent)}) seit Kauf
+          <Amount wert={position.gewinn} waehrung={info?.waehrung} vorzeichen /> ({prozent(position.gewinn_prozent)}) seit Kauf
         </div>
       {/if}
       <div class="mt-1 text-[13px] text-muted">
-        {Number(position.menge).toLocaleString('de-DE', { maximumFractionDigits: 6 })} Stück zu {euro(position.kurs)}{#if position.einstand}, gekauft zu {euro(position.einstand)}{/if}
+        {Number(position.menge).toLocaleString('de-DE', { maximumFractionDigits: 6 })} Stück zu {euro(position.kurs, { waehrung: info?.waehrung })}{#if position.einstand}, gekauft zu {euro(position.einstand, { waehrung: info?.waehrung })}{/if}
       </div>
     </div>
     {#if !position.punkte}

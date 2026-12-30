@@ -8,7 +8,8 @@
     farbig = false,
     kurz = false,
     klasse = '',
-  }: { wert: number | string | null | undefined; vorzeichen?: boolean; farbig?: boolean; kurz?: boolean; klasse?: string } =
+    waehrung = 'EUR',
+  }: { wert: number | string | null | undefined; vorzeichen?: boolean; farbig?: boolean; kurz?: boolean; klasse?: string; waehrung?: string } =
     $props();
 
   const n = $derived(Number(wert ?? 0));
@@ -18,5 +19,5 @@
   class="whitespace-nowrap tabular-nums {klasse} {farbig && n > 0 ? 'text-pos' : ''} {ui.versteckt ? 'versteckt' : ''}"
   aria-label={ui.versteckt ? 'Betrag ausgeblendet' : undefined}
 >
-  {ui.versteckt ? (kurz ? '0.000 €' : '0.000,00 €') : euro(wert, { vorzeichen, kurz })}
+  {ui.versteckt ? euro(0, { waehrung, kurz }).replace('0', '0.000') : euro(wert, { vorzeichen, kurz, waehrung })}
 </span>

@@ -6,6 +6,10 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Neu**
 
+- Andere Währungen zählen nicht mehr als Euro: Guthaben und Buchungen in Dollar oder Pfund stehen in ihrer eigenen Währung
+  da, neben der Summe steht „dazu 100,00 $“. In Summen, Auswertungen und Verträgen zählt nur Euro, umgerechnet wird nicht.
+  Vorhandene Buchungen bekommen ihre Währung beim ersten Start. Deine Summen können sich dadurch ändern, und Verträge, die nur in
+  einer anderen Währung laufen, gelten als beendet. Das betrifft auch CSV-Dateien und Depotübersichten.
 - Hoher Datenschutz: Beim Einrichten wählst du, ob der Server Logos bei Google oder DuckDuckGo holt oder ob du sie selbst
   hinzufügst. Hoher Datenschutz schaltet auch die Frage nach Kursverläufen anderer Depots bei Trade Republic aus. Bestehende
   Installationen behalten ihre Einstellung. Ändern: *Einstellungen → Datenschutz*, dort steht jetzt auch „Logos online holen“.

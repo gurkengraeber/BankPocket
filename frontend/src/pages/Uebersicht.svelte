@@ -9,6 +9,7 @@
   import BuchungNeu from '../components/BuchungNeu.svelte';
   import StandNeu from '../components/StandNeu.svelte';
   import BudgetRing from '../components/BudgetRing.svelte';
+  import Fremdwaehrungen from '../components/Fremdwaehrungen.svelte';
   import Header from '../components/Header.svelte';
   import IconKnopf from '../components/IconKnopf.svelte';
   import KategorieAvatar from '../components/KategorieAvatar.svelte';
@@ -233,6 +234,7 @@
           </div>
           <div class="mt-1 flex flex-wrap items-baseline gap-x-3">
             <Amount wert={daten.gesamtsumme} klasse="text-[26px] font-bold tracking-tight" />
+            <Fremdwaehrungen liste={daten.fremd} klasse="order-last w-full" />
             <span class="text-[14px] {Number(kennzahlen.vermoegen.veraenderung) < 0 ? 'text-neg' : 'text-pos'}"><Amount wert={kennzahlen.vermoegen.veraenderung} vorzeichen /> in 30 Tagen</span>
           </div>
           <div class="mt-3"><VermoegenChart punkte={kennzahlen.vermoegen.punkte} hoehe={170} /></div>
@@ -275,7 +277,7 @@
                 <Inbox size={22} />
               </span>
               <span class="flex-1 text-[17px]">Alle Buchungen</span>
-              <Amount wert={g.summe} klasse="text-[17px] font-medium" />
+              <span class="text-right"><Amount wert={g.summe} klasse="text-[17px] font-medium" /><Fremdwaehrungen liste={g.fremd} /></span>
             </a>
             {#each sichtbar(g) as k (k.id)}
               <div
@@ -317,7 +319,7 @@
                 {#if !k.aktiv}
                   <span class="text-[14px] text-muted">Ausgeblendet</span>
                 {:else}
-                  <Amount wert={k.saldo} klasse="text-[17px] font-medium" />
+                  <Amount wert={k.saldo} waehrung={k.waehrung} klasse="text-[17px] font-medium" />
                 {/if}
               </div>
             {/each}
@@ -330,7 +332,7 @@
       <div class="karte mt-7 overflow-hidden">
         <div class="zeile">
           <span class="flex-1 text-[17px] font-semibold">Gesamtsumme</span>
-          <Amount wert={daten.gesamtsumme} klasse="text-[17px] font-semibold" />
+          <span class="text-right"><Amount wert={daten.gesamtsumme} klasse="text-[17px] font-semibold" /><Fremdwaehrungen liste={daten.fremd} info /></span>
         </div>
       </div>
     {/if}

@@ -195,7 +195,7 @@
               <div class="truncate text-[17px]">{k.name}</div>
               <div class="text-[13px] text-muted">{k.gruppe}{k.neu ? ' (neu)' : ''}</div>
             </div>
-            <Amount wert={k.saldo} farbig klasse="text-[17px] font-medium" />
+            <Amount wert={k.saldo} waehrung={k.waehrung} farbig klasse="text-[17px] font-medium" />
           </div>
         {/each}
       </div>

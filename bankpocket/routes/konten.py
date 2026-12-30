@@ -1,6 +1,7 @@
 """Konten, Kontogruppen und Buchungen."""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -21,6 +22,7 @@ from ..models import Transaction
 from ..service import (_to_dataclass, account_saldo, buchung_vereinen, doppelte_fragen, holdings_setzen, import_transactions, ist_rueckzahlung, konten_zusammenfuehren, netto_nachfuehren,
                        loesch_folgen, saldo_setzen,
                        sync_contracts, zahlung_anrechnen)
+from ..waehrung import EURO
 from .deps import get_ctx, get_db
 
 router = APIRouter(prefix="/api")
@@ -101,7 +103,7 @@ def _nicht_geliefert(acc: Account) -> None:
 def konto_out(s: Session, a: Account, ungesehen: int = 0, verbindungen: dict | None = None) -> dict:
     conn = (verbindungen or {}).get(a.connection_id)
     return {"id": a.id, "name": a.name, "quelle": a.quelle, "typ": a.typ, "gruppe": a.gruppe,
-            "waehrung": a.waehrung, "aktiv": a.aktiv, "saldo": account_saldo(s, a),
+            "waehrung": a.waehrung or EURO, "aktiv": a.aktiv, "saldo": account_saldo(s, a),
             "stand": a.zuletzt_aktualisiert, "ungesehen": ungesehen, "manuell": a.quelle == "manuell",
             # ohne Bankanbindung (manuell oder CSV-Import) trägt man den Kontostand selbst ein
             "stand_setzbar": a.quelle == "manuell" or (a.connection_id is None and a.id not in zuordnung().teilung.geliefert),
@@ -113,23 +115,34 @@ def konto_out(s: Session, a: Account, ungesehen: int = 0, verbindungen: dict | N
             "verbindung_status": conn.status if conn else None}
 
 
+def fremd_summen(betraege: Iterable[tuple[str, Decimal]]) -> list[dict]:
+    """Was nicht in Euro ist, je Währung zusammengezählt."""
+    summen: dict[str, Decimal] = {}
+    for w, betrag in betraege:
+        summen[w] = summen.get(w, Decimal(0)) + betrag
+    return [{"waehrung": w, "summe": summen[w]} for w in sorted(summen)]
+
+
 def kontogruppen(s: Session) -> dict:
     ungesehen = dict(s.execute(select(TransactionRow.account_id, func.count())
                                .where(TransactionRow.gesehen.is_(False))
                                .group_by(TransactionRow.account_id)).all())
     verbindungen = {c.id: c for c in s.scalars(select(Connection))}
-    gruppen, gesamt = [], Decimal(0)
+    gruppen, gesamt, fremd_gesamt = [], Decimal(0), []
     for g in GRUPPEN:
-        konten, summe = [], Decimal(0)
+        konten, summe, fremd = [], Decimal(0), []
         for a in s.scalars(select(Account).where(Account.gruppe == g).order_by(Account.aktiv.desc(), Account.position, Account.id)):
             k = konto_out(s, a, ungesehen.get(a.id, 0), verbindungen)
-            if a.aktiv and k["saldo"] is not None:
+            if a.aktiv and k["saldo"] and k["waehrung"] != EURO:  # wird nicht umgerechnet, sondern daneben genannt
+                fremd.append((k["waehrung"], k["saldo"]))
+            elif a.aktiv and k["saldo"] is not None:
                 summe += k["saldo"]
             konten.append(k)
-        gruppen.append({"name": g, "summe": summe, "ungesehen": sum(k["ungesehen"] for k in konten if k["aktiv"]),
+        fremd_gesamt += fremd
+        gruppen.append({"name": g, "summe": summe, "fremd": fremd_summen(fremd), "ungesehen": sum(k["ungesehen"] for k in konten if k["aktiv"]),
                         "konten": konten})
         gesamt += summe
-    return {"gruppen": gruppen, "gesamtsumme": gesamt}
+    return {"gruppen": gruppen, "gesamtsumme": gesamt, "fremd": fremd_summen(fremd_gesamt)}
 
 
 def _von_selbst_beitrag(t: TransactionRow) -> bool:
@@ -165,8 +178,8 @@ def tags_text(tags: list[str]) -> str:
 
 def buchung_out(t: TransactionRow, konto_name: str | None = None) -> dict:
     haendler = (paypal_merchant(_to_dataclass(t)) or t.gegenpartei).strip()
-    return {"id": t.id, "datum": t.buchungsdatum, "betrag": t.betrag, "gegenpartei": t.gegenpartei,
-            "verwendungszweck": t.verwendungszweck, "buchungstext": t.buchungstext,
+    return {"id": t.id, "datum": t.buchungsdatum, "betrag": t.betrag, "waehrung": t.waehrung or EURO,
+            "gegenpartei": t.gegenpartei, "verwendungszweck": t.verwendungszweck, "buchungstext": t.buchungstext,
             "kategorie": _kategorie(t),
             "kategorie_manuell": bool(t.kategorie) and not _von_selbst_beitrag(t), "kategorie_quelle": _kategorie_quelle(t),
             "haendler": haendler, "intern": t.intern, "gesehen": t.gesehen,
@@ -310,6 +323,8 @@ def position_verlauf(account_id: int, symbol: str, s: Session = Depends(get_db))
     if not h:
         raise HTTPException(404, "Position nicht gefunden")
     kurse = dict(s.execute(select(Price.datum, Price.kurs).where(Price.symbol == symbol).order_by(Price.datum)).all())
+    if acc.waehrung != EURO:  # gespeicherte Kurse sind in Euro
+        kurse = {}
     # Käufe und Verkäufe stehen auf dem Verrechnungskonto derselben Verbindung, benannt nach dem Wertpapier
     trades = list(s.scalars(select(TransactionRow).join(Account).where(
         Account.connection_id == acc.connection_id, Account.id != acc.id, TransactionRow.kategorie == "Sparen",
@@ -376,6 +391,7 @@ def _depot_importieren(s: Session, acc: Account, depot: dict, ctx) -> dict:
                                  wert=p["wert"], datum=tag, einstand=p["einstand"]) for p in depot["positionen"]]
     if acc.typ != "depot":  # beim ersten Import einsortieren – eine später gewählte Gruppe bleibt
         acc.typ, acc.gruppe = "depot", "Sparkonten"
+    acc.waehrung = depot["waehrung"]
     holdings_setzen(s, acc, tag, positionen)
     gesamt = sum((p.wert for p in positionen), Decimal(0))
     saldo_setzen(s, acc, tag, gesamt)
@@ -449,13 +465,15 @@ def _konto_ids(s: Session, konto: int | None, gruppe: str | None) -> list[int]:
 
 @router.get("/buchungen")
 def buchungen(konto: int | None = None, gruppe: str | None = None, suche: str | None = None,
-              kategorie: str | None = None, tag: str | None = None, eingaenge: bool = False,
+              kategorie: str | None = None, tag: str | None = None, eingaenge: bool = False, nur_euro: bool = False,
               limit: int = Query(60, le=500), offset: int = 0, s: Session = Depends(get_db)):
     ids = _konto_ids(s, konto, gruppe)
     namen = dict(s.execute(select(Account.id, Account.name)).all())
     q = select(TransactionRow).where(TransactionRow.account_id.in_(ids))
     if eingaenge:  # nur Geld, das hereinkam – ohne Umbuchungen zwischen eigenen Konten
         q = q.where(TransactionRow.betrag > 0, TransactionRow.intern.is_(False))
+    if nur_euro:
+        q = q.where(TransactionRow.waehrung == EURO)
     q = q.order_by(TransactionRow.buchungsdatum.desc(), TransactionRow.id.desc())
     wort = (suche or "").strip().lstrip("#").lower()
     if wort or kategorie or tag:
@@ -549,9 +567,14 @@ def _kurz(s: Session, t: TransactionRow | None) -> dict | None:
     if t is None:
         return None
     acc = s.get(Account, t.account_id)
-    return {"id": t.id, "datum": t.buchungsdatum, "betrag": t.betrag, "gegenpartei": t.gegenpartei,
-            "verwendungszweck": t.verwendungszweck[:80], "konto_id": t.account_id, "konto_name": acc.name if acc else "",
+    return {"id": t.id, "datum": t.buchungsdatum, "betrag": t.betrag, "waehrung": t.waehrung or EURO,
+            "gegenpartei": t.gegenpartei, "verwendungszweck": t.verwendungszweck[:80], "konto_id": t.account_id, "konto_name": acc.name if acc else "",
             "konto_quelle": acc.quelle if acc else ""}
+
+
+def nur_euro_pruefen(t: TransactionRow) -> None:
+    if t.waehrung != EURO:
+        raise HTTPException(422, "Verträge rechnen in Euro. Diese Buchung ist in einer anderen Währung.")
 
 
 def _vertrag_nachfuehren(c: ContractRow, t: TransactionRow) -> None:
@@ -621,6 +644,7 @@ def buchung_patch(buchung_id: int, body: BuchungPatch, s: Session = Depends(get_
             c = s.get(ContractRow, body.contract_id)
             if not c or c.entfernt:
                 raise HTTPException(404, "Vertrag nicht gefunden")
+            nur_euro_pruefen(t)
             if c.typ == "ausgabe" and t.betrag > 0 and not t.rueckzahlung:
                 raise HTTPException(400, "Ein Geldeingang gehört nur als Rückzahlung zu einem Ausgaben-Vertrag.")
             t.contract_id = c.id
@@ -682,7 +706,7 @@ def umbuchungen_fragen(s: Session = Depends(get_db)):
 @router.post("/umbuchungen")
 def umbuchung_paaren(body: PaarIn, s: Session = Depends(get_db)):
     a, b = _paar_laden(s, body)
-    if a.account_id == b.account_id or a.betrag != -b.betrag:
+    if a.account_id == b.account_id or a.betrag != -b.betrag or a.waehrung != b.waehrung:
         raise HTTPException(422, "Eine Gegenbuchung liegt auf einem anderen Konto und hat denselben Betrag "
                                  "mit umgekehrtem Vorzeichen.")
     for t in (a, b):
@@ -763,6 +787,7 @@ def buchung_als_vertrag(buchung_id: int, body: BuchungVertragIn, s: Session = De
     t = s.get(TransactionRow, buchung_id)
     if not t:
         raise HTTPException(404, "Buchung nicht gefunden")
+    nur_euro_pruefen(t)
     typ = "einnahme" if t.betrag > 0 else "ausgabe"
     name = (paypal_merchant(_to_dataclass(t)) or t.gegenpartei or t.verwendungszweck or "Vertrag").strip()[:200]
     c = ContractRow(name=name, turnus=body.turnus, erwarteter_betrag=t.betrag, typ=typ, quelle="manuell",

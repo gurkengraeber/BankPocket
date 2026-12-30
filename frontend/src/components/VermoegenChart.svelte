@@ -3,7 +3,7 @@
   import { ui } from '../lib/store.svelte';
 
   type Punkt = { d: string; w: number };
-  let { punkte, prognose = [], hoehe = 230, titel = 'Vermögensentwicklung' }: { punkte: Punkt[]; prognose?: Punkt[]; hoehe?: number; titel?: string } = $props();
+  let { punkte, prognose = [], hoehe = 230, titel = 'Vermögensentwicklung', waehrung = 'EUR' }: { punkte: Punkt[]; prognose?: Punkt[]; hoehe?: number; titel?: string; waehrung?: string } = $props();
 
   let breite = $state(340);
   let aktiv = $state<number | null>(null);
@@ -101,7 +101,7 @@
       class="pointer-events-none absolute -top-1 z-10 -translate-x-1/2 rounded-xl bg-card-hi px-3 py-1.5 text-center shadow-xl"
       style="left: {Math.min(Math.max(x(aktivPunkt.d), 70), breite - 70)}px"
     >
-      <div class="text-[15px] font-semibold tabular-nums {ui.versteckt ? 'versteckt' : ''}">{euro(aktivPunkt.w)}</div>
+      <div class="text-[15px] font-semibold tabular-nums {ui.versteckt ? 'versteckt' : ''}">{euro(aktivPunkt.w, { waehrung })}</div>
       <div class="text-[11px] text-muted">{istPrognose ? 'Prognose ' : ''}{datum(aktivPunkt.d)}</div>
     </div>
   {/if}
@@ -120,7 +120,7 @@
     {#each skala.ticks as t (t)}
       <line x1={pad.l} x2={breite - pad.r + 6} y1={y(t)} y2={y(t)} stroke="var(--color-line)" stroke-width="1" />
       <text x={breite - 2} y={y(t) + 4} text-anchor="end" class="fill-faint text-[11px] tabular-nums {ui.versteckt ? 'versteckt' : ''}">
-        {euro(t, { kurz: true })}
+        {euro(t, { kurz: true, waehrung })}
       </text>
     {/each}
     {#each monate as m (m.d)}

@@ -44,8 +44,8 @@ def _paare(rows: list[TransactionRow], dort: list[TransactionRow], konto: int) -
     paare: dict[int, TransactionRow] = {}
     frei = {r.id: r for r in dort}
     for kennung in (lambda r, da: r.hash if da else umzug_hash(konto, r.hash),
-                    lambda r, da: (r.buchungsdatum, r.betrag, r.gegenpartei, r.verwendungszweck),
-                    lambda r, da: (r.buchungsdatum, r.betrag)):
+                    lambda r, da: (r.buchungsdatum, r.betrag, r.waehrung, r.gegenpartei, r.verwendungszweck),
+                    lambda r, da: (r.buchungsdatum, r.betrag, r.waehrung)):
         nach: dict = {}
         for r in frei.values():
             nach.setdefault(kennung(r, True), []).append(r)

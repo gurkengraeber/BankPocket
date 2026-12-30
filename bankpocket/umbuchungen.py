@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from .contracts import BEITRAG, FALLBACK, aehnlichkeit, categorize, paypal_merchant
 from .db import Account, ContractRow, TransactionRow
+from .waehrung import EURO
 
 FENSTER_TAGE = 5  # so lange kann eine Überweisung zwischen zwei Banken unterwegs sein
 PAYPAL_EINZUG_TAGE = 10  # so spät nach dem Einkauf bucht PayPal ihn vom Bankkonto ab (Wochenenden, Feiertage)
@@ -93,13 +94,13 @@ def paypal_zuordnen(s: Session) -> int:
         return 0
     s.flush()
     abbuchungen = [t for t in s.scalars(select(TransactionRow).where(
-        TransactionRow.account_id.not_in(paypal), TransactionRow.betrag < 0,
+        TransactionRow.account_id.not_in(paypal), TransactionRow.betrag < 0, TransactionRow.waehrung == EURO,
         func.lower(TransactionRow.gegenpartei).contains("paypal")))
         if t.gegenbuchung_id or not t.intern_fix]  # von Hand als Umbuchung (oder nicht) festgelegt: so lassen
     vergeben = {t.gegenbuchung_id for t in abbuchungen if t.gegenbuchung_id}
     einkaeufe: dict = {}
     gutschriften: dict = {}
-    for r in s.scalars(select(TransactionRow).where(TransactionRow.account_id.in_(paypal))):
+    for r in s.scalars(select(TransactionRow).where(TransactionRow.account_id.in_(paypal), TransactionRow.waehrung == EURO)):
         if r.betrag > 0:
             gutschriften.setdefault((r.account_id, r.betrag), []).append(r)
         elif not r.intern and not (r.gegenpartei and _nur_ausgleich(r.gegenpartei.lower())):
@@ -183,7 +184,7 @@ def _abgelehnt(t: TransactionRow) -> set[int]:
 
 def bewerten(a: TransactionRow, b: TransactionRow, konten: dict[int, Account]) -> int:
     """Wie sicher gehören a und b zusammen? 0, wenn sie gar nicht zusammenpassen können."""
-    if a.account_id == b.account_id or a.betrag == 0 or a.betrag != -b.betrag or BEITRAG in (a.kategorie, b.kategorie):
+    if a.account_id == b.account_id or a.betrag == 0 or a.betrag != -b.betrag or a.waehrung != b.waehrung or BEITRAG in (a.kategorie, b.kategorie):
         return 0
     abstand = abs((a.buchungsdatum - b.buchungsdatum).days)
     if abstand > FENSTER_TAGE or b.id in _abgelehnt(a) or a.id in _abgelehnt(b):

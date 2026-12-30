@@ -19,6 +19,7 @@
   let { offen = $bindable(false), id, ongeaendert }: { offen: boolean; id: number | null; ongeaendert?: () => void } = $props();
 
   let b = $state<any>(null);
+  const fremd = $derived((b?.waehrung ?? 'EUR') !== 'EUR'); // zählt nirgends mit, darum fallen die Schalter dafür weg
   let kategorien = $state<{ ausgabe: string[]; einnahme: string[] } | null>(null);
   let merkenVorschlag = $state<string | null>(null);
   let vertraege = $state<any[] | null>(null);
@@ -254,7 +255,8 @@
         </button>
       {/if}
       <div class="mt-3 text-[17px] font-semibold">{b.gegenpartei || b.buchungstext || 'Buchung'}</div>
-      <Amount wert={b.betrag} vorzeichen farbig klasse="mt-1 text-[34px] font-bold tracking-tight" />
+      <Amount wert={b.betrag} waehrung={b.waehrung} vorzeichen farbig klasse="mt-1 text-[34px] font-bold tracking-tight" />
+      {#if fremd}<div class="mt-1 text-[14px] text-muted">Andere Währung, zählt in keiner Auswertung mit</div>{/if}
       <div class="mt-1 flex gap-3 text-[14px] text-muted"><span>{datum(b.datum)}</span><span>{b.konto_name}</span></div>
       {#if b.mein_betrag}
         <div class="mt-1 text-[14px] text-muted">Dein Anteil {euro(Math.abs(Number(b.mein_betrag)))}</div>
@@ -317,7 +319,7 @@
         <Schalter an={b.intern} />
       </button>
 
-      {#if !b.intern}
+      {#if !b.intern && !fremd}
         <button class="flex w-full items-center gap-3 px-4 py-3 text-left" onclick={() => aendern({ ausgeschlossen: !b.ausgeschlossen })} aria-pressed={b.ausgeschlossen}>
           <span class="flex-1">
             <span class="block">Nicht berücksichtigen</span>
@@ -329,7 +331,7 @@
           <div class="flex items-center gap-3 px-4 py-3">
             <span class="min-w-0 flex-1">
               <span class="block">Gilt auch künftig</span>
-              <span class="block break-words text-[13px] text-muted">{b.betrag > 0 ? 'Von' : 'An'} „{b.ausschluss_regel.name}“, {b.ausschluss_regel.betrag === null ? 'jeder Betrag' : `nur ${euro(b.ausschluss_regel.betrag)}`}</span>
+              <span class="block break-words text-[13px] text-muted">{b.betrag > 0 ? 'Von' : 'An'} „{b.ausschluss_regel.name}“, {b.ausschluss_regel.betrag === null ? 'jeder Betrag' : `nur ${euro(b.ausschluss_regel.betrag, { waehrung: b.waehrung })}`}</span>
             </span>
             <button class="shrink-0 text-[14px] font-medium text-accent" onclick={regelLoeschen}>Regel löschen</button>
           </div>
@@ -339,13 +341,13 @@
             <Info label="Was die Regel macht" text="Gilt für vorhandene und neue Buchungen. Einzelne kannst du danach wieder mitzählen lassen. Alle Regeln stehen unter „Kategorien und Regeln“." />
             <div class="mt-2 flex flex-wrap gap-2">
               <button class="pill-accent" onclick={() => immerWeglassen(false)}>Jeden Betrag</button>
-              <button class="pill-accent" onclick={() => immerWeglassen(true)}>Nur {euro(Math.abs(Number(b.betrag)))}</button>
+              <button class="pill-accent" onclick={() => immerWeglassen(true)}>Nur {euro(Math.abs(Number(b.betrag)), { waehrung: b.waehrung })}</button>
             </div>
           </div>
         {/if}
       {/if}
 
-      {#if !b.intern && Number(b.betrag) > 0}
+      {#if !b.intern && !fremd && Number(b.betrag) > 0}
         <button class="flex w-full items-center gap-3 px-4 py-3 text-left" onclick={() => aendern({ rueckzahlung: !b.rueckzahlung }, b.rueckzahlung ? 'Zählt wieder als Einnahme' : 'Als Rückzahlung markiert – jetzt die Kategorie der Ausgabe wählen')} aria-pressed={b.rueckzahlung}>
           <span class="flex-1">
             <span class="block">Rückzahlung</span>
@@ -355,7 +357,7 @@
         </button>
       {/if}
 
-      {#if !b.intern}
+      {#if !b.intern && !fremd}
         <div class="px-4 py-3">
           <div class="flex items-center gap-3">
             <span class="flex-1">Steuerliste<span class="block text-[13px] text-muted">{b.steuer ? 'Steht darin' : 'Steht nicht darin'}</span></span>
@@ -376,7 +378,7 @@
                   <span class="block truncate">{b.gegenbuchung.konto_name}</span>
                   <span class="block truncate text-[13px] text-muted">{datum(b.gegenbuchung.datum)}{b.gegenbuchung.gegenpartei ? `, ${b.gegenbuchung.gegenpartei}` : ''}</span>
                 </span>
-                <Amount wert={b.gegenbuchung.betrag} vorzeichen klasse="shrink-0" />
+                <Amount wert={b.gegenbuchung.betrag} waehrung={b.gegenbuchung.waehrung} vorzeichen klasse="shrink-0" />
               </div>
               <button class="text-[14px] font-medium text-accent" onclick={gegenLoesen}>Lösen</button>
             </div>
@@ -394,7 +396,7 @@
                     <span class="block truncate">{k.konto_name}</span>
                     <span class="block truncate text-[13px] text-muted">{datum(k.datum)}{k.gegenpartei ? `, ${k.gegenpartei}` : ''}</span>
                   </span>
-                  <Amount wert={k.betrag} vorzeichen klasse="shrink-0" />
+                  <Amount wert={k.betrag} waehrung={k.waehrung} vorzeichen klasse="shrink-0" />
                 </button>
               {/each}
             </div>
@@ -402,6 +404,7 @@
         </div>
       {/if}
 
+      {#if !fremd || b.vertrag}
       <div class="px-4 py-3">
         <div class="text-[13px] text-muted">Zugehöriger Vertrag</div>
         {#if b.vertrag}
@@ -434,6 +437,7 @@
           {/if}
         {/if}
       </div>
+      {/if}
 
       <div class="px-4 py-3">
         <label class="text-[13px] text-muted" for="b-tag">Tags</label>

@@ -1,10 +1,24 @@
-const euroFmt = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
-const euroKurz = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const formate = new Map<string, (n: number) => string>();
 
-export function euro(wert: number | string | null | undefined, opt: { vorzeichen?: boolean; kurz?: boolean } = {}) {
+function format(waehrung: string, kurz: boolean): (n: number) => string {
+  const schluessel = `${waehrung}${kurz}`;
+  let f = formate.get(schluessel);
+  if (!f) {
+    const stellen = kurz ? { maximumFractionDigits: 0 } : {};
+    if (/^[A-Z]{3}$/.test(waehrung)) f = new Intl.NumberFormat('de-DE', { style: 'currency', currency: waehrung, ...stellen }).format;
+    else f = (n) => `${n.toLocaleString('de-DE', { minimumFractionDigits: kurz ? 0 : 2, ...stellen })} ${waehrung}`; // z. B. USDT
+    formate.set(schluessel, f);
+  }
+  return f;
+}
+
+export type Fremd = { waehrung: string; summe: number | string }[];
+
+/** Betrag als Text. Ohne waehrung sind es Euro – darin rechnet BankPocket. */
+export function euro(wert: number | string | null | undefined, opt: { vorzeichen?: boolean; kurz?: boolean; waehrung?: string } = {}) {
   if (wert === null || wert === undefined || wert === '') return '–';
   const n = Number(wert);
-  const text = (opt.kurz ? euroKurz : euroFmt).format(Math.abs(n));
+  const text = format(opt.waehrung || 'EUR', !!opt.kurz)(Math.abs(n));
   if (n < 0) return `−${text}`;
   return opt.vorzeichen && n > 0 ? `+${text}` : text;
 }

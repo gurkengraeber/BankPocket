@@ -313,7 +313,7 @@ class SyncManager:
                     if fa.saldo_verlauf is not None:
                         kv_set(s, f"verlauf_nachgeladen|{conn.id}", heute.isoformat())
                     konten_info.append({"id": acc.id, "name": acc.name, "typ": acc.typ, "gruppe": andere.zuordnung.teilung.name,
-                                        "saldo": str(fa.saldo) if fa.saldo is not None else None, "neu": False})
+                                        "saldo": str(fa.saldo) if fa.saldo is not None else None, "waehrung": acc.waehrung, "neu": False})
                     continue
                 if fa.typ == "depot" and acc.typ != "depot":  # früher mangels Kontoart falsch eingeordnet
                     acc.typ, acc.gruppe = "depot", GRUPPE_FUER_TYP["depot"]
@@ -323,7 +323,7 @@ class SyncManager:
                 if fa.saldo_verlauf is not None:
                     kv_set(s, f"verlauf_nachgeladen|{conn.id}", heute.isoformat())
                 konten_info.append({"id": acc.id, "name": acc.name, "typ": acc.typ, "gruppe": acc.gruppe,
-                                    "saldo": str(fa.saldo) if fa.saldo is not None else None, "neu": neu})
+                                    "saldo": str(fa.saldo) if fa.saldo is not None else None, "waehrung": acc.waehrung, "neu": neu})
 
             for symbol, punkte in (erg.kurse or {}).items():
                 kurse_ergaenzen(s, symbol, punkte)

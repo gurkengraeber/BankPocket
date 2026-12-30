@@ -286,8 +286,8 @@
 
 <Sheet bind:offen={unlesbarOffen} titel="Depotübersicht unvollständig">
   <p class="-mt-2 text-[14px] leading-relaxed text-muted">
-    Bei {unlesbar.length === 1 ? 'diesem Wertpapier' : 'diesen Wertpapieren'} fehlt in der Datei die Stückzahl oder der Wert. Es
-    wurde noch nichts geändert. Importierst du trotzdem, {unlesbar.length === 1 ? 'fehlt es' : 'fehlen sie'} im Bestand.
+    Bei {unlesbar.length === 1 ? 'diesem Wertpapier' : 'diesen Wertpapieren'} fehlt in der Datei die Stückzahl oder der Wert, oder
+    die Währung ist eine andere als beim Rest. Es wurde noch nichts geändert. Importierst du trotzdem, {unlesbar.length === 1 ? 'fehlt es' : 'fehlen sie'} im Bestand.
   </p>
   <div class="karte mt-4 divide-y divide-line overflow-hidden">
     {#each unlesbar as name, i (i)}<div class="break-words px-4 py-3.5 text-[16px]">{name}</div>{/each}
@@ -314,7 +314,7 @@
           </span>
         </span>
         <span class="shrink-0 text-right">
-          <Amount wert={u.betrag} klasse="block text-[16px] font-medium" />
+          <Amount wert={u.betrag} waehrung={u.waehrung} klasse="block text-[16px] font-medium" />
           <span class="text-[13px] text-muted">{datum(u.datum)}</span>
         </span>
       </label>

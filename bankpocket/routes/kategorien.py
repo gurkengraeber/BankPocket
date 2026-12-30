@@ -304,7 +304,7 @@ def _unklare(s: Session) -> list[TransactionRow]:
 def unklar(s: Session = Depends(get_db)):
     """Buchungen ohne Kategorie, nach Händler zusammengefasst – die häufigsten zuerst."""
     namen = dict(s.execute(select(Account.id, Account.name)).all())
-    gruppen: dict[tuple[str, str], dict] = {}
+    gruppen: dict[tuple, dict] = {}
     ausgeblendet = {k: {"haendler": name, "anzahl": 0} for k, name in _ausgeblendet(s).items()}
     offen, gelernt = 0, zuordnung().gelernt
     for t in _unklare(s):
@@ -314,8 +314,8 @@ def unklar(s: Session = Depends(get_db)):
             ausgeblendet[haendler.lower()]["anzahl"] += 1
             continue
         offen += 1
-        g = gruppen.setdefault((typ, haendler.lower() or f"#{t.id}"), {
-            "haendler": haendler, "typ": typ, "anzahl": 0, "summe": 0, "ids": [], "buchungen": [], "art": t.buchungstext,
+        g = gruppen.setdefault((typ, haendler.lower() or f"#{t.id}", t.waehrung), {
+            "haendler": haendler, "typ": typ, "waehrung": t.waehrung, "anzahl": 0, "summe": 0, "ids": [], "buchungen": [], "art": t.buchungstext,
             "vorschlaege": gelernt.vorschlaege(t.gegenpartei, t.verwendungszweck, typ) if gelernt else [],
             "zweck": t.verwendungszweck[:120], "letzte": t.buchungsdatum, "konto": namen.get(t.account_id)})
         g["anzahl"] += 1

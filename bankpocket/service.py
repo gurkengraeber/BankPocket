@@ -20,6 +20,7 @@ from .contracts import (BEITRAG, FALLBACK, KEINE_IBAN, PRICE_CHANGE_THRESHOLD, S
                         kasse_aktiv, naechster_termin, paypal_merchant, zuordnung)
 from .db import Account, Balance, ContractRow, Holding, Price, TransactionRow, kv_get
 from .models import Transaction
+from .waehrung import EURO, kuerzel
 
 GRUPPE_FUER_TYP = {
     "giro": "Tägliche Konten", "kreditkarte": "Tägliche Konten",
@@ -72,6 +73,10 @@ def _kennungen(account: Account, bilden) -> list[str]:
     return out
 
 
+def _waehrung(account: Account, t: Transaction) -> str:
+    return t.waehrung or kuerzel(account.waehrung) or EURO
+
+
 def _extern_speichern(session: Session, account: Account, t: Transaction, existing: set[str], ausschluesse: list) -> int:
     """Buchung mit stabiler ID der Quelle: neu anlegen, aktualisieren oder entfernen."""
     kennungen = _kennungen(account, lambda konto: _extern_hash(konto, t.extern_id))
@@ -82,7 +87,7 @@ def _extern_speichern(session: Session, account: Account, t: Transaction, existi
             session.delete(row)
         return 0
     if row is not None:  # z. B. nachträglich geänderte Splitwise-Ausgabe
-        row.buchungsdatum, row.betrag = t.buchungsdatum, t.betrag
+        row.buchungsdatum, row.betrag, row.waehrung = t.buchungsdatum, t.betrag, _waehrung(account, t)
         row.gegenpartei, row.verwendungszweck, row.buchungstext = t.gegenpartei, t.verwendungszweck, t.buchungstext
         row.rohdaten = t.rohdaten
         if not row.intern_fix:
@@ -94,7 +99,7 @@ def _extern_speichern(session: Session, account: Account, t: Transaction, existi
         account_id=account.id, buchungsdatum=t.buchungsdatum, betrag=t.betrag, gegenpartei=t.gegenpartei,
         iban_gegenpartei=t.iban_gegenpartei, verwendungszweck=t.verwendungszweck, glaeubiger_id=t.glaeubiger_id,
         mandatsreferenz=t.mandatsreferenz, hash=h, rohdaten=t.rohdaten, buchungstext=t.buchungstext,
-        kategorie=t.kategorie or None, intern=t.intern,
+        kategorie=t.kategorie or None, intern=t.intern, waehrung=_waehrung(account, t),
     )
     ausschluss.anwenden([neue], ausschluesse)
     session.add(neue)
@@ -149,7 +154,7 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
     vorhanden = list(session.execute(select(
         TransactionRow.hash, TransactionRow.buchungsdatum, TransactionRow.betrag, TransactionRow.gegenpartei,
         TransactionRow.verwendungszweck, func.substr(TransactionRow.rohdaten, 1, 2) == "[[",  # so beginnt nur eine CSV-Zeile
-        TransactionRow.iban_gegenpartei, TransactionRow.mandatsreferenz, TransactionRow.id)
+        TransactionRow.iban_gegenpartei, TransactionRow.mandatsreferenz, TransactionRow.id, TransactionRow.waehrung)
         .where(TransactionRow.account_id == account.id)))
     existing = {v[0] for v in vorhanden}
     offen: list[tuple[str, Transaction]] = []
@@ -169,7 +174,7 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
             offen.append((h, t))
     if abgleich and not eindeutig:
         offen = _abgleichen(offen, [v for v in vorhanden if v[0] not in kommt], abgleich, uebernehmen,
-                            unsicher if unsicher is not None else [], doppelt)
+                            unsicher if unsicher is not None else [], doppelt, account)
     for h, t in offen:
         neue = TransactionRow(
             account_id=account.id, buchungsdatum=t.buchungsdatum, betrag=t.betrag, gegenpartei=t.gegenpartei,
@@ -177,7 +182,7 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
             glaeubiger_id=t.glaeubiger_id, mandatsreferenz=t.mandatsreferenz, hash=h, rohdaten=t.rohdaten,
             buchungstext=t.buchungstext, kategorie=t.kategorie or None, intern=t.intern,
             gesehen=eindeutig,  # selbst eingetragen: nicht als neu melden
-            doppelt_id=doppelt.get(h),
+            doppelt_id=doppelt.get(h), waehrung=_waehrung(account, t),
         )
         ausschluss.anwenden([neue], ausschluesse)
         session.add(neue)
@@ -185,7 +190,7 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
 
 
 def _abgleichen(offen: list[tuple[str, Transaction]], vorhanden: list, abgleich: str, uebernehmen: Collection[str],
-                unsicher: list[dict], doppelt: dict[str, int]) -> list[tuple[str, Transaction]]:
+                unsicher: list[dict], doppelt: dict[str, int], account: Account) -> list[tuple[str, Transaction]]:
     """Welche der noch unbekannten Buchungen sind wirklich neu? Jede vorhandene entspricht höchstens einer.
     doppelt: Kennung → vorhandene CSV-Buchung, die vielleicht dieselbe ist (nur beim Abruf)."""
     datei = abgleich == "datei"
@@ -194,7 +199,7 @@ def _abgleichen(offen: list[tuple[str, Transaction]], vorhanden: list, abgleich:
     for v in vorhanden:
         aus_csv = bool(v[5])
         if datei or aus_csv:
-            (frueher if datei and aus_csv else fremd).setdefault((v[1], v[2]), []).append(v)
+            (frueher if datei and aus_csv else fremd).setdefault((v[1], v[2], v[9]), []).append(v)
 
     def nehmen(liste: list, t: Transaction):
         """Die vorhandene Buchung mit derselben Gegenpartei – sie steht danach nicht mehr zur Wahl."""
@@ -205,13 +210,14 @@ def _abgleichen(offen: list[tuple[str, Transaction]], vorhanden: list, abgleich:
         return treffer
 
     def fragen(h: str, t: Transaction, v) -> None:
-        unsicher.append({"kennung": h, "datum": t.buchungsdatum, "betrag": t.betrag, "gegenpartei": t.gegenpartei,
+        unsicher.append({"kennung": h, "datum": t.buchungsdatum, "betrag": t.betrag, "waehrung": _waehrung(account, t),
+                         "gegenpartei": t.gegenpartei,
                          "verwendungszweck": t.verwendungszweck,
                          "vorhanden": {"gegenpartei": v[3], "verwendungszweck": v[4]}})
 
     neue, rest = set(), []
     for h, t in offen:
-        tag = (t.buchungsdatum, t.betrag)
+        tag = (t.buchungsdatum, t.betrag, _waehrung(account, t))
         if h in uebernehmen:
             neue.add(h)
         elif nehmen(fremd.get(tag, []), t) is not None:
@@ -221,7 +227,7 @@ def _abgleichen(offen: list[tuple[str, Transaction]], vorhanden: list, abgleich:
         else:
             rest.append((h, t))
     for h, t in rest:  # erst jetzt steht fest, welche Buchungen keine passende Gegenpartei gefunden haben
-        uebrig = fremd.get((t.buchungsdatum, t.betrag), [])
+        uebrig = fremd.get((t.buchungsdatum, t.betrag, _waehrung(account, t)), [])
         if not uebrig:
             neue.add(h)
         elif datei:  # welche der Zeilen gemeint ist, lässt sich nicht sagen: nach allen fragen
@@ -258,6 +264,8 @@ def holdings_setzen(session: Session, account: Account, datum: date, holdings) -
         kurse = dict(getattr(h, "kurse", None) or [])
         if h.kurs:
             kurse[datum] = h.kurs
+        if account.waehrung != EURO:  # der Kursverlauf gilt für alle Depots und ist in Euro
+            kurse = {}
         if kurse:
             session.execute(delete(Price).where(Price.symbol == symbol, Price.datum.in_(list(kurse))))
             session.add_all(Price(symbol=symbol, datum=tag, kurs=kurs) for tag, kurs in kurse.items())
@@ -271,7 +279,7 @@ def wertpapiere_ohne_verlauf(session: Session, ausser_verbindung: int | None = N
     """ISINs aus Depots anderer Verbindungen, zu denen es (fast) keine Tageskurse gibt – ING und Consorsbank liefern
     nur den heutigen Kurs; den Verlauf holt der Abruf bei Trade Republic nach."""
     isins = set()
-    for acc in session.scalars(select(Account).where(Account.typ == "depot", Account.aktiv)):
+    for acc in session.scalars(select(Account).where(Account.typ == "depot", Account.aktiv, Account.waehrung == EURO)):
         if ausser_verbindung is not None and acc.connection_id == ausser_verbindung:
             continue
         stand = session.scalar(select(func.max(Holding.datum)).where(Holding.account_id == acc.id))
@@ -333,6 +341,7 @@ def markiere_interne_umbuchungen(session: Session) -> None:
             TransactionRow.account_id.in_(karten), TransactionRow.intern.is_(True), TransactionRow.betrag > 0)):
         gegenseiten = list(session.scalars(select(TransactionRow).where(
             TransactionRow.account_id.not_in(karten), TransactionRow.betrag == -gutschrift.betrag,
+            TransactionRow.waehrung == gutschrift.waehrung,
             TransactionRow.buchungsdatum >= gutschrift.buchungsdatum - timedelta(days=AUSGLEICH_TAGE_VOR),
             TransactionRow.buchungsdatum <= gutschrift.buchungsdatum + timedelta(days=AUSGLEICH_TAGE_NACH),
         ).order_by(TransactionRow.buchungsdatum.desc(), TransactionRow.id)))
@@ -356,10 +365,14 @@ def import_transactions(session: Session, account: Account, txs: list[Transactio
     """CSV-Import oder manuelle Buchung: speichern, Saldo übernehmen, Verträge neu erkennen, committen.
     „unsicher“ nennt Zeilen, die schon da sein könnten – erst mit ihrer Kennung in „uebernehmen“ werden sie gespeichert."""
     unsicher: list[dict] = []
+    arten = {t.waehrung for t in txs}
+    if (len(arten) == 1 and "" not in arten and account.connection_id is None and account.quelle != "manuell"
+            and not session.scalar(select(func.count()).select_from(TransactionRow).where(TransactionRow.account_id == account.id))):
+        account.waehrung = arten.pop()  # neues CSV-Konto: Die Datei weiß, in welcher Währung es geführt wird
     neu = speichere_transaktionen(session, account, txs, eindeutig, "" if eindeutig else "datei", uebernehmen, unsicher)
 
     # Saldo-Snapshot aus der jüngsten Buchung (ING-CSV liefert den Saldo pro Zeile mit).
-    with_saldo = [t for t in txs if t.saldo is not None]
+    with_saldo = [t for t in txs if t.saldo is not None and _waehrung(account, t) == (account.waehrung or EURO)]
     if with_saldo:
         latest_date = max(t.buchungsdatum for t in with_saldo)
         # Bei mehreren Buchungen am selben Tag steht die jüngste im Export oben.
@@ -430,11 +443,11 @@ def konten_zusammenfuehren(session: Session, quelle: Account, ziel: Account, tod
     frei: dict[tuple, list[TransactionRow]] = {}
     for r in session.scalars(select(TransactionRow).where(TransactionRow.account_id == ziel.id)
                              .order_by(TransactionRow.id)):
-        frei.setdefault((r.buchungsdatum, r.betrag), []).append(r)
+        frei.setdefault((r.buchungsdatum, r.betrag, r.waehrung), []).append(r)
     uebernommen = doppelt = 0
     for r in list(session.scalars(select(TransactionRow).where(TransactionRow.account_id == quelle.id)
                                   .order_by(TransactionRow.id))):
-        gleiche = frei.get((r.buchungsdatum, r.betrag))
+        gleiche = frei.get((r.buchungsdatum, r.betrag, r.waehrung))
         if gleiche:
             buchung_vereinen(session, r, gleiche.pop(0))
             doppelt += 1
@@ -517,8 +530,8 @@ def sync_contracts(session: Session, today: date | None = None) -> SyncErgebnis:
     _vertraege_zu_paypal(session)
     rueckzahlungen.anwenden(session)
     rows = list(session.scalars(
-        select(TransactionRow).join(Account).where(
-            TransactionRow.intern.is_(False), Account.typ.in_(VERTRAGS_KONTOTYPEN), Account.quelle != "manuell")))
+        select(TransactionRow).join(Account).where(  # Verträge rechnen in Euro
+            TransactionRow.waehrung == EURO, TransactionRow.intern.is_(False), Account.typ.in_(VERTRAGS_KONTOTYPEN), Account.quelle != "manuell")))
     by_obj = {}
     txs = []
     for r in rows:
@@ -648,7 +661,7 @@ def finde_nachfolger(session: Session, c: ContractRow, heute: date, rows: list[T
         return None
     if rows is None:
         rows = list(session.scalars(select(TransactionRow).join(Account).where(
-            TransactionRow.intern.is_(False), Account.typ.in_(VERTRAGS_KONTOTYPEN), Account.quelle != "manuell")))
+            TransactionRow.waehrung == EURO, TransactionRow.intern.is_(False), Account.typ.in_(VERTRAGS_KONTOTYPEN), Account.quelle != "manuell")))
     ungeprueft = {r.id for r in session.scalars(select(ContractRow).where(
         ContractRow.quelle == "auto", ContractRow.bestaetigt.is_(False), ContractRow.id != c.id))}
     eigene = [r for r in rows if r.contract_id == c.id]

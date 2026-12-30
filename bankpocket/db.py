@@ -13,6 +13,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DatabaseError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
+from . import waehrung
 from .config import DbSchluesselFehler
 from .models import monatsbetrag
 
@@ -129,6 +130,9 @@ class TransactionRow(Base):
     notiz: Mapped[str] = mapped_column(Text, default="")
     gegenbuchung_id: Mapped[int | None] = mapped_column(Integer)  # andere Seite einer Umbuchung (eigenes Konto)
     paar_nein: Mapped[str] = mapped_column(Text, default="")  # Buchungen, die der Nutzer als Gegenbuchung ablehnt
+    # Nur Euro zählt in Summen und Auswertungen (waehrung.py). Bewusst ohne festen Standardwert in der Tabelle: An leeren
+    # Zeilen erkennt der Start, dass die Währung noch nachzutragen ist.
+    waehrung: Mapped[str | None] = mapped_column(String(8), default=lambda: "EUR")
     doppelt_id: Mapped[int | None] = mapped_column(Integer)  # vielleicht dieselbe wie diese aus einer CSV-Datei – nachfragen
     vertrag_fix: Mapped[bool] = mapped_column(Boolean, default=False)  # Vertragszuordnung vom Nutzer – bleibt so
     tags: Mapped[str] = mapped_column(Text, default="")  # frei vergebene Schlagworte, durch Komma getrennt
@@ -459,6 +463,7 @@ def make_sessionmaker(url: str, schluessel: str | None = None, basis: type[Decla
         if basis is Base:
             fints_adressen_umziehen(engine)
             abruflimits_entsperren(engine)
+            waehrung.nachtragen(engine)
     except DatabaseError as e:
         if schluessel:
             raise DbSchluesselFehler("Der Datenbank-Schlüssel passt nicht zur Datenbank.") from e

@@ -23,7 +23,7 @@
   let detailId = $state<number | null>(null);
 
   // Am Händler festgemacht: bleibt gleich, wenn eine einzelne Buchung aus der Gruppe eingeordnet wird
-  const schluessel = (g: any) => `${g.typ}|${g.haendler.toLowerCase() || `#${g.ids[0]}`}`;
+  const schluessel = (g: any) => `${g.typ}|${g.waehrung}|${g.haendler.toLowerCase() || `#${g.ids[0]}`}`;
 
   // Vorschläge aus früheren Korrekturen zuerst, danach die meistgenutzten Kategorien
   const auswahl = (g: any): string[] => [...new Set<string>([...g.vorschlaege, ...daten.haeufig[g.typ]])].slice(0, 8);
@@ -128,7 +128,7 @@
                   <span class="block truncate text-[16px]">{t.gegenpartei || t.verwendungszweck || 'Ohne Namen'}</span>
                   <span class="block truncate text-[13px] text-muted">{herkunft}, {datum(t.datum)}{t.gegenpartei && t.verwendungszweck ? `, ${t.verwendungszweck}` : ''}</span>
                 </span>
-                <Amount wert={t.betrag} vorzeichen farbig klasse="text-[16px] font-medium" />
+                <Amount wert={t.betrag} waehrung={t.waehrung} vorzeichen farbig klasse="text-[16px] font-medium" />
                 <ChevronRight size={18} class="shrink-0 text-faint" />
               </button>
             {/each}
@@ -152,7 +152,7 @@
                   <span class="block truncate text-[16px]">{t.konto_name}</span>
                   <span class="block truncate text-[13px] text-muted">{datum(t.datum)}{t.gegenpartei ? `, ${t.gegenpartei}` : ''}</span>
                 </span>
-                <Amount wert={t.betrag} vorzeichen farbig klasse="text-[16px] font-medium" />
+                <Amount wert={t.betrag} waehrung={t.waehrung} vorzeichen farbig klasse="text-[16px] font-medium" />
                 <ChevronRight size={18} class="shrink-0 text-faint" />
               </button>
             {/each}
@@ -178,7 +178,7 @@
               </span>
               {#if g.zweck || g.art}<span class="mt-0.5 block truncate text-[13px] text-muted">{g.zweck || g.art}</span>{/if}
             </span>
-            <Amount wert={g.summe} vorzeichen farbig klasse="text-[17px] font-semibold" />
+            <Amount wert={g.summe} waehrung={g.waehrung} vorzeichen farbig klasse="text-[17px] font-semibold" />
             {#if g.anzahl === 1}
               <ChevronRight size={18} class="mt-1 shrink-0 text-faint" />
             {:else}
@@ -193,7 +193,7 @@
                     <span class="angaben text-[15px]"><span>{datum(b.datum)}</span><span class="text-muted">{b.konto_name}</span></span>
                     {#if b.text}<span class="block truncate text-[13px] text-muted">{b.text}</span>{/if}
                   </span>
-                  <Amount wert={b.betrag} vorzeichen farbig klasse="shrink-0 text-[15px] font-medium" />
+                  <Amount wert={b.betrag} waehrung={g.waehrung} vorzeichen farbig klasse="shrink-0 text-[15px] font-medium" />
                   <ChevronRight size={16} class="shrink-0 text-faint" />
                 </button>
               {/each}

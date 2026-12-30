@@ -420,7 +420,8 @@ Es gibt keinen BankPocket-Dienst und keine Nutzungsstatistik. Verbindungen nach 
   Spaltennamen werden automatisch erkannt; weitere Aliasse in `bankpocket/csv_import.py`. Enthält der Auszug
   keinen Kontostand, trägst du ihn über „Stand eintragen“ nach – erst dann zählt das Konto zum Vermögen.
   N26 und Revolut trennen mit Komma (wird auch bei der Voreinstellung „;“ erkannt). Bei Revolut zählt die Gebühr zum
-  Betrag, ausstehende und stornierte Zeilen werden übersprungen; bitte nur ein Euro-Konto je Datei exportieren.
+  Betrag, ausstehende und stornierte Zeilen werden übersprungen; bitte nur ein Konto je Datei exportieren.
+  Andere Währungen als Euro stehen daneben und zählen in keiner Summe mit
 - **Depotübersicht als CSV** (z. B. Consorsbank „Depotübersicht … Kompakt“): derselbe Weg, als neues Konto. Das
   Konto wird zum Depot mit allen Positionen, Kaufkursen und Plus/Minus seit Kauf; für einen neuen Stand einfach
   die nächste Depotübersicht in dasselbe Konto importieren.

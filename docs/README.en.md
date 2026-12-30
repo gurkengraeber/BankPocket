@@ -419,7 +419,8 @@ There is no BankPocket service and no usage tracking. Outgoing connections only 
   Column names are detected automatically; more aliases in `bankpocket/csv_import.py`. If the statement contains
   no balance, add it via “Stand eintragen” – only then does the account count towards your net worth.
   N26 and Revolut separate with commas (detected even if the default “;” is selected). For Revolut the fee is
-  added to the amount and pending or reverted rows are skipped; export one euro account per file
+  added to the amount and pending or reverted rows are skipped; export one account per file.
+  Currencies other than the euro are shown separately and never count towards a total
 - **Portfolio overview as CSV** (e.g. Consorsbank): same way, as a new account. It becomes a portfolio with all
   positions, purchase prices and gain/loss since purchase
 

@@ -6,6 +6,7 @@
   import BankAvatar from '../components/BankAvatar.svelte';
   import BuchungDetail from '../components/BuchungDetail.svelte';
   import BuchungZeile from '../components/BuchungZeile.svelte';
+  import Fremdwaehrungen from '../components/Fremdwaehrungen.svelte';
   import Header from '../components/Header.svelte';
   import Info from '../components/Info.svelte';
   import KategorieAvatar from '../components/KategorieAvatar.svelte';
@@ -245,7 +246,10 @@
           </div>
         </div>
       {:else if bereich === 'erspartes'}
-        <Amount wert={daten.erspartes} klasse="block px-1 pb-4 pt-1 text-[34px] font-bold tracking-tight" />
+        <div class="px-1 pb-4 pt-1">
+          <Amount wert={daten.erspartes} klasse="block text-[34px] font-bold tracking-tight" />
+          <Fremdwaehrungen liste={daten.fremd} info />
+        </div>
         <div class="karte overflow-hidden">
           {#each konten as k (k.id)}
             <a class="zeile" href="#/konto/{k.id}">
@@ -254,7 +258,7 @@
                 <span class="block truncate text-[16px]">{k.name}</span>
                 <span class="block text-[13px] text-muted">{k.gruppe === 'Crypto' ? 'Krypto' : k.typ === 'depot' ? 'Depot' : 'Sparkonto'}</span>
               </span>
-              <Amount wert={k.saldo} klasse="text-[16px] font-medium" />
+              <Amount wert={k.saldo} waehrung={k.waehrung} klasse="text-[16px] font-medium" />
               <ChevronRight size={18} class="shrink-0 text-faint" />
             </a>
           {:else}
