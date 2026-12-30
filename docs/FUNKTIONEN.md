@@ -178,16 +178,21 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
   dieselben Konten, Verträge, Budgets, Regeln und Kategorien. Oben links auf den Hauptseiten wechselst du zwischen deiner eigenen und
   den gemeinsamen Kassen. Wer die Kasse anlegt, verwaltet sie: Mitglieder aufnehmen und entfernen, umbenennen, auflösen.
   - **Konto zuordnen**: In der gemeinsamen Kasse *Konto hinzufügen* und ein Konto aus deinem Bankzugang wählen. Dein Zugang bleibt
-    in deiner eigenen Kasse, nur Umsätze und Kontostand dieses Kontos gehen in die gemeinsame. Ältere Buchungen zieht BankPocket
-    nicht um, es holt nach, was die Bank liefert (meist 90 Tage). Privat wird das Konto ausgeblendet, auf Wunsch werden seine
-    bisherigen Buchungen dort gelöscht.
+    in deiner eigenen Kasse, nur Umsätze und Kontostand dieses Kontos gehen in die gemeinsame.
+    Privat wird das Konto ausgeblendet.
+  - **Bisherige Buchungen**: Beim Zuordnen wählst du *Mitnehmen*, *Privat behalten* oder *Löschen*. Mitgenommen werden auch
+    Kategorien, Notizen, Schlagworte, Kontostände und die Verträge des Kontos samt deinen Angaben, dazu eigene Kategorien und
+    Regeln, die auf diese Buchungen zutreffen. Budgets und Lebensbereiche bleiben privat. Ist das Konto schon zugeordnet, geht es
+    später über den Stift im Konto: *Bisherige Buchungen mitnehmen*. Gelöscht wird an der alten Stelle erst, wenn alle Buchungen in
+    der gemeinsamen Kasse angekommen sind. Bei *Privat behalten* und *Löschen* steht dort nur, was die Bank nachliefert (meist 90 Tage).
   - **Freigaben** der Bank bekommt nur, wem der Bankzugang gehört. Haben mehrere Mitglieder dasselbe Konto zugeordnet, liefert das
     zuerst zugeordnete; fällt es weg, übernimmt das nächste.
   - **Beitrag**: Überweisungen zwischen deinem eigenen und einem gemeinsamen Konto erkennt BankPocket an der IBAN. Sie zählen
     bei dir als Ausgabe und in der gemeinsamen Kasse als Einnahme in der Kategorie „Beitrag“. Das Geld auf dem gemeinsamen Konto
     zählt nicht zu deiner privaten Gesamtsumme.
-  - **Wieder privat führen**: im Konto über den Stift. Die Buchungen bis dahin bleiben in der gemeinsamen Kasse. Nach dem Auflösen
-    liegen die Daten auf dem Server in `data/kassen/<Nummer>.entfernt`, bis jemand den Ordner löscht.
+  - **Wieder privat führen**: im Konto über den Stift. Deine Kasse bekommt eine Kopie aller Buchungen, in der gemeinsamen bleiben sie
+    stehen. Dasselbe passiert, wenn du die Kasse verlässt oder sie aufgelöst wird. Nach dem Auflösen liegen ihre Daten auf dem
+    Server in `data/kassen/<Nummer>.entfernt`, bis jemand den Ordner löscht.
 - **Profil**: Oben in den *Einstellungen* änderst du deinen Namen und dein Bild. Das Bild verkleinert schon der Browser, es liegt
   nur auf deinem Server.
 - **Wiederherstellungscode**: Den ersten bekommst du bei der Einrichtung, einen neuen unter *Einstellungen → Wiederherstellungscode*.

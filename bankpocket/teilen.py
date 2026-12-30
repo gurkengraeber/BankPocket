@@ -2,7 +2,8 @@
 
 Der Bankzugang bleibt immer in der privaten Kasse der Person, die ihn angelegt hat. Ordnet sie ein Konto einer
 gemeinsamen Kasse zu, liefert ihr Abruf dessen Umsätze und Kontostand dorthin (KontoZiel). Das private Konto bleibt
-ausgeblendet bestehen: So erkennt der Abruf es wieder, und es lässt sich zurückholen.
+ausgeblendet bestehen: So erkennt der Abruf es wieder, und es lässt sich zurückholen. Seine bisherigen Buchungen können
+mit umziehen (umzug.py).
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import threading
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
+from . import ki, umzug
 from .context import AppContext
 from .contracts import Teilung
 from .db import GRUPPEN, Account, Balance, Holding, TransactionRow
@@ -154,11 +156,19 @@ class Teilen:
             self._kasse(z, nr, person_id, verwalten=wen != person_id)
             if z.get(Mitgliedschaft, (wen, nr)) is None:
                 raise PersonenFehler("Diese Person ist kein Mitglied.")
-            self._austragen(z, nr, wen)
+            self._austragen(z, nr, wen, entfernt=wen != person_id)
             self.auffrischen()
 
-    def _austragen(self, z: Session, nr: int, wen: int) -> None:
-        zurueck = self._loesen(z, z.scalars(select(KontoZiel).where(KontoZiel.ziel_kasse == nr, KontoZiel.person_id == wen)))
+    def _austragen(self, z: Session, nr: int, wen: int, entfernt: bool = False) -> None:
+        ziele = list(z.scalars(select(KontoZiel).where(KontoZiel.ziel_kasse == nr, KontoZiel.person_id == wen)))
+        try:
+            self._zurueckgeben(ziele)
+        except Exception:
+            if not entfernt:
+                raise
+            # Der Zugriff muss trotzdem enden, die Buchungen liegen weiter in der Kasse
+            log.exception("Buchungen aus Kasse %s ließen sich nicht zurückgeben", nr)
+        zurueck = self._loesen(z, ziele)
         z.execute(delete(Mitgliedschaft).where(Mitgliedschaft.person_id == wen, Mitgliedschaft.kasse == nr))
         k = z.get(GemeinsameKasse, nr)
         naechster = z.scalar(select(func.min(Mitgliedschaft.person_id)).where(Mitgliedschaft.kasse == nr))
@@ -175,7 +185,9 @@ class Teilen:
         """Kasse für alle schließen. Die Daten bleiben auf dem Server liegen (kassen.stilllegen)."""
         with self._lock, self.zentrale.session_factory() as z:
             k = self._kasse(z, nr, person_id, verwalten=True)
-            zurueck = self._loesen(z, z.scalars(select(KontoZiel).where(KontoZiel.ziel_kasse == nr)))
+            ziele = list(z.scalars(select(KontoZiel).where(KontoZiel.ziel_kasse == nr)))
+            self._zurueckgeben(ziele)
+            zurueck = self._loesen(z, ziele)
             z.execute(delete(Mitgliedschaft).where(Mitgliedschaft.kasse == nr))
             z.delete(k)
             z.commit()
@@ -204,8 +216,9 @@ class Teilen:
                     for a in s.scalars(select(Account).where(Account.connection_id.is_not(None)).order_by(Account.position, Account.id))
                     if a.id not in vergeben]
 
-    def zuordnen(self, nr: int, person_id: int, konto_id: int, verlauf_loeschen: bool) -> tuple[AppContext, int]:
-        """Eigenes Konto künftig in die gemeinsame Kasse liefern → (private Kasse, Verbindung zum Abrufen)."""
+    def zuordnen(self, nr: int, person_id: int, konto_id: int, verlauf: str) -> tuple[AppContext, int]:
+        """Eigenes Konto künftig in die gemeinsame Kasse liefern → (private Kasse, Verbindung zum Abrufen).
+        verlauf: was mit den bisherigen Buchungen geschieht: mitnehmen, behalten oder loeschen."""
         with self._lock, self.zentrale.session_factory() as z:
             self._kasse(z, nr, person_id)
             privat, ziel = self._privat(z, person_id), self.kassen.finden(nr)
@@ -241,19 +254,86 @@ class Teilen:
             with privat.aktiv(), privat.manager.schreiben, privat.session_factory() as s:
                 acc = s.get(Account, konto_id)
                 acc.aktiv = False
-                if verlauf_loeschen:
+                if verlauf == "loeschen":
                     _verlauf_loeschen(s, acc, privat.today())
                 s.commit()
+            if verlauf == "mitnehmen":
+                self._umziehen(privat, konto_id, ziel, ziel_konto)
             self._einordnen(self.kassen.alle())
             return privat, conn_id
 
-    def zurueckholen(self, nr: int, person_id: int, ziel_konto: int) -> None:
-        """Konto läuft wieder privat. In der gemeinsamen Kasse bleibt es mit seiner Historie stehen."""
+    # ---------- Bisherige Buchungen ----------
+    def verlauf(self, nr: int, person_id: int, ziel_konto: int) -> int:
+        """Wie viele Buchungen eines zugeordneten Kontos noch in der eigenen Kasse liegen."""
+        with self.zentrale.session_factory() as z:
+            m = self._eigene_zuordnung(z, nr, person_id, ziel_konto)
+            privat = self.kassen.finden(m.quelle_kasse)
+        with privat.session_factory() as s:
+            return umzug.anzahl(s, m.quelle_konto)
+
+    def verlauf_mitnehmen(self, nr: int, person_id: int, ziel_konto: int) -> int:
+        """Bisherige Buchungen eines schon zugeordneten Kontos nachholen → Anzahl."""
         with self._lock, self.zentrale.session_factory() as z:
-            m = z.scalar(select(KontoZiel).where(KontoZiel.ziel_kasse == nr, KontoZiel.ziel_konto == ziel_konto,
-                                                 KontoZiel.person_id == person_id))
-            if m is None:
-                raise PersonenFehler("Dieses Konto kommt nicht aus deinem Bankzugang.")
+            m = self._eigene_zuordnung(z, nr, person_id, ziel_konto)
+            return self._umziehen(self.kassen.finden(m.quelle_kasse), m.quelle_konto, self.kassen.finden(nr), ziel_konto)
+
+    @staticmethod
+    def _eigene_zuordnung(z: Session, nr: int, person_id: int, ziel_konto: int) -> KontoZiel:
+        m = z.scalar(select(KontoZiel).where(KontoZiel.ziel_kasse == nr, KontoZiel.ziel_konto == ziel_konto,
+                                             KontoZiel.person_id == person_id))
+        if m is None:
+            raise PersonenFehler("Dieses Konto kommt nicht aus deinem Bankzugang.")
+        return m
+
+    @staticmethod
+    def _kopieren(von: AppContext, konto: int, nach: AppContext, ziel_konto: int, regeln: bool) -> int:
+        """Buchungen in die andere Kasse kopieren, speichern und nachzählen. Beide Sperren hält nur, wer auch
+        self._lock hat, darum können sich zwei Umzüge nicht gegenseitig blockieren."""
+        with nach.aktiv(), nach.manager.schreiben:
+            try:
+                with von.session_factory() as q, nach.session_factory() as s:
+                    quelle, ziel = q.get(Account, konto), s.get(Account, ziel_konto)
+                    if quelle is None or ziel is None:
+                        return 0
+                    kennungen = umzug.kopieren(q, quelle, s, ziel, nach.today(), regeln)
+                    s.commit()
+            except Exception:
+                from .routes.kategorien import regeln_laden
+                with nach.session_factory() as s:  # nichts gespeichert: auch im Speicher gelten wieder die alten Regeln
+                    regeln_laden(s)
+                    ki.laden(s)
+                raise
+            with nach.session_factory() as s:
+                if not umzug.vollstaendig(s, ziel_konto, kennungen):
+                    raise RuntimeError("Umzug der Buchungen unvollständig, an der alten Stelle wird nichts gelöscht.")
+        return len(kennungen)
+
+    def _umziehen(self, privat: AppContext, konto: int, ziel: AppContext, ziel_konto: int) -> int:
+        with privat.manager.schreiben:  # kein Abruf darf zwischen Kopieren und Löschen etwas dazulegen
+            anzahl = self._kopieren(privat, konto, ziel, ziel_konto, regeln=True)
+            with privat.aktiv(), privat.session_factory() as s:
+                umzug.vertraege_entfernen(s, konto)
+                _verlauf_loeschen(s, s.get(Account, konto), privat.today())
+                markiere_interne_umbuchungen(s)  # Überweisungen auf das Konto sind jetzt Beiträge
+                s.flush()
+                sync_contracts(s, privat.today())
+                s.commit()
+        return anzahl
+
+    def _zurueckgeben(self, ziele: list[KontoZiel]) -> None:
+        """Läuft ein Konto wieder privat, bekommt die eigene Kasse eine Kopie aller Buchungen. Sonst wären die
+        mitgenommenen für die Person verloren, wenn die gemeinsame Kasse aufgelöst wird."""
+        for m in ziele:
+            von, nach = self.kassen.finden(m.ziel_kasse), self.kassen.finden(m.quelle_kasse)
+            if von and nach:
+                with von.manager.schreiben:
+                    self._kopieren(von, m.ziel_konto, nach, m.quelle_konto, regeln=False)
+
+    def zurueckholen(self, nr: int, person_id: int, ziel_konto: int) -> None:
+        """Konto läuft wieder privat, mit einer Kopie aller Buchungen. In der gemeinsamen Kasse bleibt es stehen."""
+        with self._lock, self.zentrale.session_factory() as z:
+            m = self._eigene_zuordnung(z, nr, person_id, ziel_konto)
+            self._zurueckgeben([m])
             zurueck = self._loesen(z, [m])
             z.commit()
             self._einblenden(zurueck)

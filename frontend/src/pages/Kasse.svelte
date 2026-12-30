@@ -68,7 +68,7 @@
   const weg = () => kasseWechseln(kasseNr() === nr ? null : kasseNr());
 
   function verlassen() {
-    if (!confirm(`„${k.name}“ verlassen? Deine Konten laufen dann wieder privat. Die Buchungen bis heute bleiben in der Kasse.`)) return;
+    if (!confirm(`„${k.name}“ verlassen? Deine Konten laufen dann wieder privat, mit einer Kopie ihrer Buchungen. In der Kasse bleiben sie stehen.`)) return;
     machen(async () => {
       await api(`/kassen/${nr}/mitglieder/${auth.person!.id}`, { method: 'DELETE' });
       weg();
@@ -76,7 +76,7 @@
   }
 
   const frageAufloesen = () =>
-    `„${k.name}“ für alle auflösen? Zugeordnete Konten laufen wieder privat. Die Daten der Kasse bleiben auf dem Server im Ordner data/kassen/${nr}.entfernt.`;
+    `„${k.name}“ für alle auflösen? Zugeordnete Konten laufen mit ihren Buchungen wieder privat. Die Daten der Kasse bleiben auf dem Server im Ordner data/kassen/${nr}.entfernt.`;
 
   function aufloesen() {
     if (!confirm(frageAufloesen())) return;

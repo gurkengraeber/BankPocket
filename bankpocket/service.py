@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import uuid
 from collections import Counter
@@ -44,9 +45,36 @@ def _extern_hash(account_id: int, extern_id: str) -> str:
     return hashlib.sha256(f"{account_id}|extern|{extern_id}".encode()).hexdigest()
 
 
+def umzug_hash(account_id: int, bisher: str) -> str:
+    """Kennung einer Buchung, die aus einer anderen Kasse in dieses Konto umgezogen ist."""
+    return hashlib.sha256(f"{account_id}|umzug|{bisher}".encode()).hexdigest()
+
+
+def umzug_merken(quelle: Account, ziel: Account) -> None:
+    """Kennungen enthalten die Kontonummer der alten Kasse. Mit dem Weg [alt, …, neu] lassen sie sich beim nächsten
+    Abruf nachrechnen, sonst käme jede umgezogene Buchung noch einmal."""
+    wege = json.loads(ziel.umzuege or "[]")
+    for weg in ([quelle.id], *json.loads(quelle.umzuege or "[]")):
+        if (neu := [*weg, ziel.id]) not in wege:
+            wege.append(neu)
+    ziel.umzuege = json.dumps(wege)
+
+
+def _kennungen(account: Account, bilden) -> list[str]:
+    """Unter welchen Kennungen dieselbe Buchung schon da sein kann. Neue bekommen die erste."""
+    out = [bilden(account.id)]
+    for erstes, *weitere in json.loads(account.umzuege or "[]"):
+        h = bilden(erstes)
+        for nr in weitere:
+            h = umzug_hash(nr, h)
+        out.append(h)
+    return out
+
+
 def _extern_speichern(session: Session, account: Account, t: Transaction, existing: set[str]) -> int:
     """Buchung mit stabiler ID der Quelle: neu anlegen, aktualisieren oder entfernen."""
-    h = _extern_hash(account.id, t.extern_id)
+    kennungen = _kennungen(account, lambda konto: _extern_hash(konto, t.extern_id))
+    h = next((k for k in kennungen if k in existing), kennungen[0])
     row = session.scalar(select(TransactionRow).where(TransactionRow.hash == h)) if h in existing else None
     if t.geloescht:
         if row is not None:
@@ -113,10 +141,12 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
             neu += _extern_speichern(session, account, t, existing)
             continue
         ident = (t.buchungsdatum, t.betrag, t.gegenpartei, t.verwendungszweck)
-        h = transaction_hash(account.id, t, uuid.uuid4().hex if eindeutig else seen[ident])
+        nr = uuid.uuid4().hex if eindeutig else seen[ident]
+        kennungen = _kennungen(account, lambda konto: transaction_hash(konto, t, nr))
+        h = kennungen[0]
         seen[ident] += 1
-        kommt.add(h)
-        if h not in existing:
+        kommt.update(kennungen)
+        if existing.isdisjoint(kennungen):
             offen.append((h, t))
     if abgleich and not eindeutig:
         offen = _abgleichen(offen, [v for v in vorhanden if v[0] not in kommt], abgleich, uebernehmen,

@@ -1,6 +1,8 @@
 """Gemeinsame Kassen verwalten. Jede Anfrage gilt für die angemeldete Person, unabhängig von der gewählten Kasse."""
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -24,7 +26,7 @@ class MitgliedIn(BaseModel):
 
 class KontoIn(BaseModel):
     konto_id: int
-    verlauf_loeschen: bool = False  # bisherige Buchungen in der eigenen Kasse löschen
+    verlauf: Literal["mitnehmen", "behalten", "loeschen"] = "behalten"  # was mit den bisherigen Buchungen geschieht
 
 
 def _tun(aktion, *args):
@@ -79,8 +81,19 @@ def herausnehmen(nr: int, person_id: int, request: Request):
 @router.post("/{nr}/konten", status_code=201)
 def konto_zuordnen(nr: int, body: KontoIn, request: Request):
     """Zuordnen und gleich abrufen, damit die Umsätze nicht erst beim nächsten geplanten Lauf kommen."""
-    privat, conn_id = _tun(request.app.state.teilen.zuordnen, nr, request.state.person.id, body.konto_id, body.verlauf_loeschen)
+    privat, conn_id = _tun(request.app.state.teilen.zuordnen, nr, request.state.person.id, body.konto_id, body.verlauf)
     return {"kasse": privat.nr, "gestartet": privat.manager.alle_starten(str(request.base_url), [conn_id])}
+
+
+@router.get("/{nr}/konten/{konto_id}/verlauf")
+def verlauf(nr: int, konto_id: int, request: Request):
+    return {"buchungen": _tun(request.app.state.teilen.verlauf, nr, request.state.person.id, konto_id)}
+
+
+@router.post("/{nr}/konten/{konto_id}/verlauf")
+def verlauf_mitnehmen(nr: int, konto_id: int, request: Request):
+    """Buchungen von vor der Zuordnung aus der eigenen in die gemeinsame Kasse umziehen."""
+    return {"buchungen": _tun(request.app.state.teilen.verlauf_mitnehmen, nr, request.state.person.id, konto_id)}
 
 
 @router.delete("/{nr}/konten/{konto_id}", status_code=204)

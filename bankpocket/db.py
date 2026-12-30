@@ -91,6 +91,8 @@ class Account(Base):
     unterkonto: Mapped[str | None] = mapped_column(String(10))
     # Der Erstabruf ist gescheitert oder lief ohne Freigabe: beim nächsten Abruf in der App die ganze Historie holen
     historie_offen: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Wege, auf denen Buchungen aus anderen Kassen hierher umgezogen sind (JSON, siehe service.umzug_merken)
+    umzuege: Mapped[str] = mapped_column(Text, default="")
     balances: Mapped[list[Balance]] = relationship(back_populates="account", cascade="all, delete-orphan")
 
 
