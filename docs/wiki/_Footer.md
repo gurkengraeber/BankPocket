@@ -1,0 +1,1 @@
+Fehler im Wiki gefunden? [Sag Bescheid](https://github.com/gurkengraeber/BankPocket/issues/new/choose) oder ändere die Seite unter [docs/wiki](https://github.com/gurkengraeber/BankPocket/tree/main/docs/wiki). Änderungen direkt im Wiki werden überschrieben.

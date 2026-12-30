@@ -1,0 +1,44 @@
+# Überträgt docs/wiki ins GitHub-Wiki. Änderungen direkt im Wiki werden dabei überschrieben.
+# Einmalig nötig: im Reiter „Wiki“ eine erste Seite speichern, vorher gibt es das Wiki für git nicht.
+name: Wiki veröffentlichen
+
+on:
+  push:
+    branches: [main]
+    paths: [docs/wiki/**, .github/workflows/wiki.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wiki
+
+jobs:
+  wiki:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write  # das Wiki hat kein eigenes Recht
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Seiten übertragen
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          wiki=$(mktemp -d)
+          if ! git clone -q "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" "$wiki"; then
+            echo "::error::Das Wiki gibt es noch nicht. Im Reiter „Wiki“ eine erste Seite speichern, dann diesen Lauf neu starten."
+            exit 1
+          fi
+          git -C "$wiki" rm -rq --ignore-unmatch .
+          mkdir -p "$wiki" && cp docs/wiki/*.md "$wiki"/
+          cd "$wiki"
+          git add -A
+          git diff --cached --quiet && { echo "Das Wiki ist schon aktuell."; exit 0; }
+          git -c user.name=BankPocket -c user.email=noreply@bankpocket.invalid commit -q -m "Stand ${GITHUB_SHA:0:7}"
+          git push -q origin HEAD

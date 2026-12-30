@@ -16,7 +16,7 @@
   <a href="https://github.com/gurkengraeber/BankPocket/commits/main"><img src="https://img.shields.io/github/last-commit/gurkengraeber/BankPocket?label=Updated&color=1f5fd0" alt="Last updated"></a>
 </p>
 
-<p align="center"><a href="../README.md">Deutsch</a> · English</p>
+<p align="center"><a href="../README.md">Deutsch</a> · English · <a href="https://github.com/gurkengraeber/BankPocket/wiki">Wiki (German)</a></p>
 
 # BankPocket
 
@@ -442,7 +442,8 @@ There is no BankPocket service and no usage tracking. Outgoing connections only 
 ## Features in detail
 
 What is behind the individual pages – contracts, “frei verfügbar”, analytics, savings, insurance, internal
-transfers, categories – is described in [FUNKTIONEN.md](FUNKTIONEN.md) (German).
+transfers, categories – is described in [FUNKTIONEN.md](FUNKTIONEN.md) (German). The
+[wiki](https://github.com/gurkengraeber/BankPocket/wiki) (German) explains it step by step.
 
 ## Troubleshooting
 
