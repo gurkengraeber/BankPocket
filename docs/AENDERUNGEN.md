@@ -6,7 +6,7 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Neu**
 
-- Rund 2.500 weitere Marken und Ketten werden von selbst erkannt. Die Liste stammt aus dem freien Markenverzeichnis von
+- Rund 2.700 weitere Marken und Ketten werden von selbst erkannt. Die Liste stammt aus dem freien Markenverzeichnis von
   OpenStreetMap und liegt der App bei, es wird nichts abgefragt. Deine Regeln und Korrekturen haben Vorrang.
 - BankPocket lernt aus deinen Korrekturen, ganz ohne KI-Dienst: Einen Händler, den du schon eingeordnet hast, erkennt es
   auch mit Filialnummer, Ort oder abgekürztem Namen. Das gilt auch für vorhandene Buchungen ohne Kategorie. Für neue
