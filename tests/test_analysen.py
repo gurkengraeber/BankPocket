@@ -171,3 +171,42 @@ def test_prognose_rechnet_durchgereichtes_geld_gegen(tmp_path):
     # 900 € Einkäufe in 87 Tagen ≈ 10,34 € am Tag – die 1000 € hin und zurück zählen nicht
     assert g["tempo_pro_tag"] == Decimal("10.34")
     assert g["verfuegbar"] == 1900 and g["prognose"] == Decimal("1683")
+
+
+def test_verlauf_je_konto_und_offene_kosten(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from bankpocket.api import create_app
+    from bankpocket.config import Settings
+    from bankpocket.db import Account, Balance, ContractRow
+
+    heute = date(2026, 10, 10)
+    app = create_app(Settings(data_dir=tmp_path, auth=False, scheduler=False), today=lambda: heute)
+    with app.state.ctx.session_factory() as s:
+        for nr, saldo in ((1, 100), (2, 250)):
+            s.add(Account(id=nr, quelle="ing", name=f"Konto {nr}", typ="giro", gruppe="Tägliche Konten"))
+            s.flush()
+            s.add(Balance(account_id=nr, datum=date(2026, 9, 1), saldo=saldo))
+
+        def vertrag(name, betrag, faellig, kategorie="Streaming", turnus="monatlich", **mehr):
+            s.add(ContractRow(name=name, kategorie=kategorie, turnus=turnus, erwarteter_betrag=betrag, naechste_faelligkeit=faellig,
+                              typ="einnahme" if betrag > 0 else "ausgabe", **{"quelle": "manuell", **mehr}))
+
+        vertrag("Heute", -10, heute)
+        vertrag("Geteilt", -20, date(2026, 10, 31), anteil_prozent=50)
+        vertrag("Woche", -5, date(2026, 10, 12), turnus="woechentlich")  # 12., 19., 26.
+        vertrag("Säumig", -7, date(2026, 10, 1), quelle="auto", bestaetigt=True, letzte_zahlung=date(2026, 9, 1))
+        vertrag("Bezahlt", -30, date(2026, 11, 1))
+        vertrag("Gekündigt", -40, date(2026, 10, 20), gekuendigt_zum=date(2026, 10, 15))
+        vertrag("Vorschlag", -50, date(2026, 10, 20), quelle="auto", letzte_zahlung=date(2026, 9, 20))
+        vertrag("Sparplan", -60, date(2026, 10, 20), kategorie="Sparen")
+        vertrag("Lohn", 900, date(2026, 10, 20), kategorie="Lohn / Gehalt")
+        s.commit()
+    c = TestClient(app)
+    aktuell = lambda **p: Decimal(str(c.get("/api/analysen/vermoegen", params=p).json()["aktuell"]))  # noqa: E731
+    assert (aktuell(), aktuell(konto=1), aktuell(konto=2)) == (350, 100, 250)
+    assert c.get("/api/analysen/vermoegen", params={"konto": 9}).status_code == 404
+
+    offen = c.get("/api/analysen/offen").json()
+    assert [p["name"] for p in offen["posten"]] == ["Säumig", "Heute", "Woche", "Woche", "Woche", "Geteilt"]
+    assert offen["monat"] == "2026-10" and Decimal(str(offen["summe"])) == 42

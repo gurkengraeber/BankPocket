@@ -208,6 +208,8 @@ class ContractRow(Base):
     versichert: Mapped[str] = mapped_column(String(20), default="")  # ich | partner | familie | haushalt
     selbstbeteiligung: Mapped[Decimal | None] = mapped_column(Money)
     kontakt: Mapped[str] = mapped_column(String(200), default="")  # Telefon oder Adresse für Schadensmeldungen
+    # Vom Nutzer gewähltes Logo (siehe logos.py), leer: automatisch. Darf fehlen, damit der vorige Stand weiter anlegen kann
+    logo: Mapped[str | None] = mapped_column(String(100), default="")
 
     @property
     def mein_betrag(self) -> Decimal:
@@ -290,6 +292,13 @@ class KiKategorieRow(Base):
     schluessel: Mapped[str] = mapped_column(String(200), primary_key=True)  # normalisierter Händlername
     kategorie: Mapped[str] = mapped_column(String(40))
     erstellt: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class HaendlerLogo(Base):
+    """Vom Nutzer gewähltes Logo für alle Buchungen eines Händlers (siehe logos.py)."""
+    __tablename__ = "haendler_logos"
+    schluessel: Mapped[str] = mapped_column(String(200), primary_key=True)  # normalisierter Händlername
+    logo: Mapped[str] = mapped_column(String(100))
 
 
 class KeyValue(Base):

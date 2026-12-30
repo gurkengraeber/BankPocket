@@ -5,16 +5,15 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..contracts import (NICHT_AUSGABEN, TURNI, add_months, average_monthly_expenses, average_monthly_savings, muster_aus_name,
                          naechster_termin, summary_by_turnus)
-from .. import logos
-from ..db import LOGOS_AUS, Account, ContractRow, TransactionRow, kv_get
+from .. import logo_wahl
+from ..db import Account, ContractRow, TransactionRow
 from ..service import (contract_status, finde_nachfolger, ist_rueckzahlung, kuendigung, nachfolger_uebernehmen,
                        pruefe_kuendigungen, rhythmus_uebernehmen, sync_contracts)
 from .deps import get_ctx, get_db
@@ -123,7 +122,7 @@ def contract_out(c: ContractRow, heute: date) -> dict:
         "betrag_gestiegen": c.betrag_gestiegen, "vorheriger_betrag": c.vorheriger_betrag, "bestaetigt": c.gilt,
         "betrag_gesunken": c.vorheriger_betrag is not None and not c.betrag_gestiegen,
         "sparen": c.typ == "ausgabe" and c.kategorie in NICHT_AUSGABEN,
-        "logo": logos.domain_fuer(c.name),
+        "logo": logo_wahl.anzeigen(logo_wahl.wahl_fuer_vertrag(c), c.name), "logo_wahl": logo_wahl.wahl_fuer_vertrag(c),
         "art": c.art or "", "art_vorschlag": versicherungsart(c) if c.kategorie == "Versicherung" else "",
         "frist_wert": c.frist_wert, "frist_einheit": c.frist_einheit or "",
         "laufzeit_bis": c.laufzeit_bis, "verlaengerung_monate": c.verlaengerung_monate, "kuendigen": bool(c.kuendigen),
@@ -169,19 +168,6 @@ def contracts(s: Session = Depends(get_db), ctx=Depends(get_ctx)):
         "inaktiv": [o for o in out if o["status"] == "inaktiv"],
         "vorschlaege": sorted(vorschlaege, key=lambda o: (-o["sicherheit"], -abs(o["monatlich"]))),
     }
-
-
-@router.get("/logo/{domain}")
-def logo(domain: str, request: Request):
-    """Logo eines bekannten Anbieters – einmal geholt, dann aus `data/logos/`."""
-    erste = request.app.state.kassen.erste
-    with erste.session_factory() as s:
-        holen = not kv_get(s, LOGOS_AUS)
-    datei = logos.logo_datei(erste.settings.data_dir, domain.lower(), holen=holen)
-    if not datei:
-        raise HTTPException(404, "Kein Logo")
-    typ = logos.bildtyp(datei.read_bytes()[:16]) or "image/png"
-    return FileResponse(datei, media_type=typ, headers={"Cache-Control": "private, max-age=2592000"})
 
 
 @router.get("/contracts/{contract_id}")

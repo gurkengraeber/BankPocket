@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from .contracts import FALLBACK, NICHT_AUSGABEN, add_months, categorize, naechster_termin
 from .db import Account, Balance, Budget, ContractRow, TransactionRow, oberkategorien
-from . import zahltag
+from . import logo_wahl, zahltag
 from .service import contract_status, euro
 
 
@@ -77,11 +77,22 @@ def _summen(toepfe: dict[str, list[TransactionRow]]) -> dict[str, Decimal]:
 def gehalt_offen(s: Session, g: ContractRow, naechste: date, heute: date) -> dict[str, list[dict]]:
     """Was bis zum nächsten Gehalt noch erwartet wird: fällige Verträge und Sparpläne, dazu weitere regelmäßige
     Eingänge (nicht das Gehalt selbst)."""
+    return offene_posten(s, naechste, heute, ohne=g.id)
+
+
+def monat_offen(s: Session, heute: date) -> dict:
+    """Welche wiederkehrenden Kosten im laufenden Monat noch abgehen, ohne Sparpläne. Überfälliges zählt mit."""
+    posten = offene_posten(s, add_months(heute.replace(day=1), 1), heute)["vertraege"]
+    return {"monat": heute.strftime("%Y-%m"), "summe": sum((p["betrag"] for p in posten), Decimal(0)), "posten": posten}
+
+
+def offene_posten(s: Session, bis: date, heute: date, ohne: int | None = None) -> dict[str, list[dict]]:
+    """Was laut Verträgen ab heute und vor dem Tag „bis“ noch erwartet wird, dazu Überfälliges."""
     offen: dict[str, list[dict]] = {"einnahmen": [], "vertraege": [], "sparen": []}
     for c in s.scalars(select(ContractRow).where(ContractRow.entfernt.is_(False))):
         status, _ = contract_status(c, heute)
-        if (c.id == g.id or not c.gilt or status == "inaktiv"
-                or c.naechste_faelligkeit >= max(naechste, heute + timedelta(days=1))):
+        if (c.id == ohne or not c.gilt or status == "inaktiv"
+                or c.naechste_faelligkeit >= max(bis, heute + timedelta(days=1))):
             continue
         if c.typ == "einnahme":
             if c.naechste_faelligkeit >= heute:  # ein ausgebliebener Eingang wird nicht einfach mitgerechnet
@@ -91,12 +102,12 @@ def gehalt_offen(s: Session, g: ContractRow, naechste: date, heute: date) -> dic
         if c.naechste_faelligkeit >= heute or status == "ueberfaellig":
             # wöchentliche Verträge werden bis zum Gehalt mehrmals fällig
             k, termin = 0, c.naechste_faelligkeit
-            while k == 0 or termin < naechste:
+            while k == 0 or termin < bis:
                 if c.gekuendigt_zum and termin > c.gekuendigt_zum:
                     break  # gekündigt: danach geht nichts mehr ab
                 offen["sparen" if c.kategorie in NICHT_AUSGABEN else "vertraege"].append(
                     {"id": c.id, "name": c.name, "kategorie": c.kategorie, "betrag": abs(c.mein_betrag),
-                     "datum": termin})
+                     "datum": termin, "logo": logo_wahl.anzeigen(logo_wahl.wahl_fuer_vertrag(c), c.name)})
                 k += 1
                 termin = naechster_termin(c.naechste_faelligkeit, c.turnus, k)
     for liste in offen.values():
@@ -261,10 +272,12 @@ def kontostand_verlauf(s: Session, acc: Account, heute: date, tage: int) -> dict
             "veraenderung_prozent": round(float((ende - start) / abs(start) * 100), 1) if start else None}
 
 
-def vermoegen(s: Session, heute: date, tage: int = 365) -> dict:
+def vermoegen(s: Session, heute: date, tage: int = 365, konto: int | None = None) -> dict:
+    """Verlauf aller aktiven Konten zusammen oder eines einzelnen."""
     start = heute - timedelta(days=tage)
     summe: dict[date, Decimal] = defaultdict(Decimal)
-    for acc in s.scalars(select(Account).where(Account.aktiv.is_(True))):
+    auswahl = Account.aktiv.is_(True) if konto is None else Account.id == konto
+    for acc in s.scalars(select(Account).where(auswahl)):
         for d, w in konto_verlauf(s, acc, start, heute).items():
             summe[d] += w
     tage_mit_daten = [d for d in _tage(start, heute) if d in summe]

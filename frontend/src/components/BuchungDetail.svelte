@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowRightLeft, ChevronRight, X } from '@lucide/svelte';
+  import { ArrowRightLeft, ChevronRight, Pencil, X } from '@lucide/svelte';
   import { api } from '../lib/api';
   import { datum, euro, TURNUS } from '../lib/format';
   import { kategorieNeu, kategorienLaden } from '../lib/kategorieNeu';
@@ -11,6 +11,7 @@
   import Auswahl from './Auswahl.svelte';
   import KategorieWahl from './KategorieWahl.svelte';
   import Laden from './Laden.svelte';
+  import LogoSheet from './LogoSheet.svelte';
   import Schalter from './Schalter.svelte';
   import Sheet from './Sheet.svelte';
 
@@ -25,6 +26,7 @@
   let notiz = $state('');
   let tagEingabe = $state('');
   let erkennt = $state(false);
+  let logoOffen = $state(false);
   let gegenKandidaten = $state<any[] | null>(null);
 
   async function gegenSuchen() {
@@ -195,6 +197,16 @@
     vertragWahl = '';
   }
 
+  async function logoGeaendert() {
+    try {
+      const { logo, logo_wahl } = await api(`/buchungen/${b.id}`);
+      b = { ...b, logo, logo_wahl };
+      ongeaendert?.();
+    } catch (e) {
+      fehler(e);
+    }
+  }
+
   async function kategorieSetzen(k: string) {
     try {
       b = { ...b, ...(await api(`/buchungen/${b.id}`, { method: 'PATCH', body: { kategorie: k } })) };
@@ -209,7 +221,14 @@
 <Sheet bind:offen>
   {#if b}
     <div class="flex flex-col items-center pb-2 text-center">
-      <KategorieAvatar kategorie={b.intern ? 'Umbuchung' : b.kategorie} logo={b.logo} groesse={60} rund />
+      {#if b.intern || !b.haendler}
+        <KategorieAvatar kategorie={b.intern ? 'Umbuchung' : b.kategorie} logo={b.logo} groesse={60} rund />
+      {:else}
+        <button class="relative" onclick={() => (logoOffen = true)} aria-label="Logo ändern">
+          <KategorieAvatar kategorie={b.kategorie} logo={b.logo} groesse={60} rund />
+          <span class="absolute -bottom-1 -right-1 grid size-7 place-items-center rounded-full border-2 border-sheet bg-card-hi text-muted"><Pencil size={12} /></span>
+        </button>
+      {/if}
       <div class="mt-3 text-[17px] font-semibold">{b.gegenpartei || b.buchungstext || 'Buchung'}</div>
       <Amount wert={b.betrag} vorzeichen farbig klasse="mt-1 text-[34px] font-bold tracking-tight" />
       <div class="mt-1 flex gap-3 text-[14px] text-muted"><span>{datum(b.datum)}</span><span>{b.konto_name}</span></div>
@@ -419,3 +438,7 @@
     <Laden form="detail" zeilen={2} />
   {/if}
 </Sheet>
+
+{#if b}
+  <LogoSheet bind:offen={logoOffen} art="buchung" id={b.id} name={b.haendler} kategorie={b.kategorie} wahl={b.logo_wahl} ongeaendert={logoGeaendert} />
+{/if}

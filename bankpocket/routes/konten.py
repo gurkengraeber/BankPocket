@@ -14,7 +14,7 @@ from ..alltagsworte import alltagskategorie
 from ..contracts import (BEITRAG, FALLBACK, bekannte_marke, categorize, gelernte_kategorie, haendler_schluessel, muster, naechster_termin,
                          paypal_merchant, regelkategorie, zuordnung)
 from ..csv_import import parse_depot, parse_transactions
-from .. import lernen, logos, umbuchungen
+from .. import lernen, logo_wahl, umbuchungen
 from ..analysen import _kategorie, ist_steuer, kontostand_verlauf
 from ..db import GRUPPEN, KONTOTYPEN, Account, Balance, Connection, ContractRow, Holding, Price, TransactionRow
 from ..models import Transaction
@@ -171,7 +171,8 @@ def buchung_out(t: TransactionRow, konto_name: str | None = None) -> dict:
             "kategorie_manuell": bool(t.kategorie) and not _von_selbst_beitrag(t), "kategorie_quelle": _kategorie_quelle(t),
             "haendler": haendler, "intern": t.intern, "gesehen": t.gesehen,
             # bekannte Anbieter (Spotify, REWE, Bahn …) zeigen ihr Logo statt des Kategorie-Symbols
-            "logo": None if t.intern else logos.domain_fuer(haendler),
+            "logo": None if t.intern else logo_wahl.anzeigen(logo_wahl.wahl_fuer_buchung(t), haendler),
+            "logo_wahl": logo_wahl.wahl_fuer_buchung(t),
             "contract_id": t.contract_id, "konto_id": t.account_id, "konto_name": konto_name, "notiz": t.notiz or "",
             "gegenbuchung_id": t.gegenbuchung_id, "ausgeschlossen": bool(t.ausgeschlossen),
             "steuer": ist_steuer(t), "steuer_wahl": t.steuer or "", "rueckzahlung": bool(t.rueckzahlung),

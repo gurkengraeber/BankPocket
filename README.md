@@ -266,7 +266,8 @@ ordnet Mistral nach jedem Abruf die Händler ein, die keine Regel erkennt – je
 - Schreibt ein Händler bei Lastschrift oder Kartenzahlung andere Namen in den Verwendungszweck, können sie mitgehen. Wer das
   nicht will, nimmt eine KI auf dem eigenen Rechner.
 - Deine Regeln und eigenen Korrekturen haben immer Vorrang. Händler, die BankPocket daraus wiedererkennt, gehen nicht an die KI.
-- Modell: Mistral 5 Nano. Kosten: beim ersten Lauf wenige Cent, danach meist unter 10 Cent im Monat.
+- Modell: Mistral 5 Nano, über „Ändern“ auch ein anderes. Kosten mit Nano: beim ersten Lauf wenige Cent, danach meist
+  unter 10 Cent im Monat.
 
 **Andere oder lokale KI:** Wähle dort „Eigener Dienst (OpenAI-kompatibel)“ und trage Adresse und Modell ein, zum
 Beispiel `http://192.168.1.10:11434/v1` für Ollama im Heimnetz. Ein Schlüssel ist nur nötig, wenn der Dienst einen
@@ -400,7 +401,7 @@ Es gibt keinen BankPocket-Dienst und keine Nutzungsstatistik. Verbindungen nach 
 | Trade Republic | zusätzlich die ISINs aus deinen anderen Depots, um deren Kursverlauf zu holen | nur wenn Trade Republic verbunden ist |
 | Enable Banking | Umsätze und Salden laufen über diesen Zwischendienst | nur für Bank Norwegian, N26, Revolut, Commerzbank, Santander, bunq, Wise, PayPal |
 | Weiterleitungsseite auf GitHub Pages | Freigabe-Code der Bank und die Adresse von BankPocket im Heimnetz; der Code gilt nur kurz und nur zusammen mit deinem privaten Schlüssel | bei jeder Freigabe über Enable Banking ohne HTTPS, wenn du die Seite dort als Redirect-URL eingetragen hast |
-| Google, ersatzweise DuckDuckGo | Internetadresse bekannter Anbieter (z. B. `netflix.com`), um das Logo zu holen – daraus lässt sich ablesen, welche Anbieter bei dir vorkommen, aber keine Beträge oder Buchungen | je Anbieter einmal; abschaltbar unter *Einstellungen → Darstellung* |
+| Google, ersatzweise DuckDuckGo | Internetadresse bekannter oder von dir angegebener Anbieter (z. B. `netflix.com`), um das Logo zu holen – daraus lässt sich ablesen, welche Anbieter bei dir vorkommen, aber keine Beträge oder Buchungen | je Anbieter einmal; abschaltbar unter *Einstellungen → Darstellung* |
 | Mistral oder dein eigener KI-Dienst | Händlername, gekürzter Verwendungszweck und deine Kategorien; bei „Frage zu deinen Buchungen“ die Frage, das Datum und deine Kategorien | nur wenn du eine KI einrichtest |
 | Push-Dienst des Browsers | Ende-zu-Ende verschlüsselte Hinweise | nur mit eingeschaltetem Push |
 | Dein Sicherungsziel | verschlüsselte Sicherung | nur wenn eingerichtet |
@@ -544,7 +545,7 @@ Beschreibung der API (OpenAPI, nach Login): `/api/openapi.json`
 | Zeitplan | `bankpocket/scheduler.py` |
 | Vertragserkennung, Kategorien | `bankpocket/contracts.py` |
 | Umbuchungen paaren | `bankpocket/umbuchungen.py` |
-| Logos | `bankpocket/logos.py` |
+| Logos | `bankpocket/logos.py`, eigene Wahl in `logo_wahl.py` |
 | CSV-Import (Kontoauszug, Depotübersicht) | `bankpocket/csv_import.py` |
 | Zahltag-Erkennung (Bankarbeitstage, Feiertage) | `bankpocket/zahltag.py` |
 | Lernen aus Korrekturen (ohne KI-Dienst) | `bankpocket/lernen.py` |

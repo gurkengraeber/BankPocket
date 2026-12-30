@@ -90,7 +90,11 @@ BANKEN = {"ing.de", "consorsbank.de", "paypal.com", "banknorwegian.de", "tradere
 # Ein Stichwort gilt nur am Wortanfang, kurze nur als ganzes Wort – sonst bekäme „Bergmann“ das Logo von ERGO
 _MARKEN_MUSTER = [(re.compile(r"(?<![a-zäöüß0-9])" + re.escape(w) + (r"(?![a-zäöüß0-9])" if len(w) <= 4 and not w.endswith(" ") else "")), d)
                   for w, d in MARKEN]
-BEKANNT = {domain for _, domain in MARKEN} | BANKEN
+NUR_WAHL = {"ard.de", "zdf.de", "deutschlandradio.de"}  # zum Auswählen, wird nie von selbst gezeigt
+NICHTSSAGEND = {"rundfunkbeitrag.de"}  # das Symbol ist bloß ein Pfeil: nur zeigen, wenn es jemand auswählt
+BEKANNT = {domain for _, domain in MARKEN} | BANKEN | NUR_WAHL
+MAX_LOGO = 200_000  # Bytes; die Oberfläche verkleinert vorher
+MAX_TREFFER = 12
 
 
 def bildtyp(daten: bytes) -> str | None:
@@ -126,16 +130,43 @@ def logo_datei(data_dir: Path, domain: str, http: httpx.Client | None = None, ho
     if fehlt.exists() or not holen:
         return None
     ordner.mkdir(parents=True, exist_ok=True)
+    try:
+        daten = abrufen(domain, http)
+    except httpx.HTTPError as e:
+        log.info("Logo nicht erreichbar: %s", type(e).__name__)
+        return None  # später erneut versuchen, nichts merken
+    if daten is None:
+        fehlt.touch()
+        return None
+    datei.write_bytes(daten)
+    return datei
+
+
+def abrufen(domain: str, http: httpx.Client | None = None) -> bytes | None:
+    """Das Seitensymbol einer Adresse von einem der Logo-Dienste. Die Adresse selbst wird nie aufgerufen."""
     client = http or httpx.Client(timeout=8, follow_redirects=True)
     for vorlage in QUELLEN:
-        try:
-            r = client.get(vorlage.format(domain=domain))
-        except httpx.HTTPError as e:
-            log.info("Logo nicht erreichbar: %s", type(e).__name__)
-            return None  # später erneut versuchen, nichts merken
+        r = client.get(vorlage.format(domain=domain))
         # sehr kleine Antworten sind das Platzhalter-Symbol des Dienstes
-        if r.status_code == 200 and bildtyp(r.content) and len(r.content) > 400:
-            datei.write_bytes(r.content)
-            return datei
-    fehlt.touch()
+        if r.status_code == 200 and bildtyp(r.content) and 400 < len(r.content) <= MAX_LOGO:
+            return r.content
     return None
+
+
+# ---------- Suchen ----------
+def adresse_lesen(text: str) -> str | None:
+    """„https://www.Beispiel.de/seite“ → „beispiel.de“. None, wenn es keine Internetadresse ist."""
+    host = re.sub(r"^[a-z]+://", "", text.strip().lower()).split("/")[0].removeprefix("www.")
+    return host if len(host) <= 100 and _RE_DOMAIN.fullmatch(host) and re.search(r"\.[a-z][a-z0-9-]+$", host) else None
+
+
+def suchen(text: str) -> list[str]:
+    """Bekannte Adressen, deren Stichwort oder Name den Text enthält – Treffer am Anfang zuerst."""
+    t = " ".join(text.lower().split())
+    if not t:
+        return []
+    treffer: dict[str, bool] = {}  # Adresse → beginnt damit
+    for wort, domain in [*MARKEN, *((d, d) for d in sorted(BEKANNT))]:
+        if t in wort or t in domain:
+            treffer[domain] = treffer.get(domain, False) or wort.startswith(t) or domain.startswith(t)
+    return sorted(treffer, key=lambda d: (not treffer[d], d))[:MAX_TREFFER]

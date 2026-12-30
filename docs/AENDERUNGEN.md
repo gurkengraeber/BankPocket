@@ -6,6 +6,13 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Neu**
 
+- Logos selbst wählen: Tippe in einem Vertrag oder einer Buchung auf das Logo. Du kannst suchen, eine Internetadresse
+  angeben, ein Bild hochladen oder das Symbol der Kategorie zeigen. Bei einer Buchung gilt die Wahl für alle Buchungen des
+  Empfängers. Der Rundfunkbeitrag zeigt nicht mehr von selbst einen nichtssagenden Pfeil.
+- *Analysen* zeigt unter „Noch fällig im …“, welche Verträge in diesem Monat noch abgebucht werden und wie viel das zusammen ist.
+- Der Vermögensverlauf in *Analysen* lässt sich auf ein einzelnes Konto umstellen.
+- Modell, API-Schlüssel und Dienst der KI lassen sich über „Ändern“ anpassen, ohne die KI zu entfernen. Auch bei Mistral
+  ist das Modell jetzt frei wählbar.
 - Rund 2.700 weitere Marken und Ketten werden von selbst erkannt. Die Liste stammt aus dem freien Markenverzeichnis von
   OpenStreetMap und liegt der App bei, es wird nichts abgefragt. Deine Regeln und Korrekturen haben Vorrang.
 - BankPocket lernt aus deinen Korrekturen, ganz ohne KI-Dienst: Einen Händler, den du schon eingeordnet hast, erkennt es

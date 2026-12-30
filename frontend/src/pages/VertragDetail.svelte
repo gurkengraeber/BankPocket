@@ -14,6 +14,7 @@
   import Header from '../components/Header.svelte';
   import KategorieAvatar from '../components/KategorieAvatar.svelte';
   import Laden from '../components/Laden.svelte';
+  import LogoSheet from '../components/LogoSheet.svelte';
   import { api } from '../lib/api';
   import { datum, euro, inTagen, TURNUS } from '../lib/format';
   import { emoji } from '../lib/kategorien';
@@ -25,6 +26,7 @@
 
   let v = $state<any>(null);
   let alleZahlungen = $state(false);
+  let logoOffen = $state(false);
   let kategorien = $state<{ ausgabe: string[]; einnahme: string[] } | null>(null);
   let bearbeiten = $state(false);
   let neuerName = $state('');
@@ -236,7 +238,10 @@
     <Laden form="detail" />
   {:else}
     <div class="flex flex-col items-center pb-2 pt-3 text-center">
-      <KategorieAvatar kategorie={v.kategorie} logo={v.logo} groesse={72} />
+      <button class="relative" onclick={() => (logoOffen = true)} aria-label="Logo ändern">
+        <KategorieAvatar kategorie={v.kategorie} logo={v.logo} groesse={72} />
+        <span class="absolute -bottom-1 -right-1 grid size-7 place-items-center rounded-full border-2 border-bg bg-card-hi text-muted"><Pencil size={12} /></span>
+      </button>
       {#if bearbeiten}
         <form class="mt-4 flex w-full gap-2" onsubmit={(e) => { e.preventDefault(); bearbeiten = false; aendern({ name: neuerName }); }}>
           <input class="feld flex-1 text-center text-[20px] font-semibold" bind:value={neuerName} />
@@ -441,6 +446,7 @@
 </div>
 
 <BuchungDetail bind:offen={detailOffen} id={detailId} ongeaendert={laden} />
+{#if v}<LogoSheet bind:offen={logoOffen} art="vertrag" {id} name={v.name} kategorie={v.kategorie} wahl={v.logo_wahl} ongeaendert={laden} />{/if}
 <VersicherungSheet bind:offen={versOffen} vertrag={v} ongespeichert={laden} />
 
 <Sheet bind:offen={datenOffen} titel="Vertragsdaten">

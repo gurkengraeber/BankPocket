@@ -15,22 +15,27 @@
   import VermoegenChart from '../components/VermoegenChart.svelte';
   import { api } from '../lib/api';
   import { datum, monatName } from '../lib/format';
-  import { emoji, TORTENFARBEN } from '../lib/kategorien';
+  import { bankKachel, emoji, TORTENFARBEN } from '../lib/kategorien';
   import { gehe, querySetzen, route } from '../lib/router.svelte';
   import { fehler, merker } from '../lib/store.svelte';
 
   const ZEITRAEUME: [number, string][] = [[90, '3 M'], [180, '6 M'], [365, '1 J'], [730, '2 J']];
   let zeitraum = $state(Number(merker.lesen('bp_zeitraum') ?? 365));
   let vermoegen = $state<any>(null);
+  let konten = $state<any[]>([]);
+  const konto = $derived(konten.find((k) => String(k.id) === route.query.get('konto')) ?? null); // null: alle zusammen
   let analyse = $state<any>(null);
   let unklar = $state(0);
 
   const jetzt = new Date();
+  const heute = `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, '0')}-${String(jetzt.getDate()).padStart(2, '0')}`;
   const dieserMonat = `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, '0')}`;
 
   async function vermoegenLaden() {
     try {
-      vermoegen = await api(`/analysen/vermoegen?tage=${zeitraum}`);
+      const id = konto?.id ?? null;
+      const d = await api(`/analysen/vermoegen?tage=${zeitraum}${id ? `&konto=${id}` : ''}`);
+      if (id === (konto?.id ?? null)) vermoegen = d; // sonst wurde inzwischen ein anderes Konto gewählt
     } catch (e) {
       fehler(e);
     }
@@ -132,6 +137,16 @@
     else monatLaden(plusMonate(analyse.monat, delta));
   }
 
+  // Gleichnamige Konten („Girokonto“) an der IBAN oder am Kürzel der Bank unterscheiden
+  const kontoName = (k: any) =>
+    konten.filter((x) => x.name === k.name).length < 2 ? k.name
+      : `${k.name} (${k.iban_ende ? `… ${k.iban_ende}` : bankKachel(k.quelle, k.name).text})`;
+
+  function kontoWaehlen(id: string) {
+    querySetzen({ konto: id || null });
+    vermoegenLaden();
+  }
+
   function zeitraumWaehlen(t: number) {
     zeitraum = t;
     merker.schreiben('bp_zeitraum', String(t));
@@ -204,6 +219,11 @@
     fragt = false;
   }
 
+  // Wiederkehrende Kosten, die im laufenden Monat noch abgehen, egal welcher Zeitraum gewählt ist
+  const OFFEN_KURZ = 5;
+  let offen = $state<any>(null);
+  let alleOffenen = $state(false);
+
   const steigt = $derived(Number(vermoegen?.veraenderung ?? 0) >= 0);
 
   onMount(() => {
@@ -215,7 +235,9 @@
       if (/^\d{4}$/.test(j)) await jahrLaden(Number(j));
       else if (/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) await monatLaden(m);
       else await monatLaden(jetzt.getDate() <= 5 ? plusMonate(dieserMonat, -1) : dieserMonat);
+      await api('/accounts').then((d) => (konten = d.gruppen.flatMap((g: any) => g.konten.filter((k: any) => k.aktiv && k.saldo !== null)))).catch(() => {});
       await vermoegenLaden();
+      await api('/analysen/offen').then((d) => (offen = d)).catch(() => {});
       await bereicheLaden();
       await api('/analysen/kategorien-verlauf').then((d) => (trend = d)).catch(() => (trend = { monate: [], kategorien: [] }));
       api('/unklar').then((d) => (unklar = d.anzahl)).catch(() => {});
@@ -238,6 +260,12 @@
             <Laden form="block" />
             <span class="schimmer mt-5 block h-11 rounded-2xl"></span>
           {:else}
+            {#if konten.length > 1}
+              <select class="feld mb-4 !py-2.5 text-[15px]" aria-label="Konto" value={konto ? String(konto.id) : ''} onchange={(e) => kontoWaehlen(e.currentTarget.value)}>
+                <option value="">Alle Konten</option>
+                {#each konten as k (k.id)}<option value={String(k.id)}>{kontoName(k)}</option>{/each}
+              </select>
+            {/if}
             <Amount wert={vermoegen.aktuell} klasse="text-[30px] font-bold tracking-tight" />
             {#if vermoegen.punkte.length > 1}
               <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -252,7 +280,7 @@
             {/if}
             <div class="mt-6">
               {#if vermoegen.punkte.length > 1}
-                <VermoegenChart punkte={vermoegen.punkte} prognose={vermoegen.prognose} />
+                <VermoegenChart punkte={vermoegen.punkte} prognose={vermoegen.prognose} titel={konto ? `Verlauf von ${konto.name}` : undefined} />
               {:else}
                 <p class="py-12 text-center text-[15px] text-muted">Der Verlauf entsteht mit den nächsten Abrufen.</p>
               {/if}
@@ -450,6 +478,39 @@
           {/if}
         </section>
       </div>
+
+      {#if offen}
+        <div class="order-2">
+          <h2 class="abschnitt flex items-baseline justify-between gap-3">
+            <span>Noch fällig im {monatName(offen.monat).split(' ')[0]}</span>
+            <Amount wert={offen.summe} klasse="text-[17px]" />
+          </h2>
+          <div class="karte overflow-hidden">
+            {#each alleOffenen ? offen.posten : offen.posten.slice(0, OFFEN_KURZ) as p, i (i)}
+              <a class="zeile" href="#/vertrag/{p.id}">
+                <KategorieAvatar kategorie={p.kategorie} logo={p.logo} groesse={40} />
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-[16px]">{p.name}</span>
+                  {#if p.datum < heute}
+                    <span class="block text-[13px] text-warn">Überfällig seit {datum(p.datum)}</span>
+                  {:else}
+                    <span class="block text-[13px] text-muted">{datum(p.datum)}</span>
+                  {/if}
+                </span>
+                <Amount wert={p.betrag} klasse="text-[16px] font-medium" />
+                <ChevronRight size={18} class="shrink-0 text-faint" />
+              </a>
+            {:else}
+              <div class="p-6 text-center text-[15px] text-muted">Aus deinen Verträgen steht nichts mehr aus.</div>
+            {/each}
+            {#if offen.posten.length > OFFEN_KURZ}
+              <button class="flex w-full items-center justify-center gap-1 border-t border-line py-3.5 text-[14px] font-semibold text-accent active:bg-card-hi" onclick={() => (alleOffenen = !alleOffenen)}>
+                {#if alleOffenen}Weniger zeigen<ChevronUp size={17} />{:else}{offen.posten.length - OFFEN_KURZ} weitere<ChevronDown size={17} />{/if}
+              </button>
+            {/if}
+          </div>
+        </div>
+      {/if}
 
       <div class="order-2">
         <h2 class="abschnitt">Ausgaben nach Kategorie{#if analyse}<span class="ml-2 hidden text-[14px] font-medium tracking-normal text-muted sm:inline">{zeitraumText}</span>{/if}</h2>
