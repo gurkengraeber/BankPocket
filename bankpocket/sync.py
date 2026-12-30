@@ -368,12 +368,11 @@ class SyncManager:
 
     def _konto_fuellen(self, s, acc: Account, fa: FetchedAccount, heute) -> int:
         """Umsätze, Bestand und Kontostand übernehmen. Gibt die Zahl der neuen Umsätze zurück."""
-        # Kommt die ganze Historie, können ältere Buchungen schon aus einer CSV-Datei da sein – mit anderem Text
-        abgleich = "abruf" if fa.historie_offen is False else ""
-        neu = speichere_transaktionen(s, acc, fa.transaktionen, abgleich=abgleich) if fa.transaktionen else 0
-        if abgleich and neu:
+        gefragt = {t.id for t, _ in doppelte_fragen(s)}
+        neu = speichere_transaktionen(s, acc, fa.transaktionen, abgleich="abruf") if fa.transaktionen else 0
+        if neu:
             s.flush()
-            if n := sum(t.account_id == acc.id for t, _ in doppelte_fragen(s)):
+            if n := sum(t.account_id == acc.id and t.id not in gefragt for t, _ in doppelte_fragen(s)):
                 self.ctx.notifier.hinweis(
                     s, "doppelt", f"{acc.name}: {n} {'Buchung ist' if n == 1 else 'Buchungen sind'} vielleicht doppelt",
                     "Tippe hier und vergleiche sie mit denen aus deiner CSV-Datei. Bis dahin zählen beide.",

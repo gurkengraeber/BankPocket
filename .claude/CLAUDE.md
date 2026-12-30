@@ -43,6 +43,7 @@ jeder Änderung und für Updates `scripts/pakete_aktualisieren.sh` ausführen (b
 | `bankpocket/api.py` | App, Anmeldeprüfung, Wahl der Kasse, Sicherheits-Header |
 | `bankpocket/routes/` | API-Routen je Thema |
 | `bankpocket/service.py`, `contracts.py`, `analysen.py` | Import, Einordnung, Vertragserkennung, Auswertungen |
+| `bankpocket/abgleich.py` | dieselbe Buchung aus Abruf, CSV-Datei und zweitem Konto erkennen |
 | `bankpocket/bereiche.py`, `rueckzahlungen.py`, `ausschluss.py` | Kosten nach Bereich, regelmäßige Rückzahlungen am Vertrag, dauerhaft nicht berücksichtigen |
 | `bankpocket/waehrung.py` | Währungen, in Summen zählt nur Euro |
 | `bankpocket/datenschutz.py`, `logos.py`, `logo_wahl.py` | Schalter für Abfragen nach außen, Logos holen und selbst wählen |
@@ -69,6 +70,9 @@ jeder Änderung und für Updates `scripts/pakete_aktualisieren.sh` ausführen (b
 - **Datenbank:** `ensure_schema` ergänzt beim Start nur fehlende Tabellen und Spalten. Umbenennen, Löschen oder ein
   anderer Typ brauchen eine eigene Umstellung. Neue Spalten brauchen einen einfachen Standardwert oder müssen leer sein
   dürfen, sonst scheitern alte Datenbanken.
+- **Kennung einer Buchung:** `transaction_hash` nicht ändern, sonst kommt jede vorhandene Buchung noch einmal. Kommt dieselbe
+  Buchung aus einer zweiten Quelle, steht deren Hash zusätzlich in `kennungen`. Ob zwei dieselbe sind, entscheidet nur `abgleich.py`:
+  sicher verbinden oder fragen (`doppelt_id`), nie still weglassen.
 - **Verschlüsselte Datenbank:** Dateien nicht direkt mit `sqlite3` öffnen, sondern mit `db.roh_verbinden`.
 - **PIN-Sperre:** Lehnt eine Bank die PIN ab, darf kein automatischer Versuch folgen. Sonst sperrt sie den Zugang.
 - **Freigaben:** Hintergrund-Abrufe fordern bei Trade Republic bewusst keine neue Anmeldung an.

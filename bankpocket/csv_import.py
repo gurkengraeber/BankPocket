@@ -32,7 +32,7 @@ ALIASES = {
                     "payer name", "name", "merchant", "description", "beschreibung"],
     "zweck": ["verwendungszweck", "payment reference", "zahlungsreferenz", "description"],
     "buchungstext": ["buchungstext", "umsatzart", "buchungsart", "type", "typ", "transaktionstyp"],
-    "betrag": ["betrag", "betrag (eur)", "umsatz", "amount (eur)", "amount"],
+    "betrag": [*waehrung.BETRAG_IN_EURO, "betrag", "umsatz", "amount"],
     "iban": ["iban", "iban zahlungsbeteiligter", "kontonummer/iban", "partner iban", "counterparty", "payee account number"],
     "glaeubiger": ["gläubiger-id", "glaeubiger-id", "gläubigeridentifikationsnummer"],
     "mandat": ["mandatsreferenz", "mandat"],
@@ -178,13 +178,14 @@ DEPOT_SPALTEN = {
     "wert": ["gesamtwert", "kurswert", "wert"],
 }
 _RE_WERTPAPIER = re.compile(r"[A-Z0-9]{6}|[A-Z]{2}[A-Z0-9]{9}\d")  # WKN oder ISIN
+_RE_SUMME = re.compile(r"(?:gesamt|(?:zwischen)?summe|depotwert|depotvolumen).*|total:?", re.I)
 _RE_EXPORTDATUM = re.compile(r"\b(\d{2}\.\d{2}\.\d{4})\b")
 
 
-def parse_depot(raw: bytes, delimiter: str = ";") -> dict | None:
+def parse_depot(raw: bytes, delimiter: str = ";", bisher: str | None = None) -> dict | None:
     """Eine Depotübersicht lesen: {"datum", "positionen": [{name, symbol, menge, kurs, einstand, wert}], "unlesbar"}.
     „unlesbar“ nennt Wertpapiere, bei denen Stückzahl oder Wert fehlen: Der Import ersetzt den Bestand, sie dürfen
-    darum nicht still wegfallen.
+    darum nicht still wegfallen. „bisher“ ist die Währung, in der das Depot schon geführt wird.
     None, wenn die Datei keine Positionsliste ist (dann ist es ein normaler Kontoauszug)."""
     lines = _decode(raw).splitlines()
     kopf = None
@@ -216,7 +217,11 @@ def parse_depot(raw: bytes, delimiter: str = ";") -> dict | None:
             i = idx[key]
             return row[i].strip() if i is not None and i < len(row) else ""
         if not get("menge") and not _RE_WERTPAPIER.fullmatch(get("symbol")):
-            continue  # Leer- und Summenzeilen
+            wert = get("wert")
+            if get("name") and wert and wert.lower() != header[idx["wert"]] and not any(
+                    _RE_SUMME.fullmatch(get(k)) for k in ("name", "symbol")):
+                unlesbar.append(get("name"))
+            continue  # sonst Leerzeilen, Überschriften und Summen
         try:
             menge, wert = parse_amount(get("menge")), parse_amount(get("wert"))
             kurs = parse_amount(get("kurs")) if get("kurs") else None
@@ -238,7 +243,7 @@ def parse_depot(raw: bytes, delimiter: str = ";") -> dict | None:
         return None
     # Ein Depot hat eine Währung. Positionen in einer anderen lassen sich nicht dazuzählen.
     arten = Counter(p["waehrung"] for p in positionen)
-    fuehrend = waehrung.EURO if waehrung.EURO in arten or not arten else arten.most_common(1)[0][0]
+    fuehrend = bisher if bisher in arten else waehrung.EURO if waehrung.EURO in arten or not arten else arten.most_common(1)[0][0]
     unlesbar += [f"{p['name']} ({p['waehrung']})" for p in positionen if p["waehrung"] != fuehrend]
     positionen = [p for p in positionen if p["waehrung"] == fuehrend]
     # Das Exportdatum steht im Kopf der Datei (z. B. „03.10.2026, 19:25:34“)

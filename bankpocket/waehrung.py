@@ -14,6 +14,8 @@ _KUERZEL = re.compile(r"[A-Z]{3,5}")  # auch Krypto-Kürzel
 SPALTEN = ("währung", "waehrung", "currency")
 BETRAG_IN_EURO = ("betrag (eur)", "amount (eur)")  # diese Spalten gehen vor, die Währungsspalte meint dann etwas anderes
 
+_BETRAG_FRUEHER = ("betrag", "betrag (eur)", "umsatz", "amount (eur)", "amount")
+
 
 def kuerzel(text) -> str | None:
     """„usd“, „$“ → „USD“. None, wenn es keine Währung ist."""
@@ -37,7 +39,9 @@ def aus_rohdaten(roh: str) -> str | None:
             spalten: dict[str, str] = {}
             for name, wert in d:  # bei doppelten Spalten zählt die erste, wie beim Import
                 spalten.setdefault(str(name).strip().lower(), wert)
-            return aus_csv(spalten)
+            # Früher ging „Betrag“ vor „Betrag (EUR)“: Gespeichert ist der Betrag aus der ersten gefüllten Spalte
+            betrag = next((s for s in _BETRAG_FRUEHER if spalten.get(s)), "")
+            return aus_csv(spalten if betrag in BETRAG_IN_EURO else {s: w for s, w in spalten.items() if s not in BETRAG_IN_EURO})
         betrag = d.get("transaction_amount") if isinstance(d, dict) else None  # Enable Banking
         return kuerzel(betrag.get("currency")) if isinstance(betrag, dict) else None
     except (ValueError, TypeError):

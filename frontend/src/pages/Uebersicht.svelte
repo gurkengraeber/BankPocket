@@ -82,7 +82,9 @@
     clearInterval(timer);
     timer = setInterval(async () => {
       try {
-        const vs = await api('/verbindungen', { kasse: daten?.abruf_kasse });
+        // Nur die Verbindungen dieser Übersicht: Eine gemeinsame Kasse geht der Rest der eigenen nichts an
+        const eigene = new Set(daten?.verbindungen.map((v: any) => v.id));
+        const vs = (await api('/verbindungen', { kasse: daten?.abruf_kasse })).filter((v: any) => eigene.has(v.id));
         const aktiv = vs.filter((v: any) => v.live?.laeuft);
         const wartet = aktiv.find((v: any) => ['freigabe', 'tan', 'auswahl'].includes(v.live.phase));
         aktiveFreigabe = wartet ?? null;

@@ -20,12 +20,15 @@ Was BankPocket wie rechnet und wo du es findest – zum Nachschlagen. Einrichtun
 - **Abruf unvollständig**: Eine Bank über FinTS hat nur einen Teil geliefert, etwa den Kontostand, aber keine Umsätze.
   Was fehlt, steht in der Übersicht und auf der Seite der Verbindung. Der nächste Abruf versucht es wieder.
 - **„Schon vorhanden?“ beim CSV-Import**: Gibt es im Konto am selben Tag schon eine Buchung über denselben Betrag und ist
-  nicht klar, ob es dieselbe ist, wählst du aus, was dazukommt. Ohne Auswahl bleibt alles, wie es ist.
-- **„Doppelte Buchungen?“ unter „Unklare Buchungen“**: Holt ein Abruf ältere Umsätze nach, die du schon per CSV geladen hast,
-  und ist nicht klar, ob es dieselbe Buchung ist, fragt BankPocket nach. „Ja, dieselbe“ behält die aus der Datei mit
-  Kategorie und Notiz, „Nein, zwei“ lässt beide stehen. Bis zur Antwort zählen beide.
+  nicht klar, ob es dieselbe ist, wählst du aus, was dazukommt. Ohne Auswahl bleibt alles, wie es ist. Darunter steht jede
+  vorhandene, die es sein könnte. Unterscheiden sich Währung oder Mandatsreferenz, sind es zwei Buchungen.
+- **„Doppelte Buchungen?“ unter „Unklare Buchungen“**: Holt ein Abruf Umsätze, die du schon per CSV geladen hast, oder führst
+  du zwei Konten zusammen, verbindet BankPocket nur eindeutige Paare. Ist nicht klar, ob es dieselbe Buchung ist, fragt es nach.
+  „Ja, dieselbe“ behält die schon vorhandene mit Kategorie und Notiz, „Nein, zwei“ lässt beide stehen oder fragt nach der
+  nächsten, die es sein könnte. Bis zur Antwort zählen beide.
 - **„Depotübersicht unvollständig“**: Fehlt in der CSV-Datei bei einem Wertpapier Stückzahl oder Wert, wird erst nach deiner
-  Bestätigung importiert, denn die Datei ersetzt den Bestand.
+  Bestätigung importiert, denn die Datei ersetzt den Bestand. Ein Depot behält seine Währung: Eine Datei in einer anderen
+  wird abgelehnt.
 - **Zum Startbildschirm**: Auf dem Handy erscheint in der Übersicht unten ein kleiner Hinweis (einmal wegtippen,
   dann bleibt er weg), der Knopf steht weiter in den Einstellungen. Ohne HTTPS legt der Browser nur eine
   Verknüpfung an; als echte App (eigenes Fenster, Push) lässt sich BankPocket erst über HTTPS installieren.

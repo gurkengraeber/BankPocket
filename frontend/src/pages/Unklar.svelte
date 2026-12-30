@@ -82,11 +82,11 @@
     }
   }
 
-  // Aus der CSV-Datei und vom Abruf: dieselbe Buchung mit anderem Text oder zwei verschiedene?
+  // Aus zwei Quellen: dieselbe Buchung mit anderem Text oder zwei verschiedene?
   async function doppeltAntwort(p: any, gleich: boolean) {
     try {
-      await api(`/buchungen/${p.abgerufen.id}/doppelt`, { body: { gleich } });
-      toast(gleich ? 'Zählt nur noch einmal' : 'Beide bleiben stehen');
+      const r = await api(`/buchungen/${p.abgerufen.id}/doppelt`, { body: { gleich } });
+      toast(gleich ? 'Zählt nur noch einmal' : r.weiter ? 'Es gibt noch eine, die passen könnte' : 'Beide bleiben stehen');
       laden();
     } catch (e) {
       fehler(e);
@@ -118,15 +118,15 @@
     </div>
   {:else}
     {#if daten.doppelte.length}
-      <h2 class="abschnitt !pt-3">Doppelte Buchungen?<Info text="Der Abruf hat eine Buchung geliefert, die am selben Tag mit demselben Betrag schon aus einer CSV-Datei da ist, aber anders heißt. Bis du antwortest, zählen beide." /></h2>
+      <h2 class="abschnitt !pt-3">Doppelte Buchungen?<Info text="Am selben Tag gibt es denselben Betrag aus zwei Quellen, zum Beispiel Abruf und CSV-Datei, aber mit anderem Namen. Bis du antwortest, zählen beide." /></h2>
       <div class="mb-6 space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
         {#each daten.doppelte as p (p.abgerufen.id)}
           <div class="karte p-4">
-            {#each [[p.datei, 'CSV-Datei'], [p.abgerufen, 'Abruf']] as [t, herkunft] (t.id)}
+            {#each [p.datei, p.abgerufen] as t (t.id)}
               <button class="flex w-full items-center gap-3 py-1.5 text-left" onclick={() => detail(t.id)}>
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-[16px]">{t.gegenpartei || t.verwendungszweck || 'Ohne Namen'}</span>
-                  <span class="block truncate text-[13px] text-muted">{herkunft}, {datum(t.datum)}{t.gegenpartei && t.verwendungszweck ? `, ${t.verwendungszweck}` : ''}</span>
+                  <span class="block truncate text-[13px] text-muted">{t.herkunft}, {datum(t.datum)}{t.gegenpartei && t.verwendungszweck ? `, ${t.verwendungszweck}` : ''}</span>
                 </span>
                 <Amount wert={t.betrag} waehrung={t.waehrung} vorzeichen farbig klasse="text-[16px] font-medium" />
                 <ChevronRight size={18} class="shrink-0 text-faint" />

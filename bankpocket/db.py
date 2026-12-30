@@ -134,6 +134,8 @@ class TransactionRow(Base):
     # Zeilen erkennt der Start, dass die Währung noch nachzutragen ist.
     waehrung: Mapped[str | None] = mapped_column(String(8), default=lambda: "EUR")
     doppelt_id: Mapped[int | None] = mapped_column(Integer)  # vielleicht dieselbe wie diese aus einer CSV-Datei – nachfragen
+    doppelt_weitere: Mapped[str] = mapped_column(Text, default="")  # die nächsten, falls es doppelt_id nicht ist
+    kennungen: Mapped[str] = mapped_column(Text, default="")  # weitere Hashes derselben Buchung aus anderer Quelle, je Zeile einer
     vertrag_fix: Mapped[bool] = mapped_column(Boolean, default=False)  # Vertragszuordnung vom Nutzer – bleibt so
     tags: Mapped[str] = mapped_column(Text, default="")  # frei vergebene Schlagworte, durch Komma getrennt
     ausgeschlossen: Mapped[bool] = mapped_column(Boolean, default=False)  # zählt nicht bei „frei verfügbar“

@@ -14,7 +14,7 @@ from ..alltagsworte import ALLTAGSWORTE, alltagskategorie
 from ..contracts import AUSGABEN_REGELN, BEITRAG, EINNAHMEN_REGELN, FALLBACK, categorize, paypal_merchant, regeln_setzen, zuordnung
 from ..db import (Account, AusschlussRow, Budget, ContractRow, KategorieRow, KiKategorieRow, RegelRow, TransactionRow, kv_get, kv_set,
                   oberkategorien)
-from ..service import _to_dataclass, doppelte_fragen, sync_contracts
+from ..service import _to_dataclass, doppelte_fragen, herkunft, sync_contracts
 from .deps import get_ctx, get_db
 
 router = APIRouter(prefix="/api")
@@ -336,7 +336,8 @@ def unklar(s: Session = Depends(get_db)):
     from .konten import _kurz
     paare = [{"sicherheit": p, "abgang": _kurz(s, a), "zugang": _kurz(s, b)}
              for p, a, b in umbuchungen.offene_fragen(s)]
-    doppelte = [{"abgerufen": _kurz(s, t), "datei": _kurz(s, v)} for t, v in doppelte_fragen(s)]
+    doppelte = [{"abgerufen": {**_kurz(s, t), "herkunft": herkunft(t)}, "datei": {**_kurz(s, v), "herkunft": herkunft(v)}}
+                for t, v in doppelte_fragen(s)]
     return {"anzahl": offen + len(paare) + len(doppelte), "umbuchungen": paare, "doppelte": doppelte, "gruppen": sorted(gruppen.values(), key=lambda g: (-g["anzahl"], g["summe"])),
             "haeufig": haeufig, "ausgeblendet": sorted(ausgeblendet.values(), key=lambda a: a["haendler"].lower())}
 

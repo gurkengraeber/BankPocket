@@ -1011,11 +1011,11 @@ def test_nachgeholte_historie_erkennt_dieselbe_buchung_an_eindeutigen_angaben(cl
     iban = "DE02100100100000000099"
     kopf, *_ = _csv().decode().splitlines()
     zeilen = [("20", "Beispielwerke", iban, "Abschlag"), ("21", "Muster Hausverwaltung Nord GmbH", "", "Nebenkosten"),
-              ("22", "Shop A", "", "Bestellung 4711 Beispiel"), ("23", "Bäckerei", "", "Brot")]
+              ("22", "Shop A", "", "Bestellung 471199 Beispiel"), ("23", "Bäckerei", "", "Brot")]
     upload(client, konto, "\n".join([kopf, *(f"{t}.09.2026;{t}.09.2026;{wer};{i};;Lastschrift;{z};-20,00;EUR"
                                              for t, wer, i, z in zeilen)]).encode())
     assert _historie(client, konto, (20, "BW Vertrieb", "Rechnung", iban), (21, "MUSTER HAUSVERWALTUNG NO", "NK 09"),
-                     (22, "Zahlungsdienst B", "BESTELLUNG 4711 BEISPIEL"), (23, "BAECKEREI KARTE", "")) == 0
+                     (22, "Zahlungsdienst B", "BESTELLUNG 471199 BEISPIEL"), (23, "BAECKEREI KARTE", "")) == 0
     assert client.get("/api/unklar").json()["doppelte"] == []
 
 
@@ -1045,14 +1045,14 @@ def test_konto_loeschen_nennt_folgen_und_zusammenfuehren_behaelt_alles(client):
         gleiche, eine = alte[0], alte[1]
         kategorie_vorher, vertrag_vorher = gleiche.kategorie, gleiche.contract_id
         s.add(TransactionRow(account_id=neu, buchungsdatum=gleiche.buchungsdatum, betrag=gleiche.betrag,
-                             gegenpartei="ANDERER TEXT VOM ABRUF", verwendungszweck="", hash="vom-abruf"))
+                             gegenpartei=f"{gleiche.gegenpartei.upper()} SEPA", verwendungszweck="", hash="vom-abruf"))
         s.add(TransactionRow(account_id=neu, buchungsdatum=date(2026, 10, 1), betrag=Decimal("-1.23"),
                              gegenpartei="Nur im Abruf", verwendungszweck="", hash="nur-abruf"))
         s.commit()
         gleiche_id, anzahl_alt = gleiche.id, len(alte)
     assert client.post(f"/api/accounts/{neu}/zusammenfuehren", json={"ziel_id": alt}).status_code == 409
     r = client.post(f"/api/accounts/{alt}/zusammenfuehren", json={"ziel_id": neu}).json()
-    assert r == {"uebernommen": anzahl_alt, "doppelt": 1, "ziel_id": neu}
+    assert r == {"uebernommen": anzahl_alt, "doppelt": 1, "fragen": 0, "ziel_id": neu}
     with client.app.state.ctx.session_factory() as s:
         assert s.get(Account, alt) is None
         zeilen = s.query(TransactionRow).filter_by(account_id=neu).all()
