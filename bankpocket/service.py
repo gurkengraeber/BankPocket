@@ -14,9 +14,10 @@ from decimal import Decimal
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, aliased
 
+from . import lernen
 from .contracts import (BEITRAG, FALLBACK, KEINE_IBAN, PRICE_CHANGE_THRESHOLD, SCHWANKENDE_ERTRAEGE, SCHWANKUNG_MAX, TURNI,
                         aehnlichkeit, compute_status, add_months, detect_contracts, haendler_schluessel, juengster_rhythmus, muster,
-                        naechster_termin, paypal_merchant, zuordnung)
+                        kasse_aktiv, naechster_termin, paypal_merchant, zuordnung)
 from .db import Account, Balance, ContractRow, Holding, Price, TransactionRow, kv_get
 from .models import Transaction
 
@@ -469,6 +470,8 @@ def sync_contracts(session: Session, today: date | None = None) -> SyncErgebnis:
     """Erkennung über alle Buchungen laufen lassen und mit der DB abgleichen.
     Nutzeränderungen (Name/Kategorie, Entfernen) bleiben erhalten."""
     today = today or date.today()
+    if kasse_aktiv():  # die Kategorien der Verträge sollen neue Korrekturen schon kennen
+        lernen.laden(session)
     _vertraege_zu_paypal(session)
     rows = list(session.scalars(
         select(TransactionRow).join(Account).where(

@@ -66,6 +66,15 @@
     }
   }
 
+  async function lernenUmschalten() {
+    try {
+      einst.lernen = (await api('/einstellungen/lernen', { method: 'PUT', body: { an: !einst.lernen } })).lernen;
+      ki = await api('/ki');
+    } catch (err) {
+      fehler(err);
+    }
+  }
+
   async function kiSpeichern(body: Record<string, unknown>) {
     kiArbeitet = true;
     try {
@@ -279,6 +288,17 @@
       {/if}
     <button class="knopf-sekundaer mt-4 w-full !py-3" disabled={sichert} onclick={jetztSichern}>{sichert ? 'Sichere …' : 'Jetzt sichern'}</button>
   </div>
+  {/if}
+
+  {#if einst}
+    <h2 class="abschnitt">Kategorien</h2>
+    <div class="karte overflow-hidden">
+      <div class="zeile">
+        <label class="flex-1 text-[17px]" for="e-lernen">Aus Korrekturen lernen</label>
+        <Info label="Wie das Lernen funktioniert" text="Hast du einen Händler schon eingeordnet, erkennt BankPocket ihn auch in anderer Schreibweise. Für neue Händler macht es unter „Unklare Buchungen“ Vorschläge. Alles bleibt auf deinem Server, eine KI ist nicht nötig." />
+        <button id="e-lernen" class="flex" onclick={lernenUmschalten} aria-pressed={einst.lernen}><Schalter an={einst.lernen} /></button>
+      </div>
+    </div>
   {/if}
 
   <h2 class="abschnitt">Kategorien mit KI</h2>

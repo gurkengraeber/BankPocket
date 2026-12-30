@@ -43,6 +43,8 @@ jeder Änderung und für Updates `scripts/pakete_aktualisieren.sh` ausführen (b
 | `bankpocket/api.py` | App, Anmeldeprüfung, Wahl der Kasse, Sicherheits-Header |
 | `bankpocket/routes/` | API-Routen je Thema |
 | `bankpocket/service.py`, `contracts.py`, `analysen.py` | Import, Einordnung, Vertragserkennung, Auswertungen |
+| `bankpocket/lernen.py` | Lernen aus Korrekturen, ohne KI-Dienst |
+| `bankpocket/marken.json` | Marken aus dem OpenStreetMap-Index, erzeugt mit `scripts/marken_aktualisieren.py` |
 | `bankpocket/sync.py`, `scheduler.py` | Bankabrufe im Hintergrund und Zeitplan |
 | `bankpocket/fetchers/` | eine Datei je Datenquelle, gemeinsame Typen in `base.py` |
 | `bankpocket/kassen.py`, `personen.py`, `teilen.py`, `umzug.py` | getrennte Bestände, Personen, gemeinsame Kassen |

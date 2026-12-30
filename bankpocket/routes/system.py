@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from .. import backup, version
+from .. import backup, lernen, version
 from ..db import LOGOS_AUS, Account, KeyValue, Notice, TransactionRow, kv_get, kv_set
 from ..personen import GeraeteAbo
 from ..service import eigene_namen, eigene_namen_zuruecknehmen, markiere_interne_umbuchungen, sync_contracts
@@ -106,6 +106,7 @@ def einstellungen(request: Request, s: Session = Depends(get_db), ctx=Depends(ge
             "automatisch": ctx.settings.scheduler,
             "produkt_id_gesetzt": bool(ctx.settings.fints_product_id),
             "eigene_namen": kv_get(s, "eigene_namen") or "",
+            "lernen": lernen.an(s),
             "logos": _logos_an(request) if request.state.person.betreiber else None,  # None: nicht deine Einstellung
             "sicherung": _sicherung(request.app.state.kassen.erste) if request.state.person.betreiber else None}
 
@@ -126,6 +127,19 @@ def logos_setzen(body: LogosIn, request: Request):
         kv_set(s, LOGOS_AUS, "" if body.an else "1")
         s.commit()
     return {"logos": body.an}
+
+
+class LernenIn(BaseModel):
+    an: bool
+
+
+@router.put("/einstellungen/lernen")
+def lernen_setzen(body: LernenIn, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
+    """Darf diese Kasse aus Korrekturen lernen? Selbst gewählte Kategorien und Regeln bleiben in jedem Fall."""
+    lernen.umschalten(s, body.an)
+    sync_contracts(s, ctx.today())
+    s.commit()
+    return {"lernen": body.an}
 
 
 class EigeneNamen(BaseModel):

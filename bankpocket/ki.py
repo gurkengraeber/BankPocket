@@ -22,8 +22,8 @@ import httpx
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from .contracts import (AUSGABEN_REGELN, EINNAHMEN_REGELN, FALLBACK, haendler_schluessel,
-                        ki_kategorien_setzen, paypal_merchant, regelkategorie, zuordnung)
+from .contracts import (AUSGABEN_REGELN, EINNAHMEN_REGELN, FALLBACK, bekannte_marke, haendler_schluessel,
+                        gelernte_kategorie, ki_kategorien_setzen, paypal_merchant, regelkategorie, zuordnung)
 from .db import Account, KeyValue, KiKategorieRow, KategorieRow, TransactionRow
 from .service import _to_dataclass, eigene_namen
 
@@ -206,6 +206,10 @@ def offene_haendler(s: Session) -> dict[tuple[str, str], dict]:
         if not schluessel or (typ, schluessel) in zuordnung().ki:
             continue
         if regelkategorie(t.gegenpartei, t.verwendungszweck, typ, t.buchungstext) or not haendlerartig(t):
+            continue
+        if gelernte_kategorie(t.gegenpartei, t.verwendungszweck, typ):
+            continue  # aus Korrekturen bekannt: braucht keine KI
+        if bekannte_marke(t.gegenpartei, t.verwendungszweck, typ, t.buchungstext):
             continue
         name = _haendlername(t)
         if not name:
