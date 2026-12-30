@@ -13,11 +13,12 @@ from sqlalchemy.orm import Session
 
 from ..contracts import (NICHT_AUSGABEN, TURNI, add_months, average_monthly_expenses, average_monthly_savings, muster_aus_name,
                          naechster_termin, summary_by_turnus)
-from .. import ausschluss, logos
-from ..db import LOGOS_AUS, Account, ContractRow, TransactionRow, kv_get
+from .. import ausschluss, bereiche, logos
+from ..db import LOGOS_AUS, Account, Bereich, ContractRow, TransactionRow, kv_get
 from ..service import (contract_status, finde_nachfolger, ist_rueckzahlung, kuendigung, nachfolger_uebernehmen,
                        pruefe_kuendigungen, rhythmus_uebernehmen, sync_contracts)
 from .deps import get_ctx, get_db
+from .kategorien import alle_kategorien
 
 router = APIRouter(prefix="/api")
 
@@ -54,6 +55,10 @@ class ContractPatch(BaseModel):
     betrag_automatisch: bool | None = None  # true: wieder aus den Buchungen erkennen
     turnus: Turnus | None = None  # Rhythmus von Hand – bleibt, bis er wieder „automatisch“ gestellt wird
     turnus_automatisch: bool | None = None  # true: Rhythmus wieder aus den Buchungen erkennen
+
+
+class BereicheIn(BaseModel):
+    bereiche: list[int] = Field(max_length=200)  # hierzu gehört der Vertrag einzeln
 
 
 class Rueckfrage(BaseModel):
@@ -161,6 +166,7 @@ def contracts(s: Session = Depends(get_db), ctx=Depends(get_ctx)):
                                       and o["status"] != "inaktiv"), key=lambda o: -abs(o["betrag"]))}
                 for t in TURNI if t in summary]
 
+    kategorien = alle_kategorien(s)
     return {
         "ausgaben_monatlich": average_monthly_expenses([c for c in rows if c.id not in ohne]),
         "sparen_monatlich": average_monthly_savings([c for c in rows if c.id not in ohne]),
@@ -169,6 +175,9 @@ def contracts(s: Session = Depends(get_db), ctx=Depends(get_ctx)):
         "einnahmen": sektion("einnahme"),
         "sparen": sektion("ausgabe", sparen=True),
         "inaktiv": [o for o in out if o["status"] == "inaktiv"],
+        "bereiche": bereiche.vertragsgruppen(s, [c for c in rows if c.status != "inaktiv"]),
+        "bereich_vorlagen": bereiche.vorlagen(s, list(s.scalars(select(Bereich))),
+                                              {*kategorien["ausgabe"], *kategorien["einnahme"]}),
         "vorschlaege": sorted(vorschlaege, key=lambda o: (-o["sicherheit"], -abs(o["monatlich"]))),
     }
 
@@ -203,6 +212,7 @@ def contract_detail(contract_id: int, s: Session = Depends(get_db), ctx=Depends(
     zurueck = sum((t.betrag for t in zahlungen if ist_rueckzahlung(c, t) and letzte and t.buchungsdatum >= letzte.buchungsdatum),
                   Decimal(0))
     return {**contract_out(c, heute), "nicht_beruecksichtigt": c.id in ausschluss.vertraege(s),
+            "bereiche": bereiche.zum_vertrag(s, c),
             "folgezahlung": finde_nachfolger(s, c, heute),
             "letzte_zahlung_betrag": letzte.betrag if letzte else None,
             "letzte_zahlung_netto": (letzte.betrag + zurueck) if letzte and zurueck else None,
@@ -293,6 +303,16 @@ def patch_contract(contract_id: int, body: ContractPatch, s: Session = Depends(g
     return contract_out(c, ctx.today())
 
 
+@router.put("/contracts/{contract_id}/bereiche")
+def bereiche_setzen(contract_id: int, body: BereicheIn, s: Session = Depends(get_db)):
+    c = s.get(ContractRow, contract_id)
+    if not c or c.entfernt:
+        raise HTTPException(404, "Vertrag nicht gefunden")
+    bereiche.vertrag_zuordnen(s, c.id, set(body.bereiche))
+    s.commit()
+    return {"bereiche": bereiche.zum_vertrag(s, c)}
+
+
 @router.post("/contracts/{contract_id}/bestaetigen")
 def confirm_contract(contract_id: int, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
     c = s.get(ContractRow, contract_id)
@@ -341,6 +361,7 @@ def delete_contract(contract_id: int, s: Session = Depends(get_db)):
     c = s.get(ContractRow, contract_id)
     if not c:
         raise HTTPException(404, "Vertrag nicht gefunden")
+    bereiche.vertrag_zuordnen(s, c.id, set())  # die Nummer kann später ein anderer Vertrag bekommen
     if c.quelle == "manuell":
         s.delete(c)
     else:

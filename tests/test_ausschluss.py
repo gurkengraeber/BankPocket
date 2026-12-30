@@ -98,11 +98,16 @@ def test_ohne_namen_keine_regel(c):
 def test_vertrag_zaehlt_in_keiner_summe(c):
     vertraege_bestaetigen(c)
     v = c.get("/api/contracts").json()["einnahmen"]
+    bereich = c.post("/api/bereiche", json={"name": "Wohnung", "vertraege": [v[0]["vertraege"][0]["id"]]}).json()["id"]
+    assert c.get("/api/contracts").json()["bereiche"][0]["monatlich"] == -450  # mindert die Kosten
     assert v[0]["summe"] == 450 and not v[0]["vertraege"][0]["nicht_beruecksichtigt"]
     assert "Mia" in str(c.get("/api/kalender").json())
     c.post("/api/ausschluesse", json={"buchung_id": finde(c, "Miete 9"), "nur_betrag": True})
     v = c.get("/api/contracts").json()["einnahmen"]
     assert v[0]["summe"] == 0 and v[0]["vertraege"][0]["nicht_beruecksichtigt"]
+    gruppe = c.get("/api/contracts").json()["bereiche"][0]
+    assert gruppe["monatlich"] == 0 and gruppe["vertraege"] == [v[0]["vertraege"][0]["id"]]  # steht dabei, zählt nicht
+    assert c.get(f"/api/bereiche/{bereich}").json()["fix_monatlich"] == 0
     assert c.get(f"/api/contracts/{v[0]['vertraege'][0]['id']}").json()["nicht_beruecksichtigt"]
     assert "Mia" not in str(c.get("/api/kalender").json())
 

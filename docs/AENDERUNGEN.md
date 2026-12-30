@@ -6,6 +6,9 @@ Die wichtigsten Änderungen, neueste zuerst.
 
 **Neu**
 
+- Verträge lassen sich nach Bereich gruppieren, zum Beispiel Miete, Strom und Internet als „Wohnung“: *Verträge → Nach
+  Bereich*. Jeder Bereich zeigt seine Kosten im Monat mit deinem Anteil. Zuordnen kannst du auch auf der Vertragsseite, und
+  Einnahmen wie eine Untermiete mindern die Kosten.
 - „Nicht berücksichtigen“ geht jetzt auch dauerhaft: Zahlt dir dein Mitbewohner jeden Monat seinen Mietanteil, öffnest du
   eine der Buchungen, schaltest „Nicht berücksichtigen“ ein und wählst darunter „Jeden Betrag“ oder nur diesen Betrag.
   Vorhandene und neue Buchungen zählen dann von selbst nicht mit. Die Regeln stehen unter *Kategorien und Regeln*.

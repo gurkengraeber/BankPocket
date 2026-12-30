@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from . import ausschluss
 from .analysen import _monatssummen
-from .contracts import add_months
-from .db import Bereich, ContractRow, TransactionRow
+from .contracts import NICHT_AUSGABEN, add_months
+from .db import Bereich, ContractRow, TransactionRow, oberkategorien
 from .service import contract_status
 
 MONATE = 12  # so viele Monatsbalken
@@ -40,6 +40,50 @@ def kopf(b: Bereich) -> dict:
 
 def _gehoert(b: dict, t: TransactionRow, kat: str, eltern: dict[str, str]) -> bool:
     return t.contract_id in b["vertraege"] or kat in b["kategorien"] or eltern.get(kat) in b["kategorien"]
+
+
+def _passt(b: dict, c: ContractRow, eltern: dict[str, str]) -> bool:
+    """Gehört der Vertrag zum Bereich – einzeln gewählt oder über seine Kategorie? Sparpläne sind keine Kosten."""
+    if c.typ == "ausgabe" and c.kategorie in NICHT_AUSGABEN:
+        return False
+    return c.id in b["vertraege"] or c.kategorie in b["kategorien"] or eltern.get(c.kategorie) in b["kategorien"]
+
+
+def monatlich(vertraege: list[ContractRow]) -> Decimal:
+    """Was die Verträge zusammen im Monat kosten (eigener Anteil). Einnahmen wie eine Untermiete gehen ab."""
+    return -sum((c.monatlich for c in vertraege if c.typ == "einnahme"), Decimal(0)) + sum(
+        (abs(c.monatlich) for c in vertraege if c.typ == "ausgabe"), Decimal(0))
+
+
+def vertragsgruppen(s: Session, vertraege: list[ContractRow]) -> list[dict]:
+    """Je Bereich die laufenden Verträge und ihre Summe im Monat – für die Vertragsliste.
+    vertraege: die bestätigten, noch laufenden Verträge. Nicht berücksichtigte stehen dabei, zählen aber nicht."""
+    eltern, ohne = oberkategorien(s), ausschluss.vertraege(s)
+    out = []
+    for bereich in s.scalars(select(Bereich).order_by(Bereich.id)):
+        dabei = [c for c in vertraege if _passt(kopf(bereich), c, eltern)]
+        out.append({"id": bereich.id, "name": bereich.name, "emoji": bereich.emoji, "vertraege": [c.id for c in dabei],
+                    "monatlich": monatlich([c for c in dabei if c.id not in ohne])})
+    return out
+
+
+def zum_vertrag(s: Session, c: ContractRow) -> list[dict]:
+    """Alle Bereiche und ob der Vertrag dazugehört. ueber_kategorie: Er zählt über seine Kategorie ohnehin mit."""
+    eltern = oberkategorien(s)
+    out = []
+    for bereich in s.scalars(select(Bereich).order_by(Bereich.id)):
+        b = kopf(bereich)
+        out.append({"id": b["id"], "name": b["name"], "emoji": b["emoji"], "dabei": _passt(b, c, eltern),
+                    "ueber_kategorie": _passt({**b, "vertraege": []}, c, eltern)})
+    return out
+
+
+def vertrag_zuordnen(s: Session, contract_id: int, bereich_ids: set[int]) -> None:
+    """Den Vertrag genau diesen Bereichen einzeln zuordnen und aus allen anderen herausnehmen."""
+    for b in s.scalars(select(Bereich)):
+        bisher = _liste(b.vertraege)
+        if (contract_id in bisher) != (b.id in bereich_ids):
+            b.vertraege = json.dumps([*bisher, contract_id] if b.id in bereich_ids else [i for i in bisher if i != contract_id])
 
 
 def auswertung(s: Session, bereich: Bereich, heute: date, fenster: int = FENSTER,
@@ -72,14 +116,15 @@ def auswertung(s: Session, bereich: Bereich, heute: date, fenster: int = FENSTER
         monate.append({"monat": ms.strftime("%Y-%m"), "summe": summe})
     volle = [m for m in monate[:-1] if m["monat"] >= ab.strftime("%Y-%m")]
     teiler = max(len(volle), 1)
+    eltern = oberkategorien(s)
     ohne = ausschluss.vertraege(s)
-    laufend = [c for c in vertrag.values() if c.typ == "ausgabe" and c.id not in ohne and contract_status(c, heute)[0] != "inaktiv"
-               and (c.id in b["vertraege"] or c.kategorie in b["kategorien"])]
+    laufend = [c for c in vertrag.values() if c.id not in ohne and contract_status(c, heute)[0] != "inaktiv"
+               and _passt(b, c, eltern)]
     return {**kopf(bereich), "monate": monate, "zeitraum": len(volle), "fenster": fenster,
             "von": volle[0]["monat"] if volle else None,
             "schnitt": sum((m["summe"] for m in volle), Decimal(0)) / teiler,
             "jahr": sum((m["summe"] for m in volle), Decimal(0)) * 12 / teiler,
-            "fix_monatlich": sum((c.monatlich for c in laufend), Decimal(0)),
+            "fix_monatlich": monatlich(laufend),
             "posten": sorted(({"art": art, "id": cid, "name": name, "kategorie": kat, "anzahl": v["anzahl"],
                                "summe": v["summe"], "schnitt": v["summe"] / teiler}
                               for (art, cid, name, kat), v in posten.items() if v["summe"]),

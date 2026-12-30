@@ -3,6 +3,8 @@
   import { onMount } from 'svelte';
   import { slide } from 'svelte/transition';
   import Amount from '../components/Amount.svelte';
+  import Auswahl from '../components/Auswahl.svelte';
+  import BereichSheet from '../components/BereichSheet.svelte';
   import Header from '../components/Header.svelte';
   import IconKnopf from '../components/IconKnopf.svelte';
   import Info from '../components/Info.svelte';
@@ -18,12 +20,16 @@
   import { gehe } from '../lib/router.svelte';
   import { fehler, merker, toast } from '../lib/store.svelte';
 
-  // Gruppiert wird immer nach Zeitraum (monatlich, jährlich …) – sortiert wird nur innerhalb der Gruppe
+  // Gruppiert wird nach Zeitraum (monatlich, jährlich …) oder nach Bereich (Wohnung, Auto …),
+  // sortiert wird nur innerhalb der Gruppe
+  type Gruppierung = 'zeitraum' | 'bereich';
   type Sortierung = 'betrag' | 'faelligkeit';
   const SORT_TEXT: Record<Sortierung, string> = { betrag: 'Betrag', faelligkeit: 'Fälligkeit' };
 
   let daten = $state<any>(null);
   let sortierung = $state<Sortierung>(merker.lesen('bp_sort') === 'faelligkeit' ? 'faelligkeit' : 'betrag');
+  let gruppierung = $state<Gruppierung>(merker.lesen('bp_gruppe') === 'bereich' ? 'bereich' : 'zeitraum');
+  let bereichNeuOffen = $state(false);
   let inaktivOffen = $state(false);
   let neuOffen = $state(false);
   let ausgeblendet = $state<Record<string, boolean>>(JSON.parse(merker.lesen(jeKasse('bp_warn_aus')) ?? '{}'));
@@ -45,6 +51,28 @@
     const kopie = [...liste];
     if (sortierung === 'betrag') return kopie.sort((a, b) => Number(b.monatlich) - Number(a.monatlich));
     return kopie.sort((a, b) => a.naechste_faelligkeit.localeCompare(b.naechste_faelligkeit));
+  }
+
+  // Nach Bereich: Was in keinem Bereich steckt, folgt darunter wie gewohnt nach Zeitraum
+  const jeVertrag = $derived(new Map<number, any>((daten ? [...daten.ausgaben, ...daten.einnahmen] : []).flatMap((s: any) => s.vertraege.map((c: any) => [c.id, c]))));
+  const gruppen = $derived((daten?.bereiche ?? []).map((b: any) => ({ ...b, vertraege: b.vertraege.map((id: number) => jeVertrag.get(id)).filter(Boolean) })));
+  const zugeordnet = $derived(new Set<number>((daten?.bereiche ?? []).flatMap((b: any) => b.vertraege)));
+  function ohneBereich(sektionen: any[]) {
+    if (gruppierung === 'zeitraum') return sektionen;
+    return sektionen
+      .map((s) => ({ ...s, vertraege: s.vertraege.filter((c: any) => !zugeordnet.has(c.id)) }))
+      .filter((s) => s.vertraege.length)
+      .map((s) => ({ ...s, summe: s.vertraege.filter((c: any) => !c.nicht_beruecksichtigt).reduce((n: number, c: any) => n + Math.abs(Number(c.mein_betrag)), 0) }));
+  }
+
+  async function bereichAnlegen(vorlage: any) {
+    try {
+      await api('/bereiche', { body: vorlage });
+      toast(`Bereich „${vorlage.name}“ angelegt`);
+      laden();
+    } catch (e) {
+      fehler(e);
+    }
   }
 
   async function entfernen(c: any) {
@@ -115,7 +143,8 @@
   onMount(laden);
 </script>
 
-{#snippet zeile(c: any)}
+<!-- jeMonat: auf den Monat umgerechnet, damit die Zeilen eines Bereichs zu seiner Summe passen -->
+{#snippet zeile(c: any, jeMonat = false)}
   <div
     class="zeile cursor-pointer !flex-col !items-stretch !gap-0"
     role="link"
@@ -132,8 +161,10 @@
         </div>
       </div>
       <div class="text-right">
-        <Amount wert={Math.abs(Number(c.mein_betrag))} farbig={c.typ === 'einnahme'} klasse="text-[17px] font-medium" />
-        {#if c.turnus !== 'jaehrlich'}
+        <Amount wert={Math.abs(Number(jeMonat ? c.monatlich : c.mein_betrag))} farbig={c.typ === 'einnahme'} vorzeichen={jeMonat && c.typ === 'einnahme'} klasse="text-[17px] font-medium" />
+        {#if jeMonat && c.turnus !== 'monatlich'}
+          <div class="text-[13px] text-muted">{TURNUS[c.turnus]} <Amount wert={Math.abs(Number(c.mein_betrag))} /></div>
+        {:else if c.turnus !== 'jaehrlich'}
           <div class="text-[13px] text-muted"><Amount wert={Math.abs(Number(c.jaehrlich))} /> im Jahr</div>
         {/if}
       </div>
@@ -176,6 +207,27 @@
       {#each sortiert(s.vertraege) as c (c.id)}{@render zeile(c)}{/each}
     </div>
   {/each}
+{/snippet}
+
+{#snippet bereiche()}
+  {#each gruppen as b (b.id)}
+    <a class="flex items-baseline justify-between gap-3 px-1 pb-2.5 pt-6" href="#/bereich/{b.id}">
+      <h3 class="flex min-w-0 items-center gap-1 text-[17px] font-semibold"><span class="truncate">{b.emoji} {b.name}</span><ChevronRight size={18} class="shrink-0 text-faint" /></h3>
+      <span class="shrink-0 text-[14px] text-muted"><Amount wert={b.monatlich} klasse="text-[17px] font-semibold text-text" /> im Monat</span>
+    </a>
+    <div class="karte overflow-hidden">
+      {#each sortiert(b.vertraege) as c (c.id)}{@render zeile(c, true)}{:else}
+        <div class="p-4 text-center text-[15px] text-muted">Noch keine Verträge in diesem Bereich.</div>
+      {/each}
+    </div>
+  {/each}
+  <div class="flex flex-wrap items-center gap-2 pt-5">
+    {#each daten.bereich_vorlagen as v (v.name)}
+      <button class="pill-accent" onclick={() => bereichAnlegen(v)}><Plus size={15} />{v.emoji} {v.name}</button>
+    {/each}
+    <button class="pill-accent" onclick={() => (bereichNeuOffen = true)}><Plus size={15} />Eigener Bereich</button>
+    <Info text="Ein Bereich bündelt Verträge und Kategorien zu einem Thema. Die Summe ist auf den Monat umgerechnet, bei geteilten Verträgen zählt dein Anteil. Einnahmen im Bereich mindern die Kosten." />
+  </div>
 {/snippet}
 
 <div class="px-4">
@@ -229,22 +281,29 @@
     {/if}
 
     {#if ausgaben.length || einnahmen.length || daten.sparen.length}
-      <button class="ml-auto mt-5 flex items-center gap-1.5 px-1 py-1 text-[14px] text-muted" onclick={sortWechseln}>
-        Sortiert nach <b class="font-semibold text-accent">{SORT_TEXT[sortierung]}</b><ArrowUpDown size={15} class="text-accent" />
-      </button>
+      <div class="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <Auswahl optionen={[['zeitraum', 'Nach Zeitraum'], ['bereich', 'Nach Bereich']]} bind:wert={gruppierung} onwahl={(g) => merker.schreiben('bp_gruppe', g)} />
+        <button class="ml-auto flex items-center gap-1.5 px-1 py-1 text-[14px] text-muted" onclick={sortWechseln}>
+          Sortiert nach <b class="font-semibold text-accent">{SORT_TEXT[sortierung]}</b><ArrowUpDown size={15} class="text-accent" />
+        </button>
+      </div>
       <!-- Am PC: links alles, was abgeht (Verträge, darunter Sparpläne), rechts nur das Einkommen -->
       <div class="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
         <div>
-          {@render sektionen(daten.ausgaben)}
+          {#if gruppierung === 'bereich'}
+            {@render bereiche()}
+            {#if gruppen.length && ohneBereich(daten.ausgaben).length}<h2 class="abschnitt mt-4 !pb-0">Ohne Bereich</h2>{/if}
+          {/if}
+          {@render sektionen(ohneBereich(daten.ausgaben))}
           {#if daten.sparen.length}
             <h2 class="abschnitt mt-4 !pb-0">Sparen</h2>
             {@render sektionen(daten.sparen)}
           {/if}
         </div>
-        {#if einnahmen.length}
+        {#if ohneBereich(daten.einnahmen).length}
           <div>
             <h2 class="abschnitt mt-4 !pb-0 lg:mt-0">Einnahmen</h2>
-            {@render sektionen(daten.einnahmen)}
+            {@render sektionen(ohneBereich(daten.einnahmen))}
           </div>
         {/if}
       </div>
@@ -281,6 +340,7 @@
 </div>
 
 <VertragNeu bind:offen={neuOffen} ongespeichert={laden} />
+<BereichSheet bind:offen={bereichNeuOffen} ongespeichert={laden} />
 
 <Sheet bind:offen={aufteilungOffen} titel="Aufteilung im Monat">
   {#if daten && bilanz && aufteilung.length}
