@@ -1,0 +1,66 @@
+name: Fehler melden
+description: Etwas geht nicht oder zeigt etwas Falsches an, auch beim Abruf einer Bank
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Alles hier ist öffentlich.** Bitte keine Zugangsdaten, IBANs, Namen, echten Beträge oder Kontoauszüge, auch nicht auf Bildern.
+        Vieles löst schon die [Hilfe bei Problemen](https://github.com/gurkengraeber/BankPocket#hilfe-bei-problemen). English is fine too.
+  - type: textarea
+    id: passiert
+    attributes:
+      label: Was passiert?
+      description: Auch, was du stattdessen erwartet hast. Bilder kannst du hier hineinziehen.
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Wie kommt es dazu?
+      description: Schritt für Schritt, damit sich der Fehler nachstellen lässt.
+      placeholder: |
+        1. „Verträge“ öffnen
+        2. Auf … tippen
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: bank
+    attributes:
+      label: Bank und Meldung der Bank
+      description: Nur bei Problemen mit einem Abruf. Name der Bank und die Meldung mit Fehlernummer, wie BankPocket sie anzeigt.
+      placeholder: "Musterbank, Meldung der Bank: 9942 – PIN ungültig"
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Steht ganz unten in den Einstellungen. Fehlt sie dort, reicht das Datum deines letzten Updates.
+  - type: dropdown
+    id: betrieb
+    attributes:
+      label: Wie läuft BankPocket bei dir?
+      options:
+        - Mit Docker
+        - Ohne Docker
+        - Nur mit Demo-Daten
+        - Weiß ich nicht
+  - type: input
+    id: geraet
+    attributes:
+      label: Gerät und Browser
+      placeholder: iPhone mit Safari
+  - type: textarea
+    id: protokoll
+    attributes:
+      label: Protokoll
+      description: |
+        Falls du herankommst: `docker compose logs bankpocket | tail -50`, ohne Docker `tail -50 bankpocket.log`. Bitte vor dem Absenden durchsehen.
+      render: text
+  - type: checkboxes
+    id: privat
+    attributes:
+      label: Private Daten
+      options:
+        - label: Text, Bilder und Protokoll enthalten keine Zugangsdaten, IBANs oder echten Buchungen.
+          required: true

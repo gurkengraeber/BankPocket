@@ -12,13 +12,14 @@ from collections import Counter
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from . import ausschluss
 from .contracts import BEITRAG, haendler_schluessel
-from .db import (Account, Balance, Bereich, ContractRow, Holding, KategorieRow, KiKategorieRow, Notice, Price, RegelRow,
+from .db import (Account, AusschlussRow, Balance, Bereich, ContractRow, Holding, KategorieRow, KiKategorieRow, Notice, Price, RegelRow,
                  TransactionRow)
 from .service import kurse_ergaenzen, markiere_interne_umbuchungen, sync_contracts, umzug_hash, umzug_merken
 
 # Nur in der eigenen Datenbank gültig: Nummern anderer Zeilen
-_NICHT_KOPIEREN = {"id", "account_id", "contract_id", "gegenbuchung_id", "paar_nein", "hash"}
+_NICHT_KOPIEREN = {"id", "account_id", "contract_id", "gegenbuchung_id", "paar_nein", "hash", "ausschluss_id"}
 _VERTRAGSDATEN = ("art", "frist_wert", "frist_einheit", "laufzeit_bis", "verlaengerung_monate", "vertragsnummer", "notiz",
                   "gekuendigt_zum", "verwaltet_ueber", "verwaltet_name", "versichert", "selbstbeteiligung", "kontakt",
                   "kuendigen", "folge_abgelehnt", "turnus_abgelehnt")
@@ -68,6 +69,10 @@ def _einordnung_mitnehmen(q: Session, z: Session, rows: list[TransactionRow], ve
                 z.add(RegelRow(**_felder(r, {"id"})))
                 da.add((wort, r.typ))
                 namen.add(r.kategorie)
+        schluessel = {ausschluss.schluessel(r) for r in rows}
+        vorhanden = {(a.typ, a.schluessel, a.betrag) for a in ausschluss.regeln(z)}
+        z.add_all(AusschlussRow(**_felder(a, {"id"})) for a in ausschluss.regeln(q)
+                  if (a.typ, a.schluessel) in schluessel and (a.typ, a.schluessel, a.betrag) not in vorhanden)
         haendler = {("einnahme" if r.betrag > 0 else "ausgabe", haendler_schluessel(r.gegenpartei, r.verwendungszweck))
                     for r in rows}
         for k in q.scalars(select(KiKategorieRow)):
@@ -143,6 +148,7 @@ def kopieren(q: Session, quelle: Account, z: Session, ziel: Account, heute, rege
     # Hier meldet die Quelle selbst, was eine Umbuchung ist (Kartenausgleich, Einzahlung): so bleibt es
     quelle_weiss_es = quelle.typ == "kreditkarte" or quelle.quelle in ("paypal", "trade_republic")
     kennungen = {}
+    ausschluesse = ausschluss.regeln(z)
     for r in rows:
         vertrag = nummern.get(r.contract_id)
         if (da := paare.get(r.id)) is not None:
@@ -155,6 +161,8 @@ def kopieren(q: Session, quelle: Account, z: Session, ziel: Account, heute, rege
             t.intern = t.intern_fix = t.intern_name = False
         if t.kategorie == BEITRAG and r.iban_gegenpartei in ibans_dort:
             t.kategorie = None
+        if r.ausschluss_id and (regel := ausschluss.passende(t, ausschluesse)):
+            t.ausschluss_id = regel.id
         z.add(t)
         kennungen[r.id] = t.hash
     umzug_merken(quelle, ziel)

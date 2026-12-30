@@ -9,6 +9,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import ausschluss
 from .analysen import _monatssummen
 from .contracts import NICHT_AUSGABEN, add_months
 from .db import Bereich, ContractRow, TransactionRow, oberkategorien
@@ -56,13 +57,13 @@ def monatlich(vertraege: list[ContractRow]) -> Decimal:
 
 def vertragsgruppen(s: Session, vertraege: list[ContractRow]) -> list[dict]:
     """Je Bereich die laufenden Verträge und ihre Summe im Monat – für die Vertragsliste.
-    vertraege: die bestätigten, noch laufenden Verträge."""
-    eltern = oberkategorien(s)
+    vertraege: die bestätigten, noch laufenden Verträge. Nicht berücksichtigte stehen dabei, zählen aber nicht."""
+    eltern, ohne = oberkategorien(s), ausschluss.vertraege(s)
     out = []
     for bereich in s.scalars(select(Bereich).order_by(Bereich.id)):
         dabei = [c for c in vertraege if _passt(kopf(bereich), c, eltern)]
-        out.append({"id": bereich.id, "name": bereich.name, "emoji": bereich.emoji, "monatlich": monatlich(dabei),
-                    "vertraege": [c.id for c in dabei]})
+        out.append({"id": bereich.id, "name": bereich.name, "emoji": bereich.emoji, "vertraege": [c.id for c in dabei],
+                    "monatlich": monatlich([c for c in dabei if c.id not in ohne])})
     return out
 
 
@@ -116,7 +117,9 @@ def auswertung(s: Session, bereich: Bereich, heute: date, fenster: int = FENSTER
     volle = [m for m in monate[:-1] if m["monat"] >= ab.strftime("%Y-%m")]
     teiler = max(len(volle), 1)
     eltern = oberkategorien(s)
-    laufend = [c for c in vertrag.values() if contract_status(c, heute)[0] != "inaktiv" and _passt(b, c, eltern)]
+    ohne = ausschluss.vertraege(s)
+    laufend = [c for c in vertrag.values() if c.id not in ohne and contract_status(c, heute)[0] != "inaktiv"
+               and _passt(b, c, eltern)]
     return {**kopf(bereich), "monate": monate, "zeitraum": len(volle), "fenster": fenster,
             "von": volle[0]["monat"] if volle else None,
             "schnitt": sum((m["summe"] for m in volle), Decimal(0)) / teiler,

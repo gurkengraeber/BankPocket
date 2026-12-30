@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..contracts import (NICHT_AUSGABEN, TURNI, add_months, average_monthly_expenses, average_monthly_savings, muster_aus_name,
                          naechster_termin, summary_by_turnus)
-from .. import bereiche, logos
+from .. import ausschluss, bereiche, logos
 from ..db import LOGOS_AUS, Account, Bereich, ContractRow, TransactionRow, kv_get
 from ..service import (contract_status, finde_nachfolger, ist_rueckzahlung, kuendigung, nachfolger_uebernehmen,
                        pruefe_kuendigungen, rhythmus_uebernehmen, sync_contracts)
@@ -148,7 +148,8 @@ def contracts(s: Session = Depends(get_db), ctx=Depends(get_ctx)):
     # Erkannte, noch nicht bestätigte Verträge sind Vorschläge: Sie werden erfragt und zählen bis dahin nicht mit
     vorschlaege = [o for o in (contract_out(c, heute) for c in alle if not c.gilt) if o["status"] != "inaktiv"]
     rows = [c for c in alle if c.gilt]
-    out = [contract_out(c, heute) for c in rows]
+    ohne = ausschluss.vertraege(s)  # stehen in der Liste, zählen aber in keiner Summe
+    out = [{**contract_out(c, heute), "nicht_beruecksichtigt": c.id in ohne} for c in rows]
     status = {o["id"]: o["status"] for o in out}
     for c in rows:  # summary_/average_-Funktionen erwarten .status – Laufzeitstatus einsetzen
         c.status = status[c.id]
@@ -158,16 +159,17 @@ def contracts(s: Session = Depends(get_db), ctx=Depends(get_ctx)):
     def sektion(typ: str, sparen: bool = False) -> list[dict]:
         auswahl = [c for c in rows if c.typ == typ and (c.id in sparen_ids) == sparen]
         summary = summary_by_turnus(auswahl)[typ]
+        zaehlt = summary_by_turnus([c for c in auswahl if c.id not in ohne])[typ]
         ids = {c.id for c in auswahl}
-        return [{"turnus": t, **summary[t],
+        return [{"turnus": t, "anzahl": summary[t]["anzahl"], "summe": zaehlt[t]["summe"] if t in zaehlt else Decimal(0),
                  "vertraege": sorted((o for o in out if o["id"] in ids and o["turnus"] == t
                                       and o["status"] != "inaktiv"), key=lambda o: -abs(o["betrag"]))}
                 for t in TURNI if t in summary]
 
     kategorien = alle_kategorien(s)
     return {
-        "ausgaben_monatlich": average_monthly_expenses(rows),
-        "sparen_monatlich": average_monthly_savings(rows),
+        "ausgaben_monatlich": average_monthly_expenses([c for c in rows if c.id not in ohne]),
+        "sparen_monatlich": average_monthly_savings([c for c in rows if c.id not in ohne]),
         "basierend_seit": s.scalar(select(func.min(TransactionRow.buchungsdatum))),
         "ausgaben": sektion("ausgabe"),
         "einnahmen": sektion("einnahme"),
@@ -209,7 +211,7 @@ def contract_detail(contract_id: int, s: Session = Depends(get_db), ctx=Depends(
     letzte = echte[0] if echte else None
     zurueck = sum((t.betrag for t in zahlungen if ist_rueckzahlung(c, t) and letzte and t.buchungsdatum >= letzte.buchungsdatum),
                   Decimal(0))
-    return {**contract_out(c, heute),
+    return {**contract_out(c, heute), "nicht_beruecksichtigt": c.id in ausschluss.vertraege(s),
             "bereiche": bereiche.zum_vertrag(s, c),
             "folgezahlung": finde_nachfolger(s, c, heute),
             "letzte_zahlung_betrag": letzte.betrag if letzte else None,
@@ -383,9 +385,10 @@ def kalender(tage: int = 45, s: Session = Depends(get_db), ctx=Depends(get_ctx))
     ende = heute + timedelta(days=min(max(tage, 7), 400))
     monatsende = add_months(heute.replace(day=1), 1) - timedelta(days=1)
     eintraege = []
+    ohne = ausschluss.vertraege(s)
     for c in s.scalars(select(ContractRow).where(ContractRow.entfernt.is_(False))):
         status, tage_ueber = contract_status(c, heute)
-        if status == "inaktiv" or not c.gilt:
+        if status == "inaktiv" or not c.gilt or c.id in ohne:
             continue
         basis = {"id": c.id, "name": c.name, "kategorie": c.kategorie, "typ": c.typ, "betrag": c.mein_betrag}
         k = 0

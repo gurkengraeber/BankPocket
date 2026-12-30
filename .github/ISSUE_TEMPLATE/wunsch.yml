@@ -1,0 +1,32 @@
+name: Wunsch oder Idee
+description: Eine neue Funktion, eine weitere Bank oder etwas, das besser gehen könnte
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bitte ein Wunsch je Issue. **Alles hier ist öffentlich**, also keine privaten Daten, auch nicht auf Bildern. English is fine too.
+  - type: textarea
+    id: wunsch
+    attributes:
+      label: Was wünschst du dir?
+      placeholder: Ich möchte …
+    validations:
+      required: true
+  - type: textarea
+    id: wofuer
+    attributes:
+      label: Wofür brauchst du das?
+      description: Was stört dich heute, und wie behilfst du dir bisher?
+    validations:
+      required: true
+  - type: input
+    id: ort
+    attributes:
+      label: Wo in der App?
+      placeholder: Sparen → Vermögensverlauf
+  - type: textarea
+    id: umsetzung
+    attributes:
+      label: Wie könnte es aussehen?
+      description: Falls du schon eine Vorstellung hast. Skizzen und Beispiele aus anderen Apps helfen.

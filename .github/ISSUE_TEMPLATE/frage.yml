@@ -1,0 +1,16 @@
+name: Frage oder Erfahrung
+description: Etwas ist unklar, du willst von deiner Bank berichten oder wegen einer Sicherheitslücke Kontakt aufnehmen
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Alles hier ist öffentlich**, also bitte keine privaten Daten, auch nicht auf Bildern. English is fine too.
+
+        **Sicherheitslücke gefunden?** Bitte hier keine Einzelheiten nennen, sondern nur kurz um Kontakt bitten.
+  - type: textarea
+    id: frage
+    attributes:
+      label: Worum geht es?
+    validations:
+      required: true
