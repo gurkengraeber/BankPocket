@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- Vorlage für Banner und Knöpfe der README; scripts/bildschirmfotos.py macht daraus die PNG-Dateien.
+     readme.html?banner&sprache=de   bzw.   readme.html?knopf=Text&art=haupt|neben|kofi -->
+<html lang="de">
+<meta charset="utf-8">
+<style>
+  @font-face {
+    font-family: Manrope; font-weight: 200 800;
+    src: url("../../../frontend/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2");
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Manrope, sans-serif; background: transparent; }
+  #banner { position: relative; width: 1280px; height: 640px; overflow: hidden; background: #0f1a2e; color: #eef0f6; }
+  .text { position: absolute; left: 72px; top: 0; height: 100%; width: 540px; display: flex; flex-direction: column; justify-content: center; }
+  .marke { font-size: 30px; font-weight: 700; color: #7fa8ff; letter-spacing: -.01em; }
+  h1 { font-size: 62px; line-height: 1.06; font-weight: 800; letter-spacing: -.035em; margin: 18px 0 24px; }
+  p { font-size: 24px; line-height: 1.45; color: #b6bfd3; max-width: 470px; }
+  .handy { position: absolute; width: 244px; height: 528px; border-radius: 34px; border: 7px solid #05090f; overflow: hidden; background: #f5f3ee; box-shadow: 0 18px 40px #0008; }
+  .handy img { width: 100%; display: block; }
+  .l { left: 648px; top: 128px; transform: rotate(-9deg); }
+  .r { left: 964px; top: 128px; transform: rotate(9deg); }
+  .m { left: 806px; top: 52px; }
+  .tasche { position: absolute; left: 608px; top: 408px; width: 640px; }
+  #knopf { display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: 14px; font-size: 16px; font-weight: 700; white-space: nowrap; }
+  .haupt { background: #1f5fd0; color: #fff; }
+  .neben { background: #1a2a4a; color: #a9c4ff; }
+  #knopf.kofi { height: 52px; padding: 0 26px 0 20px; gap: 12px; border-radius: 26px; font-size: 18px; font-weight: 800; background: #ff5e5b; color: #2a0b10; }
+</style>
+<script>
+  const q = new URLSearchParams(location.search);
+  const TEXTE = {
+    de: ['Alle Konten in einer Tasche.', 'Konten, Verträge und Budgets im Blick, auf deinem eigenen Server.'],
+    en: ['All your accounts in one pocket.', 'Accounts, contracts and budgets at a glance, on your own server.'],
+  };
+  const TASSE = `<svg width="36" height="30" viewBox="0 0 36 30"><path d="M26 8h2.5a5.5 5.5 0 0 1 0 11H26" fill="none" stroke="#fff" stroke-width="3.5"/>
+    <path d="M3 4h24v14a8 8 0 0 1-8 8h-8a8 8 0 0 1-8-8z" fill="#fff"/>
+    <path d="M15 21l-5.6-5.5a3.6 3.6 0 0 1 5.1-5.1l.5.5.5-.5a3.6 3.6 0 0 1 5.1 5.1z" fill="#ff5e5b"/></svg>`;
+  addEventListener('DOMContentLoaded', () => {
+    if (q.has('knopf')) {
+      document.body.innerHTML = `<div id="knopf" class="${q.get('art')}"></div>`;
+      document.getElementById('knopf').textContent = q.get('knopf');
+      if (q.get('art') === 'kofi') document.getElementById('knopf').insertAdjacentHTML('afterbegin', TASSE);
+      return;
+    }
+    const [titel, satz] = TEXTE[q.get('sprache')] ?? TEXTE.de;
+    document.querySelector('h1').textContent = titel;
+    document.querySelector('p').textContent = satz;
+  });
+</script>
+<body>
+<div id="banner">
+  <div class="text"><div class="marke">BankPocket</div><h1></h1><p></p></div>
+  <div class="handy l"><img src="../vertraege.png"></div>
+  <div class="handy r"><img src="../analysen.png"></div>
+  <div class="handy m"><img src="../uebersicht.png"></div>
+  <svg class="tasche" viewBox="0 0 640 240">
+    <path d="M40 0H600a40 40 0 0 1 40 40V240H0V40A40 40 0 0 1 40 0z" fill="#7fa8ff"/>
+    <path d="M206 92c30 46 72 70 114 70s84-24 114-70" fill="none" stroke="#0f1a2e" stroke-width="24" stroke-linecap="round"/>
+  </svg>
+</div>
+</body>
+</html>

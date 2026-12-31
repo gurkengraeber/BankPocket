@@ -1,0 +1,135 @@
+@import "tailwindcss";
+@import "@fontsource-variable/manrope";
+
+@theme {
+  --font-sans: "Manrope Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Eigenes Erscheinungsbild: Tintenblau statt Schwarz, klares Blau als Akzent, feine Linien statt flacher Flächen */
+  --color-bg: #0e1016;
+  --color-card: #191d27;
+  --color-card-hi: #262b3a;
+  --color-line: #2a2f3d;
+  --color-text: #eef0f6;
+  --color-muted: #9aa1b3;
+  --color-faint: #686f82;
+  --color-sheet: #13161d;
+  --color-spur: #333a4c;
+
+  --color-accent: #7fa8ff;
+  --color-accent-strong: #5f8df5;
+  --color-accent-soft: #1a2a4a;
+  --color-accent-ink: #0b1630;
+
+  --color-pos: #4fd08c;
+  --color-warn: #f0a63a;
+  --color-warn-soft: #3a2a0f;
+  --color-neg: #ff7381;
+  --color-neg-soft: #3d151b;
+
+  --radius-card: 16px;
+}
+
+:root[data-theme="light"] {
+  --color-bg: #f5f3ee;
+  --color-card: #ffffff;
+  --color-card-hi: #eeebe4;
+  --color-line: #e3dfd6;
+  --color-text: #16171c;
+  --color-muted: #646874;
+  --color-faint: #9b9ea8;
+  --color-sheet: #f5f3ee;
+  --color-spur: #ddd9cf;
+
+  --color-accent: #1f5fd0;
+  --color-accent-strong: #174fb3;
+  --color-accent-soft: #e2ebfb;
+  --color-accent-ink: #ffffff;
+
+  --color-pos: #157f3f;
+  --color-warn: #a66100;
+  --color-warn-soft: #fbecc9;
+  --color-neg: #cc3241;
+  --color-neg-soft: #fbe2e4;
+}
+
+@layer base {
+  html {
+    background: var(--color-bg);
+    color: var(--color-text);
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    min-height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+    overscroll-behavior-y: none;
+  }
+  button { cursor: pointer; }
+  input, select, textarea { font: inherit; color: inherit; }
+  ::selection { background: color-mix(in srgb, var(--color-accent) 35%, transparent); }
+}
+
+@utility karte {
+  border-radius: var(--radius-card);
+  background-color: var(--color-card);
+}
+@utility zeile {
+  @apply flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-card-hi lg:gap-3.5 lg:py-3.5;
+}
+@utility pill {
+  @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium;
+}
+@utility pill-accent {
+  @apply pill bg-accent-soft text-accent active:brightness-125;
+}
+@utility knopf {
+  @apply inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[15px] font-semibold transition active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100;
+}
+@utility knopf-primaer {
+  @apply knopf bg-accent text-accent-ink;
+}
+/* Zustimmen in Listen und Karten: hervorgehoben, ohne mit dem einen Hauptknopf der Seite zu konkurrieren */
+@utility knopf-akzent {
+  @apply knopf bg-accent-soft text-accent;
+}
+@utility knopf-sekundaer {
+  @apply knopf bg-card-hi text-text;
+}
+@utility knopf-gefahr {
+  @apply knopf bg-neg-soft text-neg;
+}
+@utility feld {
+  @apply w-full rounded-2xl border border-line bg-card px-4 py-3.5 text-[16px] outline-none transition placeholder:text-faint focus:border-accent;
+}
+@utility label {
+  @apply mb-1.5 block text-sm font-medium text-muted;
+}
+@utility abschnitt {
+  @apply px-1 pb-2.5 pt-7 text-[22px] font-bold tracking-tight;
+}
+
+/* Mehrere kurze Angaben in einer Zeile: Abstand statt Trennzeichen, die letzte wird bei Platzmangel gekürzt */
+@utility angaben {
+  display: flex;
+  column-gap: 0.75em;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  & > * { flex: none; }
+  & > :last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+
+.zeile + .zeile { border-top: 1px solid var(--color-line); }
+.versteckt { filter: blur(7px); user-select: none; }
+
+/* Platzhalter beim Laden: graue Balken, die ruhig heller und dunkler werden */
+@utility schimmer {
+  background: var(--color-spur);
+  animation: schimmer 1.6s ease-in-out infinite;
+}
+@keyframes schimmer {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 0.4; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .schimmer { animation: none; }
+}
