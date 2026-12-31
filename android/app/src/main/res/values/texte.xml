@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BankPocket</string>
+    <string name="einrichten_titel">Mit deinem Server verbinden</string>
+    <string name="einrichten_text">Gib die Adresse ein, unter der du BankPocket im Browser öffnest.</string>
+    <string name="adresse">Adresse</string>
+    <string name="adresse_beispiel" translatable="false">192.168.178.20:8000</string>
+    <string name="verbinden">Verbinden</string>
+    <string name="verbindet">Verbindet …</string>
+    <string name="ohne_https_titel">Verbindung ohne HTTPS</string>
+    <string name="ohne_https_text">Wer im selben Netz ist, kann mitlesen, auch dein Passwort. Nutze das nur in deinem eigenen WLAN.</string>
+    <string name="trotzdem">Trotzdem verbinden</string>
+    <string name="abbrechen">Abbrechen</string>
+    <string name="fehler_adresse">Das ist keine gültige Adresse.</string>
+    <string name="fehler_nicht_privat">Ohne HTTPS geht nur eine Adresse in deinem eigenen Netz.</string>
+    <string name="fehler_kein_bankpocket">Unter dieser Adresse antwortet kein BankPocket.</string>
+    <string name="fehler_nicht_erreichbar">Der Server ist nicht erreichbar. Ist das Handy im selben WLAN oder Tailscale an?</string>
+    <string name="offline_titel">Server nicht erreichbar</string>
+    <string name="offline_text">Ist das Handy im selben WLAN oder Tailscale an?</string>
+    <string name="nochmal">Nochmal versuchen</string>
+    <string name="adresse_aendern">Adresse ändern</string>
+    <string name="kanal">Hinweise</string>
+</resources>

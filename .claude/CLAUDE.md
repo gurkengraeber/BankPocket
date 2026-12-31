@@ -33,6 +33,9 @@ Vor jedem PR selbst laufen lassen: die Tests, bei Änderungen an der Oberfläche
 `oberflaeche_pruefen.py`. Neue Seiten dort in `SEITEN` eintragen. `.github/workflows/tests.yml` prüft dasselbe bei jedem PR
 und vor jeder Veröffentlichung.
 
+Die Android-App baut und prüft `.github/workflows/android.yml`, auch im Emulator mit echter Push-Nachricht. Mit Android-SDK geht es
+in `android/` auch selbst: `./gradlew testDebugUnitTest lintDebug assembleDebug`.
+
 Python-Pakete: Was gebraucht wird, steht in `requirements.txt`, die genauen Versionen in `requirements-versionen.txt`. Nach
 jeder Änderung und für Updates `scripts/pakete_aktualisieren.sh` ausführen (braucht `uv`).
 
@@ -54,6 +57,7 @@ jeder Änderung und für Updates `scripts/pakete_aktualisieren.sh` ausführen (b
 | `bankpocket/kassen.py`, `personen.py`, `teilen.py`, `umzug.py` | getrennte Bestände, Personen, gemeinsame Kassen |
 | `bankpocket/db.py` | Tabellen und Migration |
 | `frontend/src/pages/`, `components/`, `lib/` | Seiten, Bausteine, API-Zugriff und Zustand |
+| `android/` | Android-App (Prototyp): Hülle um die Oberfläche des eigenen Servers und Push ohne HTTPS, siehe `android/README.md` |
 | `docs/webseite/` | Weiterleitungsseite für Enable Banking (GitHub Pages) |
 
 - **Kasse:** ein getrennter Bestand mit eigener Datenbankdatei. Die erste ist `data/bankpocket.db`, weitere liegen in
@@ -87,6 +91,8 @@ jeder Änderung und für Updates `scripts/pakete_aktualisieren.sh` ausführen (b
   lädt nur vom eigenen Server (Content-Security-Policy in `api.py`).
 - **Öffentliche Routen** stehen in `OEFFENTLICH` in `api.py`. Neue Einträge brauchen einen eigenen Schutz.
   Bei gesperrter App antworten sonst nur die Routen in `TROTZ_SPERRE`.
+- **Android-App:** `frontend/src/lib/app.ts` und `befehl()` in `MainActivity.kt` gehören zusammen. Installierte Apps sind oft älter als
+  der Server: Befehle nur ergänzen, nie ändern. `inApp` statt der Browser-Prüfung nehmen, wo es um Push oder Installation geht.
 - **Tests** sprechen nie mit echten Banken. Für FinTS gibt es `tests/fints_fake.py`, andere Quellen, Datum und KI lassen
   sich über `create_app(...)` ersetzen.
 

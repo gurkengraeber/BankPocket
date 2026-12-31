@@ -3,8 +3,10 @@
   import TabBar from './components/TabBar.svelte';
   import Toast from './components/Toast.svelte';
   import { api } from './lib/api';
+  import { inApp } from './lib/app';
   import { kasseFestlegen, kasseNr, kasseWechseln } from './lib/kasse';
   import { kategorienMerken } from './lib/kategorien';
+  import { pushAbgleichen } from './lib/push';
   import { route } from './lib/router.svelte';
   import { nutzungBeobachten, nutzungNeu } from './lib/sperre';
   import { auth } from './lib/store.svelte';
@@ -59,6 +61,8 @@
     }
     auth.geprueft = true;
     nutzungBeobachten(laden);
+    // In der Android-App kann der Push-Dienst dem Handy inzwischen eine neue Adresse gegeben haben
+    if (inApp && (!auth.aktiv || auth.angemeldet) && !auth.sperre.gesperrt) pushAbgleichen().catch(() => {});
     // Klick auf eine Push-Benachrichtigung: der Service Worker schickt das Ziel
     navigator.serviceWorker?.addEventListener('message', (e) => {
       if (typeof e.data?.navigate !== 'string') return;

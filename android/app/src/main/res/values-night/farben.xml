@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="grund">#0e1016</color>
+    <color name="feld">#191d27</color>
+    <color name="text">#eef0f6</color>
+    <color name="gedaempft">#9aa1b3</color>
+    <color name="akzent">#7fa8ff</color>
+    <color name="auf_akzent">#0b1630</color>
+    <color name="fehler">#ff7381</color>
+</resources>

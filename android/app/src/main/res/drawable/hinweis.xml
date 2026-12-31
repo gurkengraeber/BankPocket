@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Symbol in der Statusleiste: Android nutzt nur die Form, keine Farben -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="512" android:viewportHeight="512">
+    <path android:fillColor="#ffffff" android:pathData="M206,130a50,50 0,1 0,100 0a50,50 0,1 0,-100 0z" />
+    <path android:fillColor="#ffffff" android:pathData="M120,204h272a24,24 0,0 1,24 24v72c0,88 -71,158 -160,158S96,388 96,300v-72a24,24 0,0 1,24 -24z" />
+</vector>
