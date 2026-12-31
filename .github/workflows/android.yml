@@ -98,7 +98,8 @@ jobs:
           $adb shell am instrument -w io.github.gurkengraeber.bankpocket.test/androidx.test.runner.AndroidJUnitRunner | tee ergebnis.txt
           $adb pull /sdcard/Android/data/io.github.gurkengraeber.bankpocket/files bilder || true
           $adb logcat -d > logcat.txt
-          grep -q '^OK (' ergebnis.txt   # am instrument endet auch bei Fehlern mit 0
+          # am instrument endet auch bei Fehlern mit 0
+          grep -q '^OK (' ergebnis.txt || { grep -E ' (BankPocket|C2mRequests|MessengerIpcClient|FirebaseReceiver|UP-[A-Z]+|UnifiedPush|GCM|chromium|AndroidRuntime) *:' logcat.txt | tail -80; exit 1; }
       - if: always()
         uses: actions/upload-artifact@v4
         with:

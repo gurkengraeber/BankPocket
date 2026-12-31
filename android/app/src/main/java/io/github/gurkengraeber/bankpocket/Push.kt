@@ -3,6 +3,7 @@ package io.github.gurkengraeber.bankpocket
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.core.content.edit
 import org.json.JSONObject
 import org.unifiedpush.android.connector.UnifiedPush
@@ -32,7 +33,7 @@ object Push {
             fertig("Auf diesem Handy fehlt ein Push-Dienst. Ohne Google-Dienste hilft eine App wie ntfy.")
             return
         }
-        fertig("Abgebrochen.") // eine frühere Anfrage, die noch wartet
+        if (wartet != null) fertig("Abgebrochen.") // eine frühere Anfrage, die noch wartet
         wartet = fertig
         haupt.postDelayed(zuSpaet, WARTEN_MS)
         speicher(c).edit { putString("vapid", vapid) }
@@ -67,6 +68,7 @@ object Push {
 
     private fun fertig(meldung: String?) {
         haupt.removeCallbacks(zuSpaet)
+        if (meldung != null) Log.w("BankPocket", "Push: $meldung")
         val f = wartet
         wartet = null
         f?.invoke(meldung)
