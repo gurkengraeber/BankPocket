@@ -309,9 +309,11 @@
         <span class="min-w-0 flex-1">
           <span class="block break-words text-[16px] font-medium">{u.gegenpartei || u.verwendungszweck || 'Ohne Namen'}</span>
           {#if u.gegenpartei && u.verwendungszweck}<span class="block break-words text-[13px] text-muted">{u.verwendungszweck}</span>{/if}
-          <span class="mt-1 block break-words text-[13px] text-muted">
-            Vorhanden: {[u.vorhanden.gegenpartei, u.vorhanden.verwendungszweck].filter(Boolean).join(', ') || 'ohne Namen'}
-          </span>
+          {#each [u.vorhanden, ...u.weitere] as v, i (i)}
+            <span class="mt-1 block break-words text-[13px] text-muted">
+              {i ? 'Oder' : 'Vorhanden'}: {[v.gegenpartei, v.verwendungszweck].filter(Boolean).join(', ') || 'ohne Namen'}
+            </span>
+          {/each}
         </span>
         <span class="shrink-0 text-right">
           <Amount wert={u.betrag} waehrung={u.waehrung} klasse="block text-[16px] font-medium" />

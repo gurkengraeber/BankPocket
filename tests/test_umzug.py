@@ -267,5 +267,31 @@ def test_offene_frage_nach_doppelter_buchung_zieht_mit_um(tmp_path):
     q.flush()
     umzug.kopieren(q, konten_[0], z, konten_[1], HEUTE, regeln=False)
     assert [(t.gegenpartei, v.gegenpartei) for t, v in doppelte_fragen(z)] == [("Apotheke", "Bäckerei")]
+    assert len(umzug.kopieren(q, konten_[0], z, konten_[1], HEUTE, regeln=False)) == 3  # ein zweiter Anlauf legt nichts doppelt an
+    assert z.scalar(select(func.count()).select_from(TransactionRow)) == 3 and len(doppelte_fragen(z)) == 1
     for s in sitzungen:
         s.close()
+
+
+def test_umzug_fragt_wenn_die_buchung_am_ziel_eine_andere_sein_kann(tmp_path):
+    from bankpocket.db import make_sessionmaker
+    from bankpocket.service import doppelte_fragen
+    q, z = (make_sessionmaker(f"sqlite:///{tmp_path / name}")() for name in ("a.db", "b.db"))
+    konten_ = [Account(name="Giro", quelle="ing", typ="giro", gruppe="Tägliche Konten") for _ in "qz"]
+    for s, k in zip((q, z), konten_):
+        s.add(k)
+        s.flush()
+    tag = dict(buchungsdatum=HEUTE, betrag=-20)
+    q.add_all([TransactionRow(**tag, account_id=konten_[0].id, gegenpartei=wer, hash=wer, kennungen=mehr)
+               for wer, mehr in (("Apotheke", ""), ("Bäckerei", "aus-csv"))])
+    z.add_all([TransactionRow(**tag, account_id=konten_[1].id, gegenpartei=wer, hash=wer) for wer in ("BAECKEREI KARTE", "Kiosk")])
+    for s in (q, z):
+        s.flush()
+    kennungen = umzug.kopieren(q, konten_[0], z, konten_[1], HEUTE, regeln=False)
+    assert umzug.vollstaendig(z, konten_[1].id, kennungen)
+    assert sorted(z.scalars(select(TransactionRow.gegenpartei))) == ["Apotheke", "BAECKEREI KARTE", "Kiosk"]
+    assert [(t.gegenpartei, v.gegenpartei) for t, v in doppelte_fragen(z)] == [("Apotheke", "Kiosk")]
+    baecker = z.scalar(select(TransactionRow).where(TransactionRow.gegenpartei == "BAECKEREI KARTE"))
+    assert umzug.umzug_hash(konten_[1].id, "aus-csv") in baecker.kennungen  # auch die Datei bleibt bekannt
+    q.close()
+    z.close()

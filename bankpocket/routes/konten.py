@@ -19,7 +19,7 @@ from .. import ausschluss, lernen, logo_wahl, rueckzahlungen, umbuchungen
 from ..analysen import _kategorie, ist_steuer, kontostand_verlauf
 from ..db import GRUPPEN, KONTOTYPEN, Account, Balance, Connection, ContractRow, Holding, Price, TransactionRow
 from ..models import Transaction
-from ..service import (_to_dataclass, account_saldo, buchung_vereinen, doppelte_fragen, holdings_setzen, import_transactions, ist_rueckzahlung, konten_zusammenfuehren, netto_nachfuehren,
+from ..service import (_to_dataclass, account_saldo, buchung_vereinen, doppelte_fragen, holdings_setzen, import_transactions, ist_rueckzahlung, konten_zusammenfuehren, naechste_frage, netto_nachfuehren,
                        loesch_folgen, saldo_setzen,
                        sync_contracts, zahlung_anrechnen)
 from ..waehrung import EURO
@@ -251,7 +251,10 @@ def konto_zusammenfuehren(account_id: int, body: ZusammenfuehrenIn, s: Session =
     _nicht_geliefert(quelle)
     if "depot" in (quelle.typ, ziel.typ):
         raise HTTPException(422, "Depots lassen sich nicht zusammenführen.")
-    ergebnis = konten_zusammenfuehren(s, quelle, ziel, ctx.today())
+    try:
+        ergebnis = konten_zusammenfuehren(s, quelle, ziel, ctx.today())
+    except ValueError as e:
+        raise HTTPException(422, str(e))
     s.commit()
     return {**ergebnis, "ziel_id": ziel.id}
 
@@ -363,8 +366,12 @@ async def import_csv(account_id: int, file: UploadFile = File(...), delimiter: s
                      uebernehmen: str = Form(""), unvollstaendig: bool = Form(False), s: Session = Depends(get_db), ctx=Depends(get_ctx)):
     acc = get_account(s, account_id)
     raw = await file.read()
-    depot = parse_depot(raw, delimiter)
+    im_depot = acc.typ == "depot" and s.scalar(select(func.count()).select_from(Balance).where(Balance.account_id == acc.id))
+    depot = parse_depot(raw, delimiter, acc.waehrung if im_depot else None)
     if depot:
+        if im_depot and depot["positionen"] and depot["waehrung"] != (acc.waehrung or EURO):
+            raise HTTPException(422, f"Dieses Depot wird in {acc.waehrung or EURO} geführt, die Datei nennt {depot['waehrung']}. "
+                                     "Leg dafür ein eigenes Konto an.")
         if depot["unlesbar"] and not depot["positionen"]:
             raise HTTPException(422, "In der Depotübersicht fehlen bei allen Wertpapieren Stückzahl oder Wert.")
         if depot["unlesbar"] and not unvollstaendig:  # der Import ersetzt den Bestand: erst fragen
@@ -668,10 +675,11 @@ class DoppeltIn(BaseModel):
 
 @router.post("/buchungen/{buchung_id}/doppelt")
 def doppelt_beantworten(buchung_id: int, body: DoppeltIn, s: Session = Depends(get_db), ctx=Depends(get_ctx)):
-    """Antwort auf „Doppelte Buchung?“: Ist die abgerufene Buchung dieselbe wie die aus der CSV-Datei?"""
+    """Antwort auf „Doppelte Buchung?“: Ist es dieselbe wie die andere? Bei „nein“ kommt die nächste, die es sein könnte."""
     t = s.get(TransactionRow, buchung_id)
     if not t:
         raise HTTPException(404, "Buchung nicht gefunden")
+    weiter = False
     if body.gleich:
         paar = next((v for a, v in doppelte_fragen(s) if a.id == t.id), None)
         if paar is None:
@@ -679,9 +687,10 @@ def doppelt_beantworten(buchung_id: int, body: DoppeltIn, s: Session = Depends(g
         buchung_vereinen(s, paar, t)
         sync_contracts(s, ctx.today())
     else:
-        t.doppelt_id = None
+        naechste_frage(s, t)
+        weiter = t.doppelt_id is not None
     s.commit()
-    return {"ok": True}
+    return {"ok": True, "weiter": weiter}
 
 
 # ---------- Umbuchungen: Gegenbuchung auf dem anderen eigenen Konto ----------

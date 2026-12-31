@@ -73,13 +73,13 @@
   async function zusammenfuehren() {
     if (!konto || ziel === '') return;
     const zielKonto = ziele.find((k) => k.id === ziel);
-    if (!confirm(`Alle Buchungen von „${konto.name}“ nach „${zielKonto?.name}“ übernehmen? „${konto.name}“ wird danach aufgelöst. Buchungen, die es in beiden gibt (gleiches Datum, gleicher Betrag), bleiben einmal stehen – mit deinen Kategorien und Verträgen.`)) return;
+    if (!confirm(`Alle Buchungen von „${konto.name}“ nach „${zielKonto?.name}“ übernehmen? „${konto.name}“ wird danach aufgelöst. Buchungen, die es in beiden gibt, bleiben einmal stehen, mit deinen Kategorien und Verträgen. Ist es nicht eindeutig, fragt BankPocket unter „Unklare Buchungen“ nach.`)) return;
     fuehrtZusammen = true;
     try {
       const r = await api(`/accounts/${konto.id}/zusammenfuehren`, { body: { ziel_id: ziel } });
       toast(`${r.uebernommen} ${r.uebernommen === 1 ? 'Buchung' : 'Buchungen'} übernommen${r.doppelt ? `, ${r.doppelt} davon gab es schon` : ''}`);
       offen = false;
-      gehe(`/konto/${r.ziel_id}`);
+      gehe(r.fragen ? '/unklar' : `/konto/${r.ziel_id}`);
     } catch (err) {
       fehler(err);
     } finally {

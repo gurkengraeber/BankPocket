@@ -99,7 +99,7 @@ Für Banken ohne Anbindung und für ältere Buchungen: *Konto hinzufügen → Ko
 - Steht im Auszug kein Kontostand, trag ihn über *Stand eintragen* nach. Erst dann zählt das Konto zum Vermögen.
 - Revolut: Exportiere nur ein Konto je Datei.
 - Andere Währungen als Euro stehen in ihrer Währung da und zählen in keiner Summe mit. Umgerechnet wird nicht.
-- Eine Depotübersicht, etwa von der Consorsbank, wird zum Depot mit allen Positionen.
+- Eine Depotübersicht, etwa von der Consorsbank, wird zum Depot mit allen Positionen. Es behält seine Währung.
 
 ## Manuelle Konten
 
@@ -112,7 +112,8 @@ den aktuellen Stand über *Stand eintragen* fest.
 
 - **Umbenennen** oder in eine andere Gruppe legen
 - **Ausblenden:** Das Konto zählt nicht mehr zur Summe, Buchungen und Abrufe bleiben. Zurück geht es unten in der Übersicht.
-- **In ein anderes Konto übernehmen:** praktisch, wenn ein altes CSV-Konto neben dem neuen Bankkonto steht
+- **In ein anderes Konto übernehmen:** praktisch, wenn ein altes CSV-Konto neben dem neuen Bankkonto steht. Beide
+  brauchen dieselbe Währung. Ist nicht klar, ob eine Buchung in beiden dieselbe ist, fragt BankPocket unter *Unklare Buchungen* nach.
 - **Löschen:** Nimmt alle Buchungen mit und damit auch die Verträge daran. Meist ist Ausblenden besser.
 
 Die Reihenfolge änderst du unter *Einstellungen → Konten sortieren*.

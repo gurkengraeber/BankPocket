@@ -5,8 +5,8 @@ import hashlib
 import json
 import re
 import uuid
-from collections import Counter
-from collections.abc import Collection
+from collections import Counter, defaultdict
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -15,6 +15,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, aliased
 
 from . import ausschluss, lernen, rueckzahlungen
+from .abgleich import SICHER, Merkmale, beleg, eigene_ibans, tagesgruppen, vertraeglich, zuordnen
 from .contracts import (BEITRAG, FALLBACK, KEINE_IBAN, PRICE_CHANGE_THRESHOLD, SCHWANKENDE_ERTRAEGE, SCHWANKUNG_MAX, TURNI,
                         aehnlichkeit, compute_status, add_months, detect_contracts, haendler_schluessel, juengster_rhythmus, muster,
                         kasse_aktiv, naechster_termin, paypal_merchant, zuordnung)
@@ -77,61 +78,42 @@ def _waehrung(account: Account, t: Transaction) -> str:
     return t.waehrung or kuerzel(account.waehrung) or EURO
 
 
-def _extern_speichern(session: Session, account: Account, t: Transaction, existing: set[str], ausschluesse: list) -> int:
-    """Buchung mit stabiler ID der Quelle: neu anlegen, aktualisieren oder entfernen."""
-    kennungen = _kennungen(account, lambda konto: _extern_hash(konto, t.extern_id))
-    h = next((k for k in kennungen if k in existing), kennungen[0])
-    row = session.scalar(select(TransactionRow).where(TransactionRow.hash == h)) if h in existing else None
-    if t.geloescht:
-        if row is not None:
-            session.delete(row)
-        return 0
-    if row is not None:  # z. B. nachträglich geänderte Splitwise-Ausgabe
-        row.buchungsdatum, row.betrag, row.waehrung = t.buchungsdatum, t.betrag, _waehrung(account, t)
+def _zeilen(text: str | None) -> list[str]:
+    return [z for z in (text or "").split("\n") if z]
+
+
+def kennungen_von(r) -> list[str]:
+    """Alle Kennungen, unter denen eine Quelle diese Buchung liefern kann."""
+    return [r.hash, *_zeilen(r.kennungen)]
+
+
+def _kennungen_ergaenzen(r: TransactionRow, *weitere: str) -> None:
+    r.kennungen = "\n".join(dict.fromkeys(k for k in (*_zeilen(r.kennungen), *weitere) if k != r.hash))
+
+
+def aus_datei(r) -> bool:
+    """Steht die Buchung bisher nur in einer CSV-Datei? Kam sie auch vom Abruf, steht dessen Original in den Rohdaten."""
+    return (r.rohdaten or "")[:2] == "[["
+
+
+def herkunft(r) -> str:
+    return "CSV-Datei" if aus_datei(r) else "Abruf" if r.rohdaten else "Eingetragen"
+
+
+# Was nur die andere Buchung weiß, nicht verlieren
+_ANGABEN = ("iban_gegenpartei", "glaeubiger_id", "mandatsreferenz", "buchungstext")
+_UEBERNEHMEN = ("kategorie", "contract_id", "notiz", "tags", "gegenbuchung_id", *_ANGABEN)
+
+
+def _extern_aendern(session: Session, row: TransactionRow, account: Account, t: Transaction) -> None:
+    """Die Quelle liefert eine bekannte Buchung noch einmal, z. B. eine nachträglich geänderte Splitwise-Ausgabe."""
+    row.buchungsdatum, row.betrag, row.waehrung = t.buchungsdatum, t.betrag, _waehrung(account, t)
+    if not row.kennungen:  # mit einer CSV-Zeile verbunden: deren Text bleibt
         row.gegenpartei, row.verwendungszweck, row.buchungstext = t.gegenpartei, t.verwendungszweck, t.buchungstext
-        row.rohdaten = t.rohdaten
-        if not row.intern_fix:
-            row.intern = t.intern
-        row.kategorie = row.kategorie or t.kategorie or None
-        return 0
-    existing.add(h)
-    neue = TransactionRow(
-        account_id=account.id, buchungsdatum=t.buchungsdatum, betrag=t.betrag, gegenpartei=t.gegenpartei,
-        iban_gegenpartei=t.iban_gegenpartei, verwendungszweck=t.verwendungszweck, glaeubiger_id=t.glaeubiger_id,
-        mandatsreferenz=t.mandatsreferenz, hash=h, rohdaten=t.rohdaten, buchungstext=t.buchungstext,
-        kategorie=t.kategorie or None, intern=t.intern, waehrung=_waehrung(account, t),
-    )
-    ausschluss.anwenden([neue], ausschluesse)
-    session.add(neue)
-    return 1
-
-
-# Sagt nichts darüber, wer bezahlt wurde
-_FUELLWOERTER = {"karte", "kartenzahlung", "girocard", "visa", "mastercard", "debit", "sepa", "lastschrift", "ueberweisung"}
-_UMLAUTE = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
-
-
-def _namenswoerter(name: str, zweck: str) -> set[str]:
-    return set(haendler_schluessel(name, zweck).translate(_UMLAUTE).split()) - _FUELLWOERTER
-
-
-def _gleicher_name(a: tuple[str, str], b: tuple[str, str]) -> bool:
-    """Nennen beide Buchungen (Gegenpartei, Verwendungszweck) dieselbe Gegenpartei, nur anders geschrieben
-    („Bäckerei“ und „BAECKEREI KARTE“)? Im Zweifel nein."""
-    wa, wb = _namenswoerter(*a), _namenswoerter(*b)
-    return bool(wa and wb) and (wa <= wb or wb <= wa)
-
-
-def _gleiche_angaben(t: Transaction, v) -> bool:
-    """Eindeutige Hinweise auf dieselbe Buchung trotz anderem Namen: IBAN, Mandat, Verwendungszweck oder ein von der
-    Bank abgeschnittener Name."""
-    if (t.iban_gegenpartei and t.iban_gegenpartei == v[6]) or (t.mandatsreferenz and t.mandatsreferenz == v[7]):
-        return True
-    def glatt(text: str) -> str:
-        return re.sub(r"[^a-z0-9]", "", (text or "").lower().translate(_UMLAUTE))
-    zweck, name, name_v = glatt(t.verwendungszweck), glatt(t.gegenpartei), glatt(v[3])
-    return (len(zweck) >= 12 and zweck == glatt(v[4])) or (
-        min(len(name), len(name_v)) >= 10 and (name.startswith(name_v) or name_v.startswith(name)))
+    row.rohdaten = t.rohdaten
+    if not row.intern_fix:
+        row.intern = t.intern
+    row.kategorie = row.kategorie or t.kategorie or None
 
 
 def speichere_transaktionen(session: Session, account: Account, txs: list[Transaction], eindeutig: bool = False,
@@ -140,102 +122,146 @@ def speichere_transaktionen(session: Session, account: Account, txs: list[Transa
     """Neue Buchungen speichern, Duplikate überspringen. eindeutig=True (manuelle Buchungen): nie Duplikat
     und gleich gelesen.
 
-    abgleich: Dieselbe Buchung steht im CSV-Export einer Bank mit anderem Text als im Abruf. Ohne Abgleich stünde sie
-    doppelt da, wenn sich beide überschneiden. Verglichen wird mit vorhandenen Buchungen gleichen Datums und Betrags.
-    - "datei" (CSV-Import): Eine abgerufene oder eingetragene Buchung derselben Gegenpartei gilt als dieselbe. Eine
-      andere Gegenpartei kann dieselbe oder eine eigene Buchung sein; ebenso eine aus einer früheren Datei mit
-      gleicher Gegenpartei, aber anderem Text. Solche Zeilen werden nicht gespeichert, sondern in „unsicher“
-      genannt; steht ihre Kennung beim nächsten Aufruf in „uebernehmen“, werden sie gespeichert.
-    - "abruf" (die ganze Historie wird nachgeholt): Buchungen aus CSV-Dateien stehen auch im Abruf, erkennbar dieselben
-      zählen einmal. Sonst wird die abgerufene gespeichert und mit „doppelt_id“ zur Rückfrage vorgemerkt."""
-    seen: Counter = Counter()
-    neu = 0
+    Wiedererkannt wird eine Buchung zuerst an ihrer Kennung oder am gleichen Text. Unterscheiden sich dabei Währung,
+    Mandat oder IBAN, sind es zwei. Alles andere vergleicht abgleich.py mit den vorhandenen Buchungen gleichen Datums und
+    Betrags. Passt eine sicher, bekommt sie die neue Kennung dazu und wird künftig direkt erkannt.
+    - abgleich="datei" (CSV-Import): Verglichen wird mit abgerufenen und eingetragenen Buchungen, dazu mit Zeilen
+      derselben Gegenpartei aus früheren Dateien. Was sich nicht klären lässt, wird nicht gespeichert, sondern in
+      „unsicher“ genannt; steht die Kennung beim nächsten Aufruf in „uebernehmen“, wird es gespeichert.
+    - abgleich="abruf": Verglichen wird mit Buchungen, die bisher nur aus einer CSV-Datei kommen. Unklare werden
+      gespeichert und zur Rückfrage vorgemerkt (doppelt_id), denn beim Abruf ist niemand da, der gefragt werden kann."""
     ausschluesse = ausschluss.regeln(session)
-    vorhanden = list(session.execute(select(
-        TransactionRow.hash, TransactionRow.buchungsdatum, TransactionRow.betrag, TransactionRow.gegenpartei,
-        TransactionRow.verwendungszweck, func.substr(TransactionRow.rohdaten, 1, 2) == "[[",  # so beginnt nur eine CSV-Zeile
-        TransactionRow.iban_gegenpartei, TransactionRow.mandatsreferenz, TransactionRow.id, TransactionRow.waehrung)
-        .where(TransactionRow.account_id == account.id)))
-    existing = {v[0] for v in vorhanden}
-    offen: list[tuple[str, Transaction]] = []
-    doppelt: dict[str, int] = {}
-    kommt: set[str] = set()
+    vorhanden = {r.id: r for r in session.execute(select(
+        TransactionRow.id, TransactionRow.hash, TransactionRow.kennungen, TransactionRow.buchungsdatum, TransactionRow.betrag,
+        TransactionRow.waehrung, TransactionRow.gegenpartei, TransactionRow.verwendungszweck, TransactionRow.iban_gegenpartei,
+        TransactionRow.mandatsreferenz, func.substr(TransactionRow.rohdaten, 1, 2).label("rohdaten"))
+        .where(TransactionRow.account_id == account.id).order_by(TransactionRow.id))}
+    nach_kennung = {k: r.id for r in vorhanden.values() for k in kennungen_von(r)}
+    nach_text: dict[tuple, list[int]] = defaultdict(list)
+    for r in vorhanden.values():
+        nach_text[r.buchungsdatum, r.betrag, r.waehrung, r.gegenpartei, r.verwendungszweck].append(r.id)
+    eigene = eigene_ibans((*vorhanden.values(), *txs), account.iban)
+    vergeben: set[int] = set()  # vorhandene Buchungen, die dieser Import schon nennt
+    offen: dict[str, Transaction] = {}
+    fragekennung: dict[str, str] = {}
+    gleicher_text: Counter = Counter()
+    ganz_gleich: Counter = Counter()
+
+    def bekannt(t: Transaction, waehrung: str, genau: list[str], nach_dem_text: list[str]) -> int | None:
+        for k in genau:
+            if (nr := nach_kennung.get(k)) is not None and nr not in vergeben:
+                return nr
+        text = (t.buchungsdatum, t.betrag, waehrung, t.gegenpartei, t.verwendungszweck)
+        for nr in (*(nach_kennung[k] for k in nach_dem_text if k in nach_kennung), *nach_text.get(text, ())):
+            r = vorhanden[nr]
+            # Eine verbundene Buchung trägt vielleicht Mandat oder IBAN der anderen Quelle
+            if nr not in vergeben and r.waehrung == waehrung and (r.kennungen or vertraeglich(r, t, eigene)):
+                return nr
+        return None
+
     for t in txs:
         if t.extern_id:
-            neu += _extern_speichern(session, account, t, existing, ausschluesse)
+            kennungen = _kennungen(account, lambda konto: _extern_hash(konto, t.extern_id))
+            nr = next((nach_kennung[k] for k in kennungen if k in nach_kennung), None)
+            if nr is not None:
+                vergeben.add(nr)
+                if (row := session.get(TransactionRow, nr)) is not None:
+                    if t.geloescht:
+                        session.delete(row)
+                    else:
+                        _extern_aendern(session, row, account, t)
+            elif not t.geloescht:
+                offen[kennungen[0]] = t
             continue
-        ident = (t.buchungsdatum, t.betrag, t.gegenpartei, t.verwendungszweck)
-        nr = uuid.uuid4().hex if eindeutig else seen[ident]
-        kennungen = _kennungen(account, lambda konto: transaction_hash(konto, t, nr))
-        h = kennungen[0]
-        seen[ident] += 1
-        kommt.update(kennungen)
-        if existing.isdisjoint(kennungen):
-            offen.append((h, t))
+        if eindeutig:
+            offen[transaction_hash(account.id, t, uuid.uuid4().hex)] = t
+            continue
+        waehrung = _waehrung(account, t)
+        text = (t.buchungsdatum, t.betrag, t.gegenpartei, t.verwendungszweck)
+        merkmale = (waehrung, t.iban_gegenpartei, t.mandatsreferenz)
+        n, m = gleicher_text[text], ganz_gleich[text, merkmale]
+        gleicher_text[text] += 1
+        ganz_gleich[text, merkmale] += 1
+        # Die einfache Kennung kennt nur den Text. So sind alle früheren gebildet, darum bleibt sie die erste Wahl.
+        einfach = _kennungen(account, lambda konto: transaction_hash(konto, t, n))
+        genau = _kennungen(account, lambda konto: transaction_hash(konto, t, "|".join((str(m), *merkmale))))
+        nr = bekannt(t, waehrung, genau, [*einfach, *(_kennungen(account, lambda konto: transaction_hash(konto, t, m)) if m != n else ())])
+        if nr is not None:
+            vergeben.add(nr)
+            continue
+        h = next((k for k in (einfach[0], genau[0]) if k not in nach_kennung and k not in offen), None)
+        offen[h or transaction_hash(account.id, t, uuid.uuid4().hex)] = t
+        fragekennung[h or genau[0]] = genau[0]
+
+    fragen: dict[str, list[int]] = {}
     if abgleich and not eindeutig:
-        offen = _abgleichen(offen, [v for v in vorhanden if v[0] not in kommt], abgleich, uebernehmen,
-                            unsicher if unsicher is not None else [], doppelt, account)
-    for h, t in offen:
+        frei = [r for r in vorhanden.values() if r.id not in vergeben]
+        if abgleich == "datei":
+            _mit_datei_abgleichen(session, account, offen, frei, eigene, fragekennung, uebernehmen,
+                                  unsicher if unsicher is not None else [])
+        else:
+            fragen = _mit_abruf_abgleichen(session, account, offen, [r for r in frei if aus_datei(r)], eigene)
+    for h, t in offen.items():
         neue = TransactionRow(
             account_id=account.id, buchungsdatum=t.buchungsdatum, betrag=t.betrag, gegenpartei=t.gegenpartei,
             iban_gegenpartei=t.iban_gegenpartei, verwendungszweck=t.verwendungszweck,
             glaeubiger_id=t.glaeubiger_id, mandatsreferenz=t.mandatsreferenz, hash=h, rohdaten=t.rohdaten,
             buchungstext=t.buchungstext, kategorie=t.kategorie or None, intern=t.intern,
             gesehen=eindeutig,  # selbst eingetragen: nicht als neu melden
-            doppelt_id=doppelt.get(h), waehrung=_waehrung(account, t),
+            waehrung=_waehrung(account, t),
         )
+        if h in fragen:
+            fragen_stellen(neue, fragen[h])
         ausschluss.anwenden([neue], ausschluesse)
         session.add(neue)
-    return neu + len(offen)
+    return len(offen)
 
 
-def _abgleichen(offen: list[tuple[str, Transaction]], vorhanden: list, abgleich: str, uebernehmen: Collection[str],
-                unsicher: list[dict], doppelt: dict[str, int], account: Account) -> list[tuple[str, Transaction]]:
-    """Welche der noch unbekannten Buchungen sind wirklich neu? Jede vorhandene entspricht höchstens einer.
-    doppelt: Kennung → vorhandene CSV-Buchung, die vielleicht dieselbe ist (nur beim Abruf)."""
-    datei = abgleich == "datei"
-    fremd: dict[tuple, list] = {}  # Buchungen der anderen Herkunft: abgerufene bei einer Datei, CSV-Zeilen beim Abruf
-    frueher: dict[tuple, list] = {}  # nur bei einer Datei: Zeilen aus früheren Dateien
-    for v in vorhanden:
-        aus_csv = bool(v[5])
-        if datei or aus_csv:
-            (frueher if datei and aus_csv else fremd).setdefault((v[1], v[2], v[9]), []).append(v)
+def _mit_abruf_abgleichen(session: Session, account: Account, offen: dict[str, Transaction], datei: list,
+                          eigene: Collection[str]) -> dict[str, list[int]]:
+    """Abgerufene Buchungen, die schon aus einer CSV-Datei da sind, aus „offen“ nehmen → offene Fragen."""
+    fragen: dict[str, list[int]] = {}
+    for neue, da in tagesgruppen(offen.items(), ((r.id, r) for r in datei), lambda t: _waehrung(account, t)):
+        erg = zuordnen(neue, da, eigene)
+        fragen |= erg.fragen
+        for h, nr in erg.paare.items():
+            t, row = offen.pop(h), session.get(TransactionRow, nr)
+            _verbinden(row, h, t.rohdaten or "{}")
+            for feld in _ANGABEN:
+                if not getattr(row, feld) and getattr(t, feld):
+                    setattr(row, feld, getattr(t, feld))
+            if t.intern and not row.intern_fix:
+                row.intern = True
+            _fragen_erledigen(session, row)
+    return fragen
 
-    def nehmen(liste: list, t: Transaction):
-        """Die vorhandene Buchung mit derselben Gegenpartei – sie steht danach nicht mehr zur Wahl."""
-        treffer = next((v for v in liste if _gleicher_name((t.gegenpartei, t.verwendungszweck), (v[3], v[4]))
-                        or (not datei and _gleiche_angaben(t, v))), None)
-        if treffer is not None:
-            liste.remove(treffer)
-        return treffer
 
-    def fragen(h: str, t: Transaction, v) -> None:
-        unsicher.append({"kennung": h, "datum": t.buchungsdatum, "betrag": t.betrag, "waehrung": _waehrung(account, t),
-                         "gegenpartei": t.gegenpartei,
-                         "verwendungszweck": t.verwendungszweck,
-                         "vorhanden": {"gegenpartei": v[3], "verwendungszweck": v[4]}})
+def _mit_datei_abgleichen(session: Session, account: Account, offen: dict[str, Transaction], vorhanden: list,
+                          eigene: Collection[str], fragekennung: dict[str, str], uebernehmen: Collection[str],
+                          unsicher: list[dict]) -> None:
+    """Zeilen einer CSV-Datei, die schon da sind oder erst zu klären sind, aus „offen“ nehmen."""
+    def fragen(h: str, moeglich: list) -> None:
+        t = offen.pop(h)
+        kurz = [{"gegenpartei": r.gegenpartei, "verwendungszweck": r.verwendungszweck} for r in moeglich]
+        unsicher.append({"kennung": fragekennung[h], "datum": t.buchungsdatum, "betrag": t.betrag, "waehrung": _waehrung(account, t),
+                         "gegenpartei": t.gegenpartei, "verwendungszweck": t.verwendungszweck,
+                         "vorhanden": kurz[0], "weitere": kurz[1:]})
 
-    neue, rest = set(), []
-    for h, t in offen:
-        tag = (t.buchungsdatum, t.betrag, _waehrung(account, t))
-        if h in uebernehmen:
-            neue.add(h)
-        elif nehmen(fremd.get(tag, []), t) is not None:
-            continue
-        elif (v := nehmen(frueher.get(tag, []), t)) is not None:
-            fragen(h, t, v)
-        else:
-            rest.append((h, t))
-    for h, t in rest:  # erst jetzt steht fest, welche Buchungen keine passende Gegenpartei gefunden haben
-        uebrig = fremd.get((t.buchungsdatum, t.betrag, _waehrung(account, t)), [])
-        if not uebrig:
-            neue.add(h)
-        elif datei:  # welche der Zeilen gemeint ist, lässt sich nicht sagen: nach allen fragen
-            fragen(h, t, uebrig[0])
-        else:  # beim Abruf ist niemand da, der gefragt werden kann: speichern und später klären, nie still weglassen
-            neue.add(h)
-            doppelt[h] = uebrig.pop(0)[8]
-    return [(h, t) for h, t in offen if h in neue]
+    zu_klaeren = {h: t for h, t in offen.items() if fragekennung[h] not in uebernehmen}
+    for neue, da in tagesgruppen(zu_klaeren.items(), ((r.id, r) for r in vorhanden), lambda t: _waehrung(account, t)):
+        nach_nr = dict(da)
+        erg = zuordnen(neue, [(nr, r) for nr, r in da if not aus_datei(r)], eigene)
+        for h, nr in erg.paare.items():  # beim nächsten Import derselben Datei direkt bekannt
+            offen.pop(h)
+            _kennungen_ergaenzen(session.get(TransactionRow, nr), h)
+        frueher = [r for _, r in da if aus_datei(r)]
+        for h, t in neue:
+            if h in erg.paare:
+                continue
+            # Zweiter Einkauf oder derselbe aus einem anders geschriebenen Export?
+            gleich = [r for r in frueher if (beleg(Merkmale(t, eigene), Merkmale(r, eigene)) or 0) >= SICHER]
+            if moeglich := gleich + [nach_nr[nr] for nr in erg.fragen.get(h, ())]:
+                fragen(h, moeglich)
 
 
 def saldo_setzen(session: Session, account: Account, datum: date, saldo: Decimal) -> None:
@@ -400,59 +426,114 @@ def loesch_folgen(session: Session, account: Account) -> dict:
     return {"buchungen": buchungen, "vertraege": len(vertraege), "beispiele": sorted(vertraege)[:4]}
 
 
+def _nummern(text: str | None) -> list[int]:
+    return [int(x) for x in (text or "").split(",") if x]
+
+
+def fragen_stellen(t: TransactionRow, moeglich: Iterable[int]) -> None:
+    """„Ist das dieselbe Buchung?“ mit der ersten dieser vorhandenen; bei „nein“ kommt die nächste."""
+    erste, *weitere = [*moeglich] or [None]
+    t.doppelt_id, t.doppelt_weitere = erste, ",".join(map(str, weitere))
+
+
+def naechste_frage(session: Session, t: TransactionRow) -> None:
+    """Die bisherige ist es nicht: mit der nächsten weitermachen, die es noch gibt."""
+    da = {r.id for r in session.scalars(select(TransactionRow).where(TransactionRow.id.in_(_nummern(t.doppelt_weitere))))
+          if (r.account_id, r.buchungsdatum, r.betrag, r.waehrung) == (t.account_id, t.buchungsdatum, t.betrag, t.waehrung)}
+    fragen_stellen(t, [nr for nr in _nummern(t.doppelt_weitere) if nr in da])
+
+
+def _fragen_erledigen(session: Session, r: TransactionRow) -> None:
+    """r ist mit einer Buchung verbunden. Andere, die noch nach r fragen, können es nicht mehr sein."""
+    for t in session.scalars(select(TransactionRow).where(
+            TransactionRow.account_id == r.account_id, TransactionRow.buchungsdatum == r.buchungsdatum,
+            TransactionRow.doppelt_id.is_not(None), TransactionRow.id != r.id)):
+        if r.id in (alle := [t.doppelt_id, *_nummern(t.doppelt_weitere)]):
+            fragen_stellen(t, [nr for nr in alle if nr != r.id])
+
+
 def doppelte_fragen(session: Session) -> list[tuple[TransactionRow, TransactionRow]]:
-    """Offene Fragen „Ist das dieselbe Buchung?“ als (abgerufen, aus einer CSV-Datei). Gibt es eine der beiden nicht
-    mehr, entfällt die Frage. Nummern gelöschter Zeilen vergibt SQLite neu, darum müssen Konto, Tag und Betrag passen."""
+    """Offene Fragen „Ist das dieselbe Buchung?“ als (abgerufen, vorhanden). Gibt es eine der beiden nicht mehr, entfällt die
+    Frage. Nummern gelöschter Zeilen vergibt SQLite neu, darum müssen Konto, Tag, Betrag und Währung passen."""
     datei = aliased(TransactionRow)
     return [(t, v) for t, v in session.execute(
         select(TransactionRow, datei).join(datei, TransactionRow.doppelt_id == datei.id)
         .where(datei.account_id == TransactionRow.account_id, datei.buchungsdatum == TransactionRow.buchungsdatum,
-               datei.betrag == TransactionRow.betrag, datei.id != TransactionRow.id)
+               datei.betrag == TransactionRow.betrag, datei.waehrung == TransactionRow.waehrung, datei.id != TransactionRow.id)
         .order_by(TransactionRow.buchungsdatum.desc(), TransactionRow.id))]
 
 
+def _verbinden(r: TransactionRow, kennung: str, rohdaten: str, *weitere: str) -> None:
+    """r ist auch die Buchung mit dieser Kennung. Die der Bank steht vorn, die bisherige gilt weiter: So erkennen der
+    nächste Abruf und ein erneuter Import derselben Datei die Buchung wieder."""
+    bisher, r.hash = r.hash, kennung
+    _kennungen_ergaenzen(r, bisher, *weitere)
+    if rohdaten and (aus_datei(r) or not r.rohdaten):
+        r.rohdaten = rohdaten
+
+
 def buchung_vereinen(session: Session, r: TransactionRow, paar: TransactionRow) -> None:
-    """Zweimal dieselbe Buchung: r bleibt mit Kategorie, Vertrag und Notiz, paar fällt weg. r bekommt dessen Kennung,
-    damit der nächste Abruf sie wiedererkennt und nichts doppelt anlegt."""
-    kennung, roh, paar_id = paar.hash, paar.rohdaten, paar.id
+    """Zweimal dieselbe Buchung: r bleibt mit Kategorie, Vertrag und Notiz, paar fällt weg. r bekommt dessen Kennungen."""
+    kennung, *weitere = kennungen_von(paar)
+    roh, paar_id = paar.rohdaten, paar.id
     if paar.ausgeschlossen and not r.ausgeschlossen:
         r.ausgeschlossen, r.ausschluss_id = True, paar.ausschluss_id
-    for feld in _UEBERNEHMEN:  # was nur die andere Buchung weiß, nicht verlieren
+    for feld in _UEBERNEHMEN:
         if not getattr(r, feld) and getattr(paar, feld):
             setattr(r, feld, getattr(paar, feld))
+    _fragen_erledigen(session, paar)
     session.delete(paar)
     session.flush()
     session.execute(update(TransactionRow).where(TransactionRow.gegenbuchung_id == paar_id)
                     .values(gegenbuchung_id=r.id))
-    r.hash, r.rohdaten = kennung, roh or r.rohdaten
-
-
-_UEBERNEHMEN = ("kategorie", "contract_id", "notiz", "tags", "gegenbuchung_id", "iban_gegenpartei", "glaeubiger_id",
-                "mandatsreferenz", "buchungstext")
+    _verbinden(r, kennung, roh, *weitere)
+    _fragen_erledigen(session, r)
 
 
 def konten_zusammenfuehren(session: Session, quelle: Account, ziel: Account, today: date | None = None) -> dict:
     """Alle Buchungen von `quelle` nach `ziel` übernehmen und `quelle` auflösen – etwa ein früheres CSV-Konto in
     das inzwischen angebundene Bankkonto.
 
-    Buchungen, die es in beiden gibt (gleiches Datum, gleicher Betrag), bleiben einmal stehen: die aus der Quelle
-    mit ihrer Kategorie, Vertragszuordnung und Notiz. Sie bekommt die Kennung der Ziel-Buchung, damit der nächste
-    Abruf sie wiedererkennt und nichts doppelt anlegt."""
+    Buchungen, die es sicher in beiden gibt, bleiben einmal stehen: die aus der Quelle mit ihrer Kategorie,
+    Vertragszuordnung und Notiz. Sie bekommt die Kennung der Ziel-Buchung, damit der nächste Abruf sie wiedererkennt.
+    Bei gleichem Datum und Betrag, aber unklarer Gegenpartei bleiben beide stehen und „Unklare Buchungen“ fragt nach."""
     if quelle.id == ziel.id:
         raise ValueError("Ein Konto lässt sich nicht mit sich selbst zusammenführen.")
-    frei: dict[tuple, list[TransactionRow]] = {}
-    for r in session.scalars(select(TransactionRow).where(TransactionRow.account_id == ziel.id)
-                             .order_by(TransactionRow.id)):
-        frei.setdefault((r.buchungsdatum, r.betrag, r.waehrung), []).append(r)
-    uebernommen = doppelt = 0
-    for r in list(session.scalars(select(TransactionRow).where(TransactionRow.account_id == quelle.id)
-                                  .order_by(TransactionRow.id))):
-        gleiche = frei.get((r.buchungsdatum, r.betrag, r.waehrung))
-        if gleiche:
-            buchung_vereinen(session, r, gleiche.pop(0))
-            doppelt += 1
+    if (quelle.waehrung or EURO) != (ziel.waehrung or EURO):
+        raise ValueError(f"Die Konten haben verschiedene Währungen ({quelle.waehrung or EURO} und {ziel.waehrung or EURO}).")
+    dort = {r.id: r for r in session.scalars(select(TransactionRow).where(TransactionRow.account_id == ziel.id)
+                                             .order_by(TransactionRow.id))}
+    rows = {r.id: r for r in session.scalars(select(TransactionRow).where(TransactionRow.account_id == quelle.id)
+                                             .order_by(TransactionRow.id))}
+    # Kennungen enthalten die Kontonummer. Umgerechnet erkennt das Ziel auch Dateien wieder, die in der Quelle waren.
+    nach_kennung = {k: nr for nr, r in dort.items() for k in kennungen_von(r)}
+    neu = {nr: [umzug_hash(ziel.id, k) for k in kennungen_von(r)] for nr, r in rows.items()}
+    umzug_merken(quelle, ziel)
+    paare: dict[int, int] = {}
+    for nr, kennungen in neu.items():  # dieselbe Datei wurde früher schon einmal übernommen
+        if (da := next((nach_kennung[k] for k in kennungen if k in nach_kennung), None)) and da not in paare.values():
+            paare[nr] = da
+    fragen: dict[int, list[int]] = {}
+    eigene = eigene_ibans((*dort.values(), *rows.values()), quelle.iban, ziel.iban)
+    vergeben = set(paare.values())
+    for am_ziel, hier in tagesgruppen([(nr, r) for nr, r in dort.items() if nr not in vergeben],
+                                      [(nr, r) for nr, r in rows.items() if nr not in paare]):
+        erg = zuordnen(am_ziel, hier, eigene)
+        paare |= {b: a for a, b in erg.paare.items()}
+        fragen |= erg.fragen
+    for nr, r in rows.items():
+        # Zweimal dieselbe Kennung ginge nicht; dann bleibt die bisherige stehen
+        frei = [k for k in neu[nr] if k not in nach_kennung or nach_kennung[k] == paare.get(nr)]
+        bisher = kennungen_von(r)
+        if nr in paare:
+            buchung_vereinen(session, r, dort[paare[nr]])
+            r.kennungen = "\n".join(k for k in _zeilen(r.kennungen) if k not in bisher)
+            _kennungen_ergaenzen(r, *frei)
+        elif frei:
+            r.hash, r.kennungen = frei[0], "\n".join(frei[1:])
         r.account_id = ziel.id
-        uebernommen += 1
+    for nr, moeglich in fragen.items():
+        fragen_stellen(dort[nr], moeglich)
     session.flush()
     hat_stand = session.scalar(select(func.count()).select_from(Balance).where(Balance.account_id == ziel.id))
     if hat_stand:
@@ -465,7 +546,7 @@ def konten_zusammenfuehren(session: Session, quelle: Account, ziel: Account, tod
     markiere_interne_umbuchungen(session)
     session.flush()
     sync_contracts(session, today)
-    return {"uebernommen": uebernommen, "doppelt": doppelt}
+    return {"uebernommen": len(rows), "doppelt": len(paare), "fragen": len(fragen)}
 
 
 def _to_dataclass(r: TransactionRow) -> Transaction:
@@ -1003,7 +1084,8 @@ def pruefe_kuendigungen(notifier, session: Session, heute: date, push: bool = Tr
 
 def account_saldo(session: Session, account: Account) -> Decimal | None:
     if account.quelle == "manuell":  # manuelle Konten: Saldo = Summe der Buchungen
-        betraege = session.scalars(select(TransactionRow.betrag).where(TransactionRow.account_id == account.id))
+        betraege = session.scalars(select(TransactionRow.betrag).where(
+            TransactionRow.account_id == account.id, TransactionRow.waehrung == (kuerzel(account.waehrung) or EURO)))
         return sum(betraege, Decimal(0))
     snap = session.scalar(select(Balance).where(Balance.account_id == account.id)
                           .order_by(Balance.datum.desc()).limit(1))

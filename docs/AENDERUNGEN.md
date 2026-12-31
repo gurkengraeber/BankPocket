@@ -46,6 +46,21 @@ Die wichtigsten Änderungen, neueste zuerst.
   eines Kontos wählst du „Mitnehmen“, bei schon zugeordneten Konten geht es über den Stift im Konto. Holst du ein Konto zurück
   oder wird die Kasse aufgelöst, bekommt deine eigene Kasse eine Kopie aller Buchungen.
 
+**Buchungen aus mehreren Quellen**
+
+- Der Vergleich von Abruf, CSV-Datei und zusammengeführten Konten ist neu. Alle Buchungen eines Tages mit gleichem Betrag
+  werden zusammen betrachtet, die Reihenfolge spielt keine Rolle mehr. Verbunden wird nur, was eindeutig zusammengehört, sonst
+  fragt BankPocket unter „Unklare Buchungen“ nach. Das gilt jetzt auch beim Zusammenführen und beim Umziehen in eine andere Kasse.
+- Der Vergleich mit CSV-Zeilen läuft bei jedem Abruf, nicht nur beim ersten. Eine verbundene Buchung erkennen danach beide wieder,
+  der nächste Abruf und ein erneuter Import derselben Datei.
+- Gleicher Text in anderer Währung oder mit anderer Mandatsreferenz zählt als eigene Buchung.
+- Nach „Nein, zwei“ kommt die nächste Buchung, die es sein könnte.
+- Konten mit verschiedenen Währungen lassen sich nicht mehr zusammenführen.
+- CSV: Eine Spalte „Betrag (EUR)“ geht vor „Betrag“. Depotübersichten nennen auch Zeilen, in denen Stückzahl und WKN fehlen,
+  und ein Depot in Euro lässt sich nicht mehr mit einer Datei in Dollar überschreiben.
+- **Beim Update** ändert sich an vorhandenen Buchungen nichts. Fehlt dir eine, importiere den CSV-Auszug dieses Zeitraums noch
+  einmal in dasselbe Konto: Was fehlt, kommt dazu oder wird abgefragt.
+
 **Datensicherung – bitte lesen**
 
 - **Zurückspielen:** Neben der Datenbank liegen Dateien mit der Endung `.db-wal` und `.db-shm`. Blieben sie beim Entpacken

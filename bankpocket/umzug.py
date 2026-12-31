@@ -13,14 +13,16 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from . import ausschluss, rueckzahlungen
+from .abgleich import eigene_ibans, tagesgruppen, vertraeglich, zuordnen
 from .contracts import BEITRAG, haendler_schluessel
 from .db import (Account, AusschlussRow, Balance, Bereich, ContractRow, HaendlerLogo, Holding, KategorieRow, KiKategorieRow,
                  Notice, Price, RegelRow, TransactionRow)
-from .service import kurse_ergaenzen, markiere_interne_umbuchungen, sync_contracts, umzug_hash, umzug_merken
+from .service import (_kennungen_ergaenzen, _nummern, fragen_stellen, kennungen_von, kurse_ergaenzen,
+                      markiere_interne_umbuchungen, sync_contracts, umzug_hash, umzug_merken)
 
 # Nur in der eigenen Datenbank gültig: Nummern anderer Zeilen
 _NICHT_KOPIEREN = {"id", "account_id", "contract_id", "gegenbuchung_id", "paar_nein", "hash", "ausschluss_id",
-                   "rueckzahlung_id", "doppelt_id"}
+                   "rueckzahlung_id", "doppelt_id", "doppelt_weitere", "kennungen"}
 _VERTRAGSDATEN = ("art", "frist_wert", "frist_einheit", "laufzeit_bis", "verlaengerung_monate", "vertragsnummer", "notiz",
                   "gekuendigt_zum", "verwaltet_ueber", "verwaltet_name", "versichert", "selbstbeteiligung", "kontakt",
                   "kuendigen", "folge_abgelehnt", "turnus_abgelehnt", "logo")
@@ -38,22 +40,30 @@ def _entschieden(c: ContractRow) -> bool:
     return bool(c.gilt or c.bearbeitet or c.entfernt)
 
 
-def _paare(rows: list[TransactionRow], dort: list[TransactionRow], konto: int) -> dict[int, TransactionRow]:
+def _paare(rows: list[TransactionRow], dort: list[TransactionRow], konto: int,
+           *ibans: str | None) -> tuple[dict[int, TransactionRow], dict[int, list[int]]]:
     """Buchung → dieselbe Buchung am Ziel, wo es sie schon gibt: von einem früheren Umzug, sonst mit gleichem Text,
-    sonst mit gleichem Datum und Betrag. Es ist dasselbe Bankkonto, jede vorhandene entspricht höchstens einer."""
+    sonst nach abgleich.py. Jede vorhandene entspricht höchstens einer. Dazu Buchung → Nummern derer am Ziel, bei denen
+    es unklar ist: Sie wird kopiert und es gibt eine Frage."""
     paare: dict[int, TransactionRow] = {}
+    fragen: dict[int, list[int]] = {}
     frei = {r.id: r for r in dort}
-    for kennung in (lambda r, da: r.hash if da else umzug_hash(konto, r.hash),
-                    lambda r, da: (r.buchungsdatum, r.betrag, r.waehrung, r.gegenpartei, r.verwendungszweck),
-                    lambda r, da: (r.buchungsdatum, r.betrag, r.waehrung)):
-        nach: dict = {}
-        for r in frei.values():
-            nach.setdefault(kennung(r, True), []).append(r)
+    eigene = eigene_ibans((*rows, *dort), *ibans)
+    nach_kennung = {k: r for r in dort for k in kennungen_von(r)}
+    nach_text: dict[tuple, list[TransactionRow]] = {}
+    for r in dort:
+        nach_text.setdefault((r.buchungsdatum, r.betrag, r.waehrung, r.gegenpartei, r.verwendungszweck), []).append(r)
+    for moegliche in (lambda r: [nach_kennung[k] for k in (umzug_hash(konto, k) for k in kennungen_von(r)) if k in nach_kennung],
+                      lambda r: [v for v in nach_text.get((r.buchungsdatum, r.betrag, r.waehrung, r.gegenpartei, r.verwendungszweck), ())
+                                 if vertraeglich(r, v, eigene)]):
         for r in rows:
-            if r.id not in paare and (treffer := nach.get(kennung(r, False))):
-                paare[r.id] = treffer.pop(0)
-                del frei[paare[r.id].id]
-    return paare
+            if r.id not in paare and (treffer := next((v for v in moegliche(r) if v.id in frei), None)):
+                paare[r.id] = frei.pop(treffer.id)
+    for hier, von_dort in tagesgruppen([(r.id, r) for r in rows if r.id not in paare], list(frei.items())):
+        erg = zuordnen(hier, von_dort, eigene)
+        paare |= {nr: frei[v] for nr, v in erg.paare.items()}
+        fragen |= erg.fragen
+    return paare, fragen
 
 
 def _einordnung_mitnehmen(q: Session, z: Session, rows: list[TransactionRow], vertraege: list[ContractRow], regeln: bool) -> None:
@@ -141,7 +151,7 @@ def kopieren(q: Session, quelle: Account, z: Session, ziel: Account, heute, rege
     from . import ki
     from .routes.kategorien import regeln_laden
     rows, dort = _buchungen(q, quelle.id), _buchungen(z, ziel.id)
-    paare = _paare(rows, dort, ziel.id)
+    paare, fragen = _paare(rows, dort, ziel.id, quelle.iban, ziel.iban)
     eigene_ibans = {i for i in q.scalars(select(Account.iban)) if i}
     ibans_dort = {i for i in z.scalars(select(Account.iban)) if i}
     vertraege = list(q.scalars(select(ContractRow).where(ContractRow.id.in_({r.contract_id for r in rows if r.contract_id}))))
@@ -162,10 +172,12 @@ def kopieren(q: Session, quelle: Account, z: Session, ziel: Account, heute, rege
             _ergaenzen(da, r, vertrag)
             if da.rueckzahlung and da.contract_id == vertrag:
                 da.rueckzahlung_id = da.rueckzahlung_id or regel_nummern.get(r.rueckzahlung_id)
+            _kennungen_ergaenzen(da, *(umzug_hash(ziel.id, k) for k in kennungen_von(r)))
             kennungen[r.id] = da.hash
             continue
-        t = TransactionRow(**_felder(r, _NICHT_KOPIEREN), account_id=ziel.id, contract_id=vertrag, hash=umzug_hash(ziel.id, r.hash),
-                           rueckzahlung_id=regel_nummern.get(r.rueckzahlung_id))
+        erste, *weitere = [umzug_hash(ziel.id, k) for k in kennungen_von(r)]
+        t = TransactionRow(**_felder(r, _NICHT_KOPIEREN), account_id=ziel.id, contract_id=vertrag, hash=erste,
+                           kennungen="\n".join(weitere), rueckzahlung_id=regel_nummern.get(r.rueckzahlung_id))
         # Umbuchung nur, weil die andere Seite in derselben Kasse lag: das entscheidet sich am Ziel neu
         if t.intern and (t.intern_name or r.iban_gegenpartei in eigene_ibans or (r.gegenbuchung_id and not quelle_weiss_es)):
             t.intern = t.intern_fix = t.intern_name = False
@@ -178,9 +190,13 @@ def kopieren(q: Session, quelle: Account, z: Session, ziel: Account, heute, rege
         kopien[r.id] = t
     umzug_merken(quelle, ziel)
     z.flush()
-    for r in rows:  # offene Fragen „Doppelte Buchung?“ mitnehmen
-        if r.id in kopien and r.doppelt_id in kopien:
-            kopien[r.id].doppelt_id = kopien[r.doppelt_id].id
+    am_ziel = {**paare, **kopien}
+    for r in rows:  # offene Fragen „Doppelte Buchung?“ mitnehmen, neue stellen
+        t = am_ziel[r.id]
+        mit = [am_ziel[nr].id for nr in (r.doppelt_id, *_nummern(r.doppelt_weitere))
+               if nr in am_ziel and (r.id in kopien or nr in kopien)]
+        if moeglich := [*mit, *fragen.get(r.id, ())]:
+            fragen_stellen(t, dict.fromkeys(nr for nr in (t.doppelt_id, *_nummern(t.doppelt_weitere), *moeglich) if nr and nr != t.id))
 
     staende = set(z.scalars(select(Balance.datum).where(Balance.account_id == ziel.id)))
     z.add_all(Balance(account_id=ziel.id, datum=b.datum, saldo=b.saldo)

@@ -18,7 +18,7 @@
 | Was du siehst | Was du tun kannst |
 |---|---|
 | Altes CSV-Konto neben dem neuen Bankkonto | Altes Konto öffnen → Stift → *In ein anderes Konto übernehmen* |
-| „Doppelte Buchungen?“ | Dieselbe Buchung kam per CSV und per Abruf, nur anders benannt? Dann *Ja, dieselbe*, sonst *Nein, zwei* |
+| „Doppelte Buchungen?“ | Dieselbe Buchung kam zweimal, etwa per CSV und per Abruf, nur anders benannt? Dann *Ja, dieselbe*, sonst *Nein, zwei* |
 | Verträge sind nach dem Löschen eines Kontos weg | Sie hängen an den Buchungen. Aus der [Sicherung](Datensicherung#wiederherstellen) zurückholen. Künftig lieber ausblenden |
 | „Frei verfügbar“ fehlt | Gehalt unter *Verträge* bestätigen |
 | „Frei verfügbar“ stimmt nicht | [Typische Ursachen](Frei-verfügbar-und-Budgets#die-zahl-stimmt-nicht) |
