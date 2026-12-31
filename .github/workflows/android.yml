@@ -78,6 +78,9 @@ jobs:
           nohup python -m uvicorn bankpocket.main:app --port 8000 > server.log 2>&1 &
       - name: Emulator starten
         run: |
+          # sonst sucht der Emulator das Gerät woanders, als avdmanager es anlegt
+          echo "ANDROID_AVD_HOME=$HOME/.android/avd" >> "$GITHUB_ENV"
+          export ANDROID_AVD_HOME="$HOME/.android/avd" && mkdir -p "$ANDROID_AVD_HOME"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           bild="system-images;android-34;google_apis;x86_64"
@@ -85,7 +88,7 @@ jobs:
           yes | "$sdk/sdkmanager" "$bild" emulator platform-tools > /dev/null
           echo no | "$sdk/avdmanager" create avd -n handy -k "$bild" -d pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd handy -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
-          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }
       - name: Verbinden und Push
         run: |
           adb="$ANDROID_HOME/platform-tools/adb"
@@ -103,4 +106,5 @@ jobs:
           path: |
             bilder
             server.log
+            emulator.log
             logcat.txt
