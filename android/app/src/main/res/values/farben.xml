@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dieselben Farben wie frontend/src/app.css -->
+<resources>
+    <color name="grund">#f5f3ee</color>
+    <color name="feld">#ffffff</color>
+    <color name="text">#16171c</color>
+    <color name="gedaempft">#646874</color>
+    <color name="akzent">#1f5fd0</color>
+    <color name="auf_akzent">#ffffff</color>
+    <color name="fehler">#cc3241</color>
+    <color name="icon_grund">#0f1a2e</color>
+</resources>

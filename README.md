@@ -411,7 +411,7 @@ Es gibt keinen BankPocket-Dienst und keine Nutzungsstatistik. Verbindungen nach 
 | Weiterleitungsseite auf GitHub Pages | Freigabe-Code der Bank und die Adresse von BankPocket im Heimnetz; der Code gilt nur kurz und nur zusammen mit deinem privaten Schlüssel | bei jeder Freigabe über Enable Banking ohne HTTPS, wenn du die Seite dort als Redirect-URL eingetragen hast |
 | Google, ersatzweise DuckDuckGo | Internetadresse bekannter oder von dir angegebener Anbieter (z. B. `netflix.com`), um das Logo zu holen – daraus lässt sich ablesen, welche Anbieter bei dir vorkommen, aber keine Beträge oder Buchungen | je Anbieter einmal; beim Einrichten wählbar, später unter *Einstellungen → Datenschutz* |
 | Mistral oder dein eigener KI-Dienst | Händlername, gekürzter Verwendungszweck und deine Kategorien; bei „Frage zu deinen Buchungen“ die Frage, das Datum und deine Kategorien | nur wenn du eine KI einrichtest |
-| Push-Dienst des Browsers | Ende-zu-Ende verschlüsselte Hinweise | nur mit eingeschaltetem Push |
+| Push-Dienst des Browsers, in der Android-App der von Google oder deiner UnifiedPush-App | Ende-zu-Ende verschlüsselte Hinweise | nur mit eingeschaltetem Push |
 | Dein Sicherungsziel | verschlüsselte Sicherung | nur wenn eingerichtet |
 
 ## Konten ohne Bankanbindung

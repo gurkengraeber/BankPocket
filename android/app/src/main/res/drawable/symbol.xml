@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- frontend/public/icon.svg, verkleinert auf den sicheren Bereich eines App-Symbols -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.61" android:scaleY="0.61">
+        <path android:fillColor="#f0a63a" android:pathData="M198,168a58,58 0,1 0,116 0a58,58 0,1 0,-116 0z" />
+        <path android:fillColor="#7fa8ff" android:pathData="M120,214h272a24,24 0,0 1,24 24v62c0,88 -71,158 -160,158S96,388 96,300v-62a24,24 0,0 1,24 -24z" />
+        <path android:pathData="M164,290c22,34 56,52 92,52s70,-18 92,-52" android:strokeColor="#0f1a2e" android:strokeWidth="26" android:strokeLineCap="round" />
+    </group>
+</vector>

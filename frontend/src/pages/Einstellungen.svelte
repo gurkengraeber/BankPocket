@@ -13,6 +13,7 @@
   import Startbildschirm from '../components/Startbildschirm.svelte';
   import { api } from '../lib/api';
   import { zeitpunkt } from '../lib/format';
+  import { inApp } from '../lib/app';
   import { pushAktivieren, pushDeaktivieren, pushZustand, type PushZustand } from '../lib/push';
   import { abgemeldet } from '../lib/sitzung';
   import { SPERRZEITEN } from '../lib/sperre';
@@ -276,7 +277,7 @@
         Push braucht HTTPS. Wie du es einrichtest, steht in der README unter Tailscale.
       </p>
     {:else if push === 'blockiert'}
-      <p class="mt-4 rounded-xl bg-warn-soft p-3 text-[13px] text-warn">Benachrichtigungen sind blockiert. Erlaube sie in den Website-Einstellungen deines Browsers.</p>
+      <p class="mt-4 rounded-xl bg-warn-soft p-3 text-[13px] text-warn">Benachrichtigungen sind blockiert. Erlaube sie in den {inApp ? 'Android-Einstellungen der App' : 'Website-Einstellungen deines Browsers'}.</p>
     {:else if push !== 'pruefe'}
       <div class="mt-4 flex gap-2">
         <button class="{push === 'an' ? 'knopf-sekundaer' : 'knopf-akzent'} flex-1 !py-3" disabled={pushArbeitet} onclick={pushUmschalten}>
